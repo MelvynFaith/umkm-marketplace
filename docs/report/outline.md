@@ -1,0 +1,33 @@
+# Kerangka Laporan Gabungan
+
+Satu laporan per sistem dalam format jurnal ilmiah. Laporan untuk sistem kami ditulis bersama Kelompok C (penguji). Laporan untuk sistem Kelompok E ditulis bersama Kelompok E, dengan kami sebagai penguji.
+
+**Penanda:** [D] ditulis Kelompok D sebagai pembangun · [C] ditulis Kelompok C sebagai penguji · [D+C] ditulis bersama.
+
+| Bagian | Penulis | Sumber di repository |
+|---|---|---|
+| 1. Abstrak | D+C | |
+| 2. Pendahuluan | D+C | [SRS](../requirements/srs.md) bagian 1 |
+| 3. Tinjauan Pustaka | D+C | Referensi sesi kuliah ([keselarasan mata kuliah](../course/course-alignment.md)) |
+| 4. Metode Pengembangan | D | |
+| 4.1 Arsitektur Sistem | D | [Arsitektur](../architecture/overview.md), [katalog event](../architecture/events.md) |
+| 4.2 Teknologi | D | [ADR-0002](../architecture/adr/0002-database-neon.md), [ADR-0005](../architecture/adr/0005-platform-hosting.md), ADR stack |
+| 4.3 Justifikasi Pilihan Protokol | D | [ADR-0003](../architecture/adr/0003-katalog-graphql.md), [ADR-0004](../architecture/adr/0004-order-payment-event-driven.md) |
+| 4.4 Implementasi Keamanan | D | [Rancangan keamanan](../security/rancangan-keamanan-awal.md), NFR-SEC-* |
+| 5. Metode Pengujian | C | Test plan Kelompok C |
+| 6. Hasil & Pembahasan | | |
+| 6.1 Hasil Implementasi | D | URL deployment, OpenAPI, SDL, README |
+| 6.2 Hasil Pengujian | C | Issue bug report |
+| 6.3 Pembahasan Bersama | D+C | Issue bug report dan perbaikannya |
+| 7. Kesimpulan | D+C | |
+| 8. Daftar Pustaka | D+C | |
+
+## Referensi Utama dari Mata Kuliah
+
+- Sam Newman, *Building Microservices*, 2nd Ed.
+- Roy T. Fielding, *Architectural Styles and the Design of Network-based Software Architectures*
+- Leonard Richardson & Sam Ruby, *RESTful Web APIs*
+- Thomas Erl, *SOA Principles of Service Design*
+- Eric Brewer, "CAP Twelve Years Later", IEEE Computer, 2012
+- IETF RFC 9700, *OAuth 2.0 Security Best Current Practice*
+- IETF RFC 7636, *Proof Key for Code Exchange (PKCE)*

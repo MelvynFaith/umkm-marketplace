@@ -1,0 +1,70 @@
+# Timeline Proyek
+
+Sumber: [sesi 08](https://webservice.philipus.my.id/kuliah/sesi-08) dan [daftar praktikum](https://webservice.philipus.my.id/praktikum/index.html). Kemajuan dilacak di milestone GitHub.
+
+## Jadwal
+
+| Sesi | Kuliah Web Service | Lab Web Service | Kami sebagai pembangun | Kami sebagai penguji (Kelompok E) |
+|---|---|---|---|---|
+| 08 | Keamanan lanjutan, kick-off | API Gateway sederhana | Rancangan keamanan; inisialisasi proyek | Teori strategi dan jenis pengujian |
+| 09 | API Gateway & reverse proxy | Memecah aplikasi menjadi microservices | Gateway dan pembagian service | Teori test plan dan test case design |
+| 10 | Service discovery, load balancing | Komunikasi via message queue | Service inti dan broker | Menyusun rancangan test plan |
+| 11 | Komunikasi asinkron | Dokumentasi API otomatis | Event Order/Payment; OpenAPI | Finalisasi test plan, siapkan tools |
+| **12** | **Code freeze** | Automated testing & monitoring | **Dokumentasi lengkap, deploy stabil** | Terima akses sistem Kelompok E |
+| 13 | | Deployment microservices | Standby menerima laporan bug | Eksekusi pengujian fungsional, performa, keamanan |
+| 14 | | Persiapan & integrasi proyek akhir | Perbaikan bug | Retest dan finalisasi bug report |
+| Sebelum UAS | | | Finalisasi laporan, persiapan demo | Finalisasi laporan pengujian |
+| UAS | | Demo sistem terintegrasi | Demo + laporan desain individual | Presentasi hasil pengujian |
+
+## Deliverable
+
+### Sebelum Sesi 09
+
+- [x] Rancangan keamanan awal (1 sampai 2 halaman): tabel komponen, mekanisme, alasan, dan justifikasi protokol non-REST ([dokumen](../security/rancangan-keamanan-awal.md))
+
+### Code Freeze (Sesi 12)
+
+- [ ] Spesifikasi OpenAPI lengkap untuk semua endpoint REST (NFR-DOC-01)
+- [ ] Skema GraphQL dengan contoh query dan mutation (NFR-DOC-02)
+- [ ] README: cara akses sistem, daftar endpoint, cara autentikasi (NFR-DOC-03)
+- [ ] Daftar environment variable untuk penguji dengan placeholder (NFR-DOC-04)
+- [ ] URL deployment stabil (C-08, NFR-TEST-03)
+- [ ] Akun uji dan data seed untuk setiap role (NFR-TEST-02)
+
+### Sesi 13 sampai 14
+
+- [ ] Triage setiap bug report dalam 1x24 jam
+- [ ] Perbaikan dan permintaan retest lewat issue
+
+### UAS
+
+- [ ] Laporan gabungan format jurnal ([kerangka](../report/outline.md))
+- [ ] Demo sistem terintegrasi
+- [ ] Dokumen desain individual per anggota
+
+## Rubrik
+
+### Web Service (kami sebagai pembangun)
+
+| Komponen | Bobot |
+|---|---|
+| Arsitektur & desain sistem | 20% |
+| Justifikasi pilihan protokol | 10% |
+| Implementasi teknis | 25% |
+| Keamanan | 15% |
+| Dokumentasi API | 15% |
+| Respons terhadap bug report | 15% |
+
+### Software Testing (kami sebagai penguji)
+
+| Komponen | Bobot |
+|---|---|
+| Test plan | 20% |
+| Test case design | 25% |
+| Eksekusi pengujian | 25% |
+| Kualitas bug report | 20% |
+| Retest & verifikasi | 10% |
+
+## Aturan Keterlambatan
+
+Jika code freeze molor, kelompok penguji tetap menyusun test plan dari dokumentasi yang ada dan menunda eksekusi penuh. Keterlambatan dicatat sebagai pengurangan nilai **Respons terhadap bug report** untuk kelompok pembangun.

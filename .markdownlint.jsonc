@@ -1,0 +1,10 @@
+{
+  // Long lines are fine in prose and tables.
+  "MD013": false,
+  // Same heading text is allowed under different parents.
+  "MD024": { "siblings_only": true },
+  // Bold "metadata" lines at the top of docs are intentional.
+  "MD036": false,
+  // Table pipe alignment is not enforced.
+  "MD060": false
+}

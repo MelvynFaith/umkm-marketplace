@@ -1,0 +1,96 @@
+name: Bug Report
+description: Laporkan bug fungsional, performa, atau keamanan
+title: "[Bug] "
+labels: ["type:bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melaporkan. Jangan sertakan secret asli, token aktif, atau data pribadi.
+  - type: dropdown
+    id: category
+    attributes:
+      label: Kategori pengujian
+      options:
+        - Fungsional
+        - Performa
+        - Keamanan
+        - Dokumentasi
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: Critical = sistem tidak dapat dipakai atau data bocor; High = fitur utama gagal; Medium = fitur gagal dengan workaround; Low = kosmetik.
+      options:
+        - Critical
+        - High
+        - Medium
+        - Low
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Komponen
+      options:
+        - API Gateway
+        - Auth Service
+        - Catalog Service (GraphQL)
+        - Order Service
+        - Payment Service
+        - Event / message broker
+        - Tidak tahu
+    validations:
+      required: true
+  - type: input
+    id: endpoint
+    attributes:
+      label: Endpoint atau operasi
+      placeholder: "POST /orders, atau query products(categoryId: ...)"
+    validations:
+      required: true
+  - type: input
+    id: test-case
+    attributes:
+      label: ID test case
+      placeholder: "TC-ORD-005"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Langkah reproduksi
+      placeholder: |
+        1. Login sebagai buyer
+        2. Kirim request ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Hasil yang diharapkan
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Hasil aktual
+      description: Sertakan status code dan body respons (tanpa secret).
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Lingkungan
+      placeholder: |
+        URL: https://...
+        Tool: Postman / Apollo Sandbox / k6 / ...
+        Waktu: 2026-11-25 10:00 WIB
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Bukti tambahan
+      description: Screenshot, log, atau file koleksi Postman.

@@ -1,0 +1,39 @@
+name: Feature / Task
+description: Usulkan fitur atau tugas pengembangan
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Tujuan
+      description: Masalah apa yang diselesaikan?
+    validations:
+      required: true
+  - type: input
+    id: requirement
+    attributes:
+      label: ID kebutuhan SRS
+      placeholder: "FR-CAT-03"
+  - type: dropdown
+    id: component
+    attributes:
+      label: Komponen
+      options:
+        - API Gateway
+        - Auth Service
+        - Catalog Service
+        - Order Service
+        - Payment Service
+        - Infra
+        - Dokumentasi
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Kriteria penerimaan
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
