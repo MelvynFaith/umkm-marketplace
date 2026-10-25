@@ -43,11 +43,13 @@ Setiap keputusan yang memengaruhi arsitektur, protokol, keamanan, atau platform 
 
 Kebutuhan di [SRS](docs/requirements/srs.md) memiliki ID tetap (misalnya `FR-CAT-01`). Jangan menghapus atau memakai ulang ID. Ubah statusnya menjadi `Changed` atau `Dropped` dan tambahkan catatan di bagian riwayat perubahan.
 
+Sebelum implementasi fitur yang melibatkan service lain, buka PR kebutuhan dan kontraknya terlebih dahulu: ID kebutuhan, [kriteria penerimaan](docs/requirements/acceptance-criteria.md), endpoint/SDL atau payload event, error, dan aturan autentikasi. Owner serta reviewer mengikuti [rencana kolaborasi](docs/project/collaboration-plan.md); bagian yang belum disepakati tetap berstatus draf.
+
 ## Menangani Bug Report dari Kelompok Penguji
 
 Respons terhadap bug report bernilai 15% dari nilai Web Service.
 
-1. Kelompok C membuka issue dengan template **Bug Report**.
+1. Kelompok E (penguji sistem Kelompok D) membuka issue dengan template **Bug Report**.
 2. Anggota yang bertugas memberi label `severity:*` dan `service:*` dalam 1x24 jam.
 3. Perbaikan dikerjakan di branch `fix/<nomor-issue>-<deskripsi>` dan PR menautkan issue (`Fixes #123`).
 4. Setelah deploy, minta kelompok penguji melakukan retest lewat komentar di issue.

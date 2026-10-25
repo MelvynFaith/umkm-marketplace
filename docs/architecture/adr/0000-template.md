@@ -22,4 +22,4 @@ Opsi yang dipilih dan alasannya. Untuk keputusan protokol, jawab kerangka 4 pert
 
 - Positif:
 - Negatif:
-- Dampak ke pengujian (Kelompok C):
+- Dampak ke pengujian (Kelompok E sebagai penguji sistem D):

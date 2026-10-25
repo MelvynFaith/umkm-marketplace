@@ -1,6 +1,6 @@
 # Marketplace UMKM Lokal
 
-Proyek kelompok **Kelompok D** untuk mata kuliah **Web Service** (pembangun sistem) dan **Software Testing** (penguji sistem Kelompok E).
+Proyek kelompok **Kelompok D** untuk mata kuliah **Web Service** (pembangun sistem) dan **Software Testing** (penguji sistem Kelompok C: reservasi klinik/layanan kesehatan). Sistem marketplace Kelompok D diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
 > **Status:** Sesi 08 - inisialisasi proyek. Belum ada kode aplikasi. Arsitektur dan stack masih dapat berubah; setiap keputusan dicatat sebagai [ADR](docs/architecture/adr/).
 
@@ -27,7 +27,7 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 
 ```text
 .
-├─ gateway/        # API Gateway (komponen wajib, lab 08)
+├─ gateway/        # API Gateway sistem kelompok
 ├─ services/       # Auth, Catalog, Order, Payment
 ├─ infra/          # Docker Compose dan konfigurasi deployment
 ├─ docs/           # Requirements, arsitektur, ADR, keamanan, timeline, laporan
@@ -39,13 +39,17 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 | Dokumen | Isi |
 |---|---|
 | [Analisis Kebutuhan (SRS)](docs/requirements/srs.md) | Kebutuhan fungsional, non-fungsional, batasan, dan traceability |
+| [Kriteria Penerimaan](docs/requirements/acceptance-criteria.md) | Skenario keberhasilan dan penolakan yang dapat diuji |
 | [Keselarasan Mata Kuliah](docs/course/course-alignment.md) | Pemetaan materi sesi dan lab ke proyek |
 | [Arsitektur](docs/architecture/overview.md) | Arsitektur usulan dan katalog event |
+| [Kontrak Antar-Service](docs/architecture/contracts.md) | Batas service, endpoint, autentikasi, dan data yang dipertukarkan |
+| [Rancangan Gateway](docs/architecture/gateway-design.md) | Diagram, pembagian tanggung jawab, dan mitigasi single point of failure sesi 09 |
 | [ADR](docs/architecture/adr/README.md) | Catatan keputusan arsitektur |
 | [Rancangan Keamanan](docs/security/rancangan-keamanan-awal.md) | Tugas sesi 08 beserta revisinya |
 | [Timeline](docs/project/timeline.md) | Jadwal sesi 08 sampai UAS dan deliverable |
+| [Rencana Kolaborasi](docs/project/collaboration-plan.md) | Paket kerja, owner/reviewer, urutan review kontrak, dan milestone integrasi |
 | [Kerangka Laporan](docs/report/outline.md) | Struktur laporan gabungan format jurnal |
-| [Pengujian Kelompok E](docs/testing-kelompok-e/README.md) | Peran kami sebagai penguji |
+| [Pengujian Kelompok C](docs/testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem reservasi klinik |
 
 ## Menjalankan Sistem
 
@@ -63,4 +67,3 @@ Baca [CONTRIBUTING.md](CONTRIBUTING.md) untuk alur branch, format commit, dan pr
 | Efraim Melvyn Rafelino Lahai | 5803024009 |
 | Benedictus Erlangga | 5803024011 |
 | Bambang Herlambang | 5803024019 |
-

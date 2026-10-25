@@ -1,26 +1,26 @@
 # Kerangka Laporan Gabungan
 
-Satu laporan per sistem dalam format jurnal ilmiah. Laporan untuk sistem kami ditulis bersama Kelompok C (penguji). Laporan untuk sistem Kelompok E ditulis bersama Kelompok E, dengan kami sebagai penguji.
+Satu laporan per sistem dalam format jurnal ilmiah. Laporan untuk sistem D ditulis bersama Kelompok E sebagai penguji. Laporan untuk sistem reservasi klinik C ditulis bersama Kelompok C sebagai pembangun, dengan D sebagai penguji.
 
-**Penanda:** [D] ditulis Kelompok D sebagai pembangun · [C] ditulis Kelompok C sebagai penguji · [D+C] ditulis bersama.
+**Penanda untuk laporan sistem D:** [D] ditulis Kelompok D sebagai pembangun · [E] ditulis Kelompok E sebagai penguji · [D+E] ditulis bersama.
 
 | Bagian | Penulis | Sumber di repository |
 |---|---|---|
-| 1. Abstrak | D+C | |
-| 2. Pendahuluan | D+C | [SRS](../requirements/srs.md) bagian 1 |
-| 3. Tinjauan Pustaka | D+C | Referensi sesi kuliah ([keselarasan mata kuliah](../course/course-alignment.md)) |
+| 1. Abstrak | D+E | |
+| 2. Pendahuluan | D+E | [SRS](../requirements/srs.md) bagian 1 |
+| 3. Tinjauan Pustaka | D+E | Referensi sesi kuliah ([keselarasan mata kuliah](../course/course-alignment.md)) |
 | 4. Metode Pengembangan | D | |
 | 4.1 Arsitektur Sistem | D | [Arsitektur](../architecture/overview.md), [katalog event](../architecture/events.md) |
 | 4.2 Teknologi | D | [ADR-0002](../architecture/adr/0002-database-neon.md), [ADR-0005](../architecture/adr/0005-platform-hosting.md), ADR stack |
 | 4.3 Justifikasi Pilihan Protokol | D | [ADR-0003](../architecture/adr/0003-katalog-graphql.md), [ADR-0004](../architecture/adr/0004-order-payment-event-driven.md) |
 | 4.4 Implementasi Keamanan | D | [Rancangan keamanan](../security/rancangan-keamanan-awal.md), NFR-SEC-* |
-| 5. Metode Pengujian | C | Test plan Kelompok C |
+| 5. Metode Pengujian | E | Test plan Kelompok E |
 | 6. Hasil & Pembahasan | | |
 | 6.1 Hasil Implementasi | D | URL deployment, OpenAPI, SDL, README |
-| 6.2 Hasil Pengujian | C | Issue bug report |
-| 6.3 Pembahasan Bersama | D+C | Issue bug report dan perbaikannya |
-| 7. Kesimpulan | D+C | |
-| 8. Daftar Pustaka | D+C | |
+| 6.2 Hasil Pengujian | E | Issue bug report |
+| 6.3 Pembahasan Bersama | D+E | Issue bug report dan perbaikannya |
+| 7. Kesimpulan | D+E | |
+| 8. Daftar Pustaka | D+E | |
 
 ## Referensi Utama dari Mata Kuliah
 

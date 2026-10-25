@@ -4,23 +4,30 @@ Sumber: [sesi 08](https://webservice.philipus.my.id/kuliah/sesi-08) dan [daftar 
 
 ## Jadwal
 
-| Sesi | Kuliah Web Service | Lab Web Service | Kami sebagai pembangun | Kami sebagai penguji (Kelompok E) |
+| Sesi | Kuliah Web Service | Lab Web Service | Kami sebagai pembangun | Kami sebagai penguji (sistem Kelompok C) |
 |---|---|---|---|---|
 | 08 | Keamanan lanjutan, kick-off | API Gateway sederhana | Rancangan keamanan; inisialisasi proyek | Teori strategi dan jenis pengujian |
-| 09 | API Gateway & reverse proxy | Memecah aplikasi menjadi microservices | Gateway dan pembagian service | Teori test plan dan test case design |
+| 09 | API Gateway & reverse proxy | Memecah aplikasi menjadi microservices | Rancangan gateway dan pembagian service; bahan bagian 4.1 laporan | Teori test plan dan test case design |
 | 10 | Service discovery, load balancing | Komunikasi via message queue | Service inti dan broker | Menyusun rancangan test plan |
 | 11 | Komunikasi asinkron | Dokumentasi API otomatis | Event Order/Payment; OpenAPI | Finalisasi test plan, siapkan tools |
-| **12** | **Code freeze** | Automated testing & monitoring | **Dokumentasi lengkap, deploy stabil** | Terima akses sistem Kelompok E |
+| **12** | **Code freeze** | Automated testing & monitoring | **Dokumentasi lengkap, deploy stabil; serahkan akses ke Kelompok E** | Terima akses sistem Kelompok C |
 | 13 | | Deployment microservices | Standby menerima laporan bug | Eksekusi pengujian fungsional, performa, keamanan |
 | 14 | | Persiapan & integrasi proyek akhir | Perbaikan bug | Retest dan finalisasi bug report |
 | Sebelum UAS | | | Finalisasi laporan, persiapan demo | Finalisasi laporan pengujian |
 | UAS | | Demo sistem terintegrasi | Demo + laporan desain individual | Presentasi hasil pengujian |
+
+Kolom lab adalah pemetaan materi. Pengumpulan praktikum mengikuti ketentuan individu dari dosen; tabel ini tidak menetapkan ulang praktikum sebagai tugas kelompok. Milestone integrasi kelompok dirinci di [rencana kolaborasi](collaboration-plan.md).
 
 ## Deliverable
 
 ### Sebelum Sesi 09
 
 - [x] Rancangan keamanan awal (1 sampai 2 halaman): tabel komponen, mekanisme, alasan, dan justifikasi protokol non-REST ([dokumen](../security/rancangan-keamanan-awal.md))
+
+### Sebelum Sesi 10
+
+- [ ] Rancangan gateway sesi 09 **1 sampai 2 halaman**: diagram gateway di depan service, tabel tanggung jawab gateway/service/keduanya beserta alasan, serta satu paragraf risiko single point of failure dan mitigasinya ([rancangan](../architecture/gateway-design.md))
+- [ ] Owner/reviewer tiap paket kerja serta kebutuhan dan kontrak integrasi awal disepakati lewat PR ([rencana kolaborasi](collaboration-plan.md))
 
 ### Code Freeze (Sesi 12)
 

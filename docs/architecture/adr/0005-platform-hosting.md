@@ -29,7 +29,7 @@ Rancangan keamanan sesi 08 mengusulkan Vercel Services dan Vercel Queues. Keputu
 - Mendukung minimal 2 service, gateway publik tunggal, dan consumer tanpa URL publik
 - Free tier cukup untuk masa pengujian sesi 12 sampai UAS
 - Dukungan connection string Neon pooled
-- Kemudahan akses bagi Kelompok C
+- Kemudahan akses bagi Kelompok E sebagai penguji sistem D
 
 ## Keputusan
 

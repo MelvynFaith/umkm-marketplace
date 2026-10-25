@@ -2,16 +2,20 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.1 (draf)
-**Terakhir diperbarui:** 2026-10-21 (sesi 08)
+**Versi dokumen:** 0.2 (draf untuk review kelompok)
+**Terakhir diperbarui:** 2026-10-25
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
+
+Versi ini menambah [batas MVP dan kriteria penerimaan](acceptance-criteria.md), [kontrak integrasi](../architecture/contracts.md), serta [rencana kolaborasi](../project/collaboration-plan.md). Tambahan berstatus usulan; tidak otomatis mengubah kebutuhan atau ADR menjadi `Accepted`.
+
+Koreksi administratif rotasi mengikuti tabel pembangun/penguji materi sesi 08 dan konfirmasi anggota: **sistem D diuji E; kelompok D menguji sistem C**. Penyebutan terbalik pada versi 0.1 tidak berlaku.
 
 ## 1. Pendahuluan
 
 ### 1.1 Tujuan
 
-Dokumen ini mendefinisikan kebutuhan sistem Marketplace UMKM Lokal yang dibangun Kelompok D untuk mata kuliah Web Service. Dokumen ini juga menjadi acuan bagi Kelompok C saat menyusun test plan dan test case.
+Dokumen ini mendefinisikan kebutuhan sistem Marketplace UMKM Lokal yang dibangun Kelompok D untuk mata kuliah Web Service. Dokumen ini juga menjadi acuan bagi Kelompok E saat menyusun test plan dan test case.
 
 ### 1.2 Lingkup
 
@@ -24,8 +28,8 @@ Di luar lingkup: pengiriman barang (logistik), refund otomatis, dan aplikasi mob
 | Peran | Kelompok |
 |---|---|
 | Kami membangun sistem ini | D |
-| Sistem kami diuji oleh | C |
-| Kami menguji sistem milik | E (platform crowdfunding/donasi) |
+| Sistem kami diuji oleh | E |
+| Kami menguji sistem milik | C (sistem reservasi klinik/layanan kesehatan) |
 
 Output akhir adalah satu laporan gabungan per sistem dalam format jurnal ilmiah, lihat [kerangka laporan](../report/outline.md).
 
@@ -50,7 +54,7 @@ Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Wo
 | Admin | Mengelola pengguna, menerbitkan dan mencabut API key partner |
 | Midtrans Sandbox | Payment gateway eksternal; mengirim notifikasi pembayaran lewat webhook |
 | Penyedia identitas | Penyedia OAuth2/OIDC eksternal untuk login (Google atau GitHub, belum final) |
-| Kelompok C (penguji) | Menguji fungsional, performa, dan keamanan sistem mulai sesi 13 |
+| Kelompok E (penguji) | Menguji fungsional, performa, dan keamanan sistem mulai sesi 13 |
 | Dosen | Mengakses sistem untuk penilaian, termasuk lewat Apollo Sandbox |
 
 ## 3. Batasan dari Mata Kuliah (C)
@@ -133,6 +137,7 @@ Kebutuhan ini diwajibkan topik Kelompok D dan tidak berubah. Yang masih dapat be
 | FR-ORD-05 | Pembeli melihat daftar dan detail ordernya sendiri; seller melihat order untuk tokonya | M | Draft |
 | FR-ORD-06 | Order yang dibatalkan atau kedaluwarsa melepas reservasi stok | M | Draft |
 | FR-ORD-07 | Respons detail order menyertakan tautan aksi berikutnya (`_links`: `pay`, `cancel`) | C | Draft |
+| FR-ORD-08 | Usulan batas checkout awal: satu order hanya berisi produk dari satu toko, mata uang IDR dengan nilai integer rupiah | M | Draft |
 
 ### 5.4 Pembayaran (PAY)
 
@@ -193,6 +198,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 | NFR-REL-02 | Panggilan yang gagal karena gangguan sementara diulang dengan exponential backoff | S | Draft |
 | NFR-REL-03 | Consumer event idempoten; pembuatan order mendukung idempotency key | M | Draft |
 | NFR-REL-04 | Reservasi stok memakai konsistensi kuat (tidak boleh oversell); tampilan stok di katalog boleh eventual | M | Draft |
+| NFR-REL-05 | Usulan: perubahan data dan event keluar dicatat atomik melalui transactional outbox; consumer memproses event dengan inbox idempoten | M | Draft |
 
 ### 6.4 Desain API (API)
 
@@ -225,7 +231,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 | ID | Kebutuhan | Prioritas | Status |
 |---|---|---|---|
 | NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Draft |
-| NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok C dapat menguji tanpa bantuan langsung | M | Draft |
+| NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft |
 | NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Draft |
 
 ## 7. Matriks Traceability
@@ -244,7 +250,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 
 - Pembayaran hanya memakai Midtrans Sandbox, tanpa uang sungguhan.
 - Satu seller memiliki tepat satu toko.
-- Kelompok C mendapat akses sistem pada sesi 12 lewat URL gateway dan README.
+- Kelompok E mendapat akses sistem pada sesi 12 lewat URL gateway dan README.
 - Free tier platform hosting dan Neon cukup untuk beban pengujian kelompok penguji.
 
 ## 9. Pertanyaan Terbuka
@@ -258,6 +264,9 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 | Q-05 | Apakah mTLS diimplementasikan di Docker Compose atau cukup sebagai rancangan | Lab 13 |
 | Q-06 | Daftar kategori produk awal dan atributnya | Desain skema GraphQL |
 | Q-07 | Pendaftaran akun Midtrans Sandbox | Implementasi Payment Service |
+| Q-08 | Persetujuan batas MVP: satu toko/order, dua kategori awal makanan dan pakaian, IDR integer, akun uji diprovisi operator | Kontrak API disepakati |
+| Q-09 | Persetujuan siklus reservasi, outbox/inbox dan rekonsiliasi pembayaran terlambat ([ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md)) | Implementasi checkout/event |
+| Q-10 | Finalisasi nilai rate limit, query budget, TTL reservasi dan profil uji performa dalam [kriteria penerimaan](acceptance-criteria.md) | Uji integrasi/performa |
 
 ## 10. Risiko
 
@@ -275,3 +284,4 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 | Tanggal | Versi | Perubahan |
 |---|---|---|
 | 2026-10-21 | 0.1 | Draf awal dari kick-off sesi 08 dan review materi sesi 01 sampai 08 serta lab 01 sampai 08 |
+| 2026-10-25 | 0.2 | Koreksi rotasi D/E/C sesuai materi dan konfirmasi anggota; tambah acceptance criteria, kontrak, rencana kolaborasi dan usulan FR-ORD-08/NFR-REL-05. Seluruh usulan baru menunggu review kelompok |

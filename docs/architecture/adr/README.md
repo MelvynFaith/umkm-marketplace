@@ -9,3 +9,8 @@ Proses penulisan ADR ada di [CONTRIBUTING.md](../../../CONTRIBUTING.md#keputusan
 | [0003](0003-katalog-graphql.md) | GraphQL untuk Catalog Service | Accepted |
 | [0004](0004-order-payment-event-driven.md) | Order dan Payment terpisah lewat event | Accepted |
 | [0005](0005-platform-hosting.md) | Platform hosting dan message broker | Proposed |
+| [0006](0006-checkout-and-event-reliability.md) | Batas checkout dan keandalan event | Proposed |
+
+## Errata Rotasi Pengujian
+
+Rotasi yang berlaku: **Kelompok E menguji sistem D**, dan **Kelompok D menguji sistem C** (reservasi klinik/layanan kesehatan). Referensi kepada Kelompok C sebagai penguji pada ADR-0003 historis dibaca sebagai Kelompok E. Isi ADR berstatus `Accepted` dipertahankan; koreksi ini hanya memperbaiki identitas kelompok penguji dan tidak mengubah keputusan desain.
