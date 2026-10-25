@@ -63,3 +63,4 @@ Baca [CONTRIBUTING.md](CONTRIBUTING.md) untuk alur branch, format commit, dan pr
 | Efraim Melvyn Rafelino Lahai | 5803024009 |
 | Benedictus Erlangga | 5803024011 |
 | Bambang Herlambang | 5803024019 |
+
