@@ -1,5 +1,7 @@
 # Kerangka Laporan Gabungan
 
+Draf sumber LaTeX dan PDF berada di [folder laporan](../../laporan/README.md). Draf mencatat pengembangan sampai sesi 08 dan menyediakan bagian untuk kontribusi penguji; hasil independen belum diisi.
+
 Satu laporan per sistem dalam format jurnal ilmiah. Laporan untuk sistem D ditulis bersama Kelompok E sebagai penguji. Laporan untuk sistem reservasi klinik C ditulis bersama Kelompok C sebagai pembangun, dengan D sebagai penguji.
 
 **Penanda untuk laporan sistem D:** [D] ditulis Kelompok D sebagai pembangun · [E] ditulis Kelompok E sebagai penguji · [D+E] ditulis bersama.
@@ -11,7 +13,7 @@ Satu laporan per sistem dalam format jurnal ilmiah. Laporan untuk sistem D ditul
 | 3. Tinjauan Pustaka | D+E | Referensi sesi kuliah ([keselarasan mata kuliah](../course/course-alignment.md)) |
 | 4. Metode Pengembangan | D | |
 | 4.1 Arsitektur Sistem | D | [Arsitektur](../architecture/overview.md), [katalog event](../architecture/events.md) |
-| 4.2 Teknologi | D | [ADR-0002](../architecture/adr/0002-database-neon.md), [ADR-0005](../architecture/adr/0005-platform-hosting.md), ADR stack |
+| 4.2 Teknologi | D | [ADR-0002](../architecture/adr/0002-database-neon.md), [ADR-0005](../architecture/adr/0005-platform-hosting.md), [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md) |
 | 4.3 Justifikasi Pilihan Protokol | D | [ADR-0003](../architecture/adr/0003-katalog-graphql.md), [ADR-0004](../architecture/adr/0004-order-payment-event-driven.md) |
 | 4.4 Implementasi Keamanan | D | [Rancangan keamanan](../security/rancangan-keamanan-awal.md), NFR-SEC-* |
 | 5. Metode Pengujian | E | Test plan Kelompok E |
