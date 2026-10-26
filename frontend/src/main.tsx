@@ -1249,6 +1249,7 @@ function App() {
             </div>
             <div className="footer-links">
               <a href="#/">Jelajahi Katalog</a>
+              <a href="/api-docs/">Dokumentasi API</a>
               {seller ? (
                 <a href="#/seller">Toko Saya</a>
               ) : (

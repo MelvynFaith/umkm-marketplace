@@ -96,10 +96,10 @@ async function prepare() {
 async function deploy() {
   required(existsSync(resolve(directory, 'state.json')), 'RUN_DEPLOY_PREPARE_FIRST');
   const state = await json<State>('state.json');
+  const frontendEnv = { ...commonEnv, VITE_AUTH_URL: state.authUrl, VITE_CATALOG_URL: state.catalogUrl + '/graphql' };
+  await run('scripts/build-api-docs.mjs', [], frontendEnv);
   await run('node_modules/typescript/bin/tsc', ['-p', 'frontend/tsconfig.json']);
-  await run('node_modules/vite/bin/vite.js', ['build', '--config', 'frontend/vite.config.ts'], {
-    ...commonEnv, VITE_AUTH_URL: state.authUrl, VITE_CATALOG_URL: state.catalogUrl + '/graphql',
-  });
+  await run('node_modules/vite/bin/vite.js', ['build', '--config', 'frontend/vite.config.ts'], frontendEnv);
   for (const service of ['auth', 'catalog', 'frontend']) {
     await wrangler('deploy', '--dry-run', '--config', resolve(directory, `${service}.wrangler.json`), '--outdir', resolve(directory, `build-${service}`));
   }

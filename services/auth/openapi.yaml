@@ -4,8 +4,10 @@ info:
   version: 0.1.0
   description: Fondasi login Google OIDC, JWT RS256 dan client credentials. Kontrak hanya mencakup endpoint yang sudah diimplementasikan.
 servers:
+  - url: https://umkm-d-auth-sesi08.bambangh31-umkm-d.workers.dev
+    description: Auth online sesi 08 pada Cloudflare Workers
   - url: http://127.0.0.1:3001
-    description: Auth lokal sesi 08; bukan URL deployment
+    description: Auth lokal sesi 08
 tags:
   - name: Health
   - name: Identity

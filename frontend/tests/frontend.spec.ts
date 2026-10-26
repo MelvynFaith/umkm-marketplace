@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { exportJWK, generateKeyPair } from "jose";
 import { createCatalogApp } from "../../services/catalog/src/index.js";
+import { createAuthApp } from "../../services/auth/src/index.js";
 import { createMemoryStore } from "../../services/catalog/src/store.js";
 import { issueToken } from "../../packages/security/src/index.js";
 import type { CatalogEnv } from "../../services/catalog/src/types.js";
@@ -231,4 +232,49 @@ test('seller form rejects negative prices and confirms discarding changes', asyn
   await page.getByRole('button', { name: 'Batal', exact: true }).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('API docs publish actual OpenAPI and SDL contracts with production and local endpoints', async ({ page }) => {
+  const response = await page.request.get('/api-docs/generated/openapi.json');
+  expect(response.status()).toBe(200);
+  const contract = await response.json();
+  expect(contract.openapi).toBe('3.0.3');
+  expect(Object.keys(contract.paths).sort()).toEqual(['/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/token', '/health'].sort());
+  expect(contract.servers[0].url).toBe('https://umkm-d-auth-sesi08.bambangh31-umkm-d.workers.dev');
+  expect(contract.servers[1].url).toBe('http://127.0.0.1:3001');
+  const sdl = await page.request.get('/api-docs/generated/schema.graphql');
+  expect(await sdl.text()).toContain('myProducts(first: Int = 20');
+  await page.goto('/api-docs/');
+  await expect(page.getByRole('heading', { name: 'Jelajahi API Pasar UMKM' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Buka Swagger UI', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Buka Apollo Sandbox', exact: true })).toBeVisible();
+});
+
+test('Swagger Try it out executes the Auth health endpoint', async ({ page }) => {
+  const auth = createAuthApp();
+  await page.route('http://127.0.0.1:3001/health', async route => {
+    const response = await auth.request('/health', { headers: route.request().headers() }, {
+      ...env, SESSION_SECRET: 'ui-test-session-secret-no-real-credentials', OAUTH_CALLBACK_URL: 'http://127.0.0.1:3001/auth/callback', FRONTEND_ORIGIN: 'http://127.0.0.1:5173',
+    });
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+  });
+  await page.goto('/api-docs/swagger/');
+  const operation = page.locator('#operations-Health-authHealth');
+  await operation.locator('.opblock-summary').click();
+  await operation.getByRole('button', { name: 'Try it out', exact: true }).click();
+  await operation.getByRole('button', { name: 'Execute', exact: true }).click();
+  await expect(operation.locator('.live-responses-table')).toContainText('200');
+  await expect(operation.locator('.live-responses-table')).toContainText('auth');
+});
+
+test('Apollo page embeds Sandbox and includes a safe public query without injected credentials', async ({ page }) => {
+  await page.goto('/api-docs/apollo/');
+  await expect(page.getByRole('heading', { name: 'Apollo Sandbox — Catalog' })).toBeVisible();
+  await expect(page.locator('iframe[title="Apollo Sandbox Catalog"]')).toHaveCount(1);
+  const hosted = page.getByRole('link', { name: 'Buka Sandbox di tab baru' });
+  const url = new URL((await hosted.getAttribute('href'))!);
+  expect(url.hostname).toBe('studio.apollographql.com');
+  expect(url.searchParams.get('headers')).toBeNull();
+  expect(url.searchParams.get('document')).toContain('query KatalogPublik');
+  expect(url.searchParams.get('endpoint')).toBe('http://127.0.0.1:3002/graphql');
 });

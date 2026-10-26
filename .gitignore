@@ -53,6 +53,7 @@ bin/
 # ---- Platform CLIs ----
 .vercel/
 .wrangler/
+frontend/public/api-docs/generated/
 .render/
 
 # ---- Logs ----

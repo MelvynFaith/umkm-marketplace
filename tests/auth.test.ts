@@ -56,6 +56,23 @@ test('client_credentials cannot escalate scopes, duplicate parameters or credent
   assert.deepEqual(await verifyToken(json.access_token, env), { sub: 'service:order-service', role: 'service', scope: 'read:catalog' });
 });
 
+test('Auth documentation CORS allows only configured frontend origins without credential sharing', async () => {
+  const app = createAuthApp();
+  const configured = { ...env, FRONTEND_ORIGIN: 'https://docs.example.test', ALLOWED_ORIGINS: 'https://other-trusted.example.test' };
+  for (const origin of ['https://docs.example.test', 'https://other-trusted.example.test']) {
+    const response = await app.request('/health', { headers: { Origin: origin } }, configured);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+    assert.equal(response.headers.get('access-control-allow-credentials'), null);
+  }
+  const denied = await app.request('/health', { headers: { Origin: 'https://untrusted.example.test' } }, configured);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
+  const options = await app.request('/auth/token', { method: 'OPTIONS', headers: {
+    Origin: 'https://docs.example.test', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type',
+  } }, configured);
+  assert.equal(options.status, 204);
+  assert.equal(options.headers.get('access-control-allow-origin'), 'https://docs.example.test');
+});
+
 interface ProviderOptions { nonceWrong?: boolean; signatureWrong?: boolean; verifiedEmail?: boolean; subject?: string; ui?: boolean; email?: string; sellerEmails?: Record<string, string> }
 async function fixture(options: ProviderOptions = {}) {
   let authorization: URL;

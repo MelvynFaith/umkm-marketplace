@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
+import { cors } from 'hono/cors';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import * as oidc from 'openid-client';
 import { issueToken, matchesSecret, publicJwks, type Identity, type Role } from '../../../packages/security/src/index.js';
@@ -78,6 +79,12 @@ function browserReply(c: AuthContext, origin: string, data: object) {
 export function createAuthApp(dependencies: AuthDependencies = {}) {
   const app = new Hono<{ Bindings: AuthEnv; Variables: { correlationId: string } }>();
   app.use('*', secureHeaders({ crossOriginOpenerPolicy: false }));
+  app.use('*', cors({ origin: (origin, c) => {
+    const allowed = (c.env.ALLOWED_ORIGINS || '').split(',').map((value: string) => value.trim()).filter(Boolean);
+    try { allowed.push(frontendOrigin(c.env)); } catch { /* Unconfigured origins stay disallowed. */ }
+    return allowed.includes(origin) ? origin : undefined;
+  }, allowMethods: ['GET', 'POST', 'OPTIONS'], allowHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID'],
+  exposeHeaders: ['X-Correlation-ID'] }));
   app.use('*', async (c, next) => {
     const supplied = c.req.header('X-Correlation-ID') || '';
     const id = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(supplied) ? supplied : crypto.randomUUID();

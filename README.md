@@ -53,6 +53,7 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 | [Timeline](docs/project/timeline.md) | Jadwal sesi 08 sampai UAS dan deliverable |
 | [Rencana Kolaborasi](docs/project/collaboration-plan.md) | Paket kerja, owner/reviewer, urutan review kontrak, dan milestone integrasi |
 | [Implementasi Sesi 08](docs/project/sesi-08-implementation.md) | Menjalankan dua service, demo keamanan dan status requirement |
+| [Dokumentasi API Online](docs/project/api-documentation.md) | Swagger UI Auth, Apollo Sandbox Catalog, serta unduhan OpenAPI/SDL |
 | [Kerangka Laporan](docs/report/outline.md) | Struktur laporan gabungan format jurnal |
 | [Pengujian Kelompok C](docs/testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem reservasi klinik |
 

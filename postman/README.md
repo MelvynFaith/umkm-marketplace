@@ -1,6 +1,6 @@
 # Postman - Fondasi Sesi 08
 
-Koleksi ini menguji API Auth dan Catalog yang sudah tersedia, tanpa gateway atau deployment publik. Laporan PDF tidak diubah.
+Koleksi ini menguji API Auth dan Catalog yang sudah tersedia, tanpa gateway. Tersedia environment lokal dan deployment online sesi 08. Laporan PDF tidak diubah.
 
 ## Jalankan Otomatis
 
@@ -23,6 +23,22 @@ Mode otomatis menggunakan identitas sintetis `demo:buyer` dan `demo:seller-d`. I
 3. Jalankan folder 00 sampai 06 secara berurutan. Folder 01 merekam harga/stok awal untuk request berikutnya.
 
 JWT demo berlaku 15 menit. Jalankan prepare lagi dan import ulang ketika token kedaluwarsa. Environment yang terisi secret berada di `.local/` dan diabaikan Git; [environment contoh](sesi-08.local.example.postman_environment.json) yang dibagikan hanya memuat nilai lokal publik dan kolom credential kosong. Ekspor kredensial demo tidak memakai atau mengekspor Google Client Secret, private RSA key, atau URL/password Neon.
+
+## Environment Deployment Online
+
+1. Import [koleksi](sesi-08.postman_collection.json) dan [environment online](sesi-08.online.postman_environment.json).
+2. Pilih environment **UMKM Sesi 08 - Deployment Online** di Postman.
+3. Jalankan folder **00 Kesiapan** dan **01 Catalog Publik** terlebih dahulu. Keduanya tidak memerlukan kredensial.
+
+`auth_base_url` dan `catalog_base_url` sudah menunjuk deployment Cloudflare Workers, tanpa garis miring di akhir. URL Catalog tidak memakai akhiran `/graphql` karena koleksi menambahkannya pada request GraphQL.
+
+Kolom `buyer_token`, `seller_token`, `partner_api_key`, dan `service_client_secret` sengaja kosong. Isi nilai privat di Postman dengan kredensial deployment online ketika diperlukan; token/key lokal tidak otomatis berlaku di deployment online. `service_token` diisi otomatis oleh request penerbitan token setelah client credentials yang benar tersedia. Jangan commit atau membagikan ekspor environment yang sudah berisi kredensial.
+
+Untuk memperoleh token buyer/seller online, selesaikan login Google melalui website atau endpoint Auth online `/auth/login`, lalu gunakan token aplikasi sesuai role akun. Nama variabel `seller_token` tidak memberikan role seller kepada token buyer.
+
+Folder pengujian seller/partner bergantung pada produk demo `p-1` dan `p-2`. Jalankan hanya pada deployment pengujian saat tidak ada pengguna lain yang mengubah kedua produk. Walaupun mutation memakai nilai snapshot, penulisan bersamaan dapat menimpa perubahan pengguna lain.
+
+`npm run postman:test` dan `npm run postman:prepare` tetap khusus lokal; memilih environment online dilakukan di Postman dan tidak mengubah runner lokal.
 
 ## Login Google Asli
 
