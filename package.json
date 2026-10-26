@@ -1,0 +1,49 @@
+{
+  "name": "umkm-marketplace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fondasi keamanan sesi 08 - Kelompok D",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "setup": "tsx scripts/setup.ts",
+    "dev": "tsx scripts/dev.ts",
+    "dev:auth": "wrangler dev --config services/auth/wrangler.jsonc --local --ip 127.0.0.1 --port 3001 --inspector-port 9231",
+    "dev:catalog": "wrangler dev --config services/catalog/wrangler.jsonc --local --ip 127.0.0.1 --port 3002 --inspector-port 9232",
+    "dev:token": "tsx scripts/dev-token.ts",
+    "demo": "tsx scripts/demo.ts",
+    "verify:google": "tsx scripts/verify-google-catalog.ts",
+    "postman:prepare": "tsx scripts/postman-local.mjs prepare",
+    "postman:test": "tsx scripts/postman-local.mjs run",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check:workers": "wrangler deploy --dry-run --config services/auth/wrangler.jsonc && wrangler deploy --dry-run --config services/catalog/wrangler.jsonc",
+    "lint:docs": "markdownlint-cli2 **/*.md"
+  },
+  "overrides": {
+    "handlebars": "^4.7.10"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
+    "dataloader": "^2.2.3",
+    "graphql": "^16.11.0",
+    "graphql-yoga": "^6.0.1",
+    "hono": "^4.13.14",
+    "jose": "^6.1.0",
+    "openid-client": "^6.8.8",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261025.1",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.15.5",
+    "markdownlint-cli2": "^0.24.0",
+    "newman": "^6.2.3",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.152.0"
+  }
+}

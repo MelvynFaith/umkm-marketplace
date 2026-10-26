@@ -2,12 +2,14 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.2 (draf untuk review kelompok)
+**Versi dokumen:** 0.3 (requirement lengkap tetap draf; baseline teknis sesi 08 dipilih)
 **Terakhir diperbarui:** 2026-10-25
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
 
 Versi ini menambah [batas MVP dan kriteria penerimaan](acceptance-criteria.md), [kontrak integrasi](../architecture/contracts.md), serta [rencana kolaborasi](../project/collaboration-plan.md). Tambahan berstatus usulan; tidak otomatis mengubah kebutuhan atau ADR menjadi `Accepted`.
+
+Baseline stack dan ruang lingkup sesi 08 dipilih pada [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md). Pemetaan kode yang disediakan serta pekerjaan lanjutan ada di [catatan implementasi sesi 08](../project/sesi-08-implementation.md); status requirement di bawah tidak otomatis berarti seluruh fitur sudah selesai atau seluruh anggota telah menyetujuinya.
 
 Koreksi administratif rotasi mengikuti tabel pembangun/penguji materi sesi 08 dan konfirmasi anggota: **sistem D diuji E; kelompok D menguji sistem C**. Penyebutan terbalik pada versi 0.1 tidak berlaku.
 
@@ -53,7 +55,7 @@ Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Wo
 | Partner UMKM | Aplikasi pihak ketiga (misalnya sistem kasir) yang menyinkronkan stok lewat API key |
 | Admin | Mengelola pengguna, menerbitkan dan mencabut API key partner |
 | Midtrans Sandbox | Payment gateway eksternal; mengirim notifikasi pembayaran lewat webhook |
-| Penyedia identitas | Penyedia OAuth2/OIDC eksternal untuk login (Google atau GitHub, belum final) |
+| Penyedia identitas | Google OpenID Connect untuk baseline login; credential dan login asli perlu dikonfigurasi/diperiksa |
 | Kelompok E (penguji) | Menguji fungsional, performa, dan keamanan sistem mulai sesi 13 |
 | Dosen | Mengakses sistem untuk penilaian, termasuk lewat Apollo Sandbox |
 
@@ -251,18 +253,18 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 - Pembayaran hanya memakai Midtrans Sandbox, tanpa uang sungguhan.
 - Satu seller memiliki tepat satu toko.
 - Kelompok E mendapat akses sistem pada sesi 12 lewat URL gateway dan README.
-- Free tier platform hosting dan Neon cukup untuk beban pengujian kelompok penguji.
+- Paket gratis Cloudflare dan Neon dipakai untuk percobaan awal; kecukupan CPU, compute database dan kuota wajib diukur sebelum masa pengujian kelompok E.
 
 ## 9. Pertanyaan Terbuka
 
 | No | Pertanyaan | Dibutuhkan sebelum |
 |---|---|---|
-| Q-01 | Bahasa dan framework apa yang dipakai? Kandidat default dari materi: Node.js, Express, Apollo Server, `pg` | Mulai implementasi |
-| Q-02 | Pembagian peran anggota per service | Mulai implementasi |
-| Q-03 | Platform hosting dan message broker ([ADR-0005](../architecture/adr/0005-platform-hosting.md)) | Lab 10 (message queue) |
-| Q-04 | Penyedia identitas OAuth2: Google atau GitHub (lab 07 memakai GitHub) | Implementasi Auth Service |
-| Q-05 | Apakah mTLS diimplementasikan di Docker Compose atau cukup sebagai rancangan | Lab 13 |
-| Q-06 | Daftar kategori produk awal dan atributnya | Desain skema GraphQL |
+| Q-01 | Terjawab untuk baseline: TypeScript, Hono, GraphQL Yoga dan Neon serverless driver ([ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md)) | Dipilih 2026-10-25 |
+| Q-02 | Pembagian owner/reviewer anggota per service masih menunggu kesepakatan anggota | Sebelum pembagian pekerjaan paralel |
+| Q-03 | Terjawab untuk baseline: Cloudflare Workers dan Cloudflare Queues ([ADR-0005](../architecture/adr/0005-platform-hosting.md)); deployment dan queue belum dilaksanakan | Dipilih 2026-10-25; ukur limit sebelum code freeze |
+| Q-04 | Terjawab untuk baseline: Google OIDC Authorization Code + PKCE | Dipilih 2026-10-25; integrasi asli perlu diuji |
+| Q-05 | mTLS dicatat sebagai rancangan opsional; tidak diimplementasikan pada sesi 08 | Ditinjau kembali bila diperlukan pada lab 13 |
+| Q-06 | Terjawab untuk data awal: makanan dengan expiryDate dan pakaian dengan size | Baseline SDL sesi 08 |
 | Q-07 | Pendaftaran akun Midtrans Sandbox | Implementasi Payment Service |
 | Q-08 | Persetujuan batas MVP: satu toko/order, dua kategori awal makanan dan pakaian, IDR integer, akun uji diprovisi operator | Kontrak API disepakati |
 | Q-09 | Persetujuan siklus reservasi, outbox/inbox dan rekonsiliasi pembayaran terlambat ([ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md)) | Implementasi checkout/event |
@@ -285,3 +287,4 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 |---|---|---|
 | 2026-10-21 | 0.1 | Draf awal dari kick-off sesi 08 dan review materi sesi 01 sampai 08 serta lab 01 sampai 08 |
 | 2026-10-25 | 0.2 | Koreksi rotasi D/E/C sesuai materi dan konfirmasi anggota; tambah acceptance criteria, kontrak, rencana kolaborasi dan usulan FR-ORD-08/NFR-REL-05. Seluruh usulan baru menunggu review kelompok |
+| 2026-10-25 | 0.3 | Catat pilihan baseline stack/provider/platform/kategori, batasi implementasi pada keamanan Auth/Catalog sesi 08, dan pisahkan kode yang disediakan dari integrasi asli serta fitur tahap berikutnya. Requirement fitur lengkap tetap draf |

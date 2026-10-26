@@ -3,9 +3,9 @@
 **Status:** Proposed, belum disetujui kelompok dan belum menjadi kontrak mesin.
 **Tanggal:** 2026-10-25.
 
-Dokumen ini menjadi bahan menyamakan implementasi sebelum anggota menulis kode terpisah. ID kebutuhan tetap merujuk [SRS](../requirements/srs.md). Pilihan runtime, framework, penyedia login, hosting, dan broker tetap terbuka. Draf ini tidak mengubah ADR yang sudah Accepted.
+Dokumen ini menjadi bahan menyamakan implementasi sebelum anggota menulis kode terpisah. ID kebutuhan tetap merujuk [SRS](../requirements/srs.md). Baseline teknis kini mengikuti [ADR-0007](adr/0007-stack-and-session-08-scope.md) dan platform mengikuti [ADR-0005](adr/0005-platform-hosting.md). Rincian kontrak sistem lengkap tetap draf; pemilihan stack tidak berarti seluruh endpoint sudah diimplementasikan.
 
-OpenAPI REST, SDL GraphQL, dan contoh payload lengkap harus dibuat pada tugas berikutnya. Diagram dan skema data di dokumen ini tidak berarti endpoint sudah tersedia.
+Kontrak terstruktur sesi 08 disediakan untuk operasi Auth/Catalog yang masuk lingkup saat ini. OpenAPI/SDL dan JSON Schema seluruh sistem masih perlu dilengkapi pada tahap masing-masing. Cakupan aktual dan callback lokal sesi 08 ada di [catatan implementasi](../project/sesi-08-implementation.md); diagram dan skema sistem lengkap di dokumen ini tidak berarti semua endpoint tersedia.
 
 ## 1. Pemilik Data dan Akses
 

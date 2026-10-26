@@ -4,6 +4,8 @@
 
 Dokumen ini membagi pekerjaan berdasarkan batas service. Nama owner dan reviewer ditentukan bersama, bukan dianggap sudah disepakati. Dasarnya adalah [SRS](../requirements/srs.md), [kriteria penerimaan](../requirements/acceptance-criteria.md), [arsitektur](../architecture/overview.md), dan [kontrak antar-service](../architecture/contracts.md).
 
+Saat ini implementasi dibatasi pada [fondasi sesi 08](sesi-08-implementation.md). Stack/provider/platform sudah dipilih sebagai baseline melalui [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md); pemilihan ini tidak menyelesaikan kontrak seluruh sistem atau penugasan anggota.
+
 ## Paket Kerja
 
 | Paket | Lingkup dan keluaran utama | Ketergantungan kontrak | Owner | Reviewer |
@@ -18,7 +20,7 @@ Owner bertanggung jawab atas kode, migrasi, kontrak API, dokumentasi, dan penguj
 ## Urutan Sebelum Coding Bersama
 
 1. Review kebutuhan: tulis fitur dan batas MVP menggunakan ID SRS yang sudah ada; keputusan yang masih terbuka tetap draf.
-2. Pilih owner/reviewer dan konfirmasi stack, provider OAuth, kategori produk awal, serta batas checkout. Hosting dan broker tetap mengikuti proses [ADR-0005](../architecture/adr/0005-platform-hosting.md); rancangan checkout dan event mengikuti [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md).
+2. Pilih owner/reviewer dan review baseline stack, Google OIDC serta kategori awal yang sudah dicatat pada ADR-0007. Hosting/broker dipilih melalui [ADR-0005](../architecture/adr/0005-platform-hosting.md), tetapi belum di-deploy. Batas checkout dan detail event tetap proposal [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) untuk tahap Order/Payment.
 3. Buka **PR kebutuhan dan kontrak dahulu**: SDL/OpenAPI awal, contoh request/respons/event, scope, format error, timeout, serta aturan idempotensi. Gunakan mock sesuai kontrak untuk mengerjakan service secara paralel.
 4. Setelah kontrak terkait direview, buat issue implementasi dengan ID kebutuhan, kriteria penerimaan, dependensi, owner, dan reviewer. Perubahan kontrak lintas service wajib direview pemilik service konsumen.
 5. Implementasikan di branch fitur, jalankan pengujian, lalu ajukan PR dengan bukti skenario sukses dan penolakan. Minimal satu reviewer lain dan CI lulus sebelum merge, sesuai [CONTRIBUTING](../../CONTRIBUTING.md).
@@ -40,7 +42,7 @@ Rincian tenggat kuliah ada di [timeline](timeline.md). Praktikum individu mengik
 
 Prototype pribadi adalah referensi, bukan implementasi kelompok yang otomatis diterima. Review per fitur melalui PR terhadap SRS dan kontrak kelompok sebelum memindahkan kode.
 
-- Katalog kelompok harus mendukung pembacaan publik (`FR-CAT-04/05`); jangan mewajibkan JWT untuk semua query hanya karena prototype melakukannya. Mutation tetap memeriksa autentikasi, scope dan kepemilikan di Catalog.
+- Katalog kelompok mendukung pembacaan publik (`FR-CAT-04/05`); jangan mewajibkan JWT untuk semua query hanya karena prototype lama melakukannya. Fondasi sesi 08 mengadaptasi aturan ini, sementara mutation tetap memeriksa autentikasi, scope dan kepemilikan di Catalog.
 - Introspection kelompok tetap aktif sesuai `AR-01` dan `NFR-SEC-07`, dengan batas query dan rate limiting. Konfigurasi prototype yang mematikannya perlu diadaptasi.
 - Jangan menyalin `.env`, credential, token, private key, atau data lokal ke repo kelompok. Pisahkan demonstrasi lokal dan perilaku deployment.
 - Kode atau test yang belum memenuhi kontrak tidak dinyatakan selesai hanya karena berjalan di satu laptop.

@@ -1,8 +1,12 @@
 # Arsitektur Sistem
 
-> **Status:** Draf usulan dari sesi 08. Platform hosting dan broker belum ditetapkan ([ADR-0005](adr/0005-platform-hosting.md)). Komponen yang diwajibkan topik (Catalog GraphQL, Order dan Payment terpisah lewat event) tidak berubah.
+> **Status:** Rancangan sistem lengkap, diimplementasikan bertahap. Baseline Cloudflare Workers/Queues dipilih pada [ADR-0005](adr/0005-platform-hosting.md) dan stack pada [ADR-0007](adr/0007-stack-and-session-08-scope.md). Implementasi saat ini dibatasi pada fondasi Auth dan Catalog sesi 08; gateway, Order/Payment, queue dan frontend menunggu tahap berikutnya.
 
 **Diperbarui:** 2026-10-25. Rincian integrasi baru adalah proposal untuk review, belum implementasi. Acuan: [SRS](../requirements/srs.md), [kriteria penerimaan](../requirements/acceptance-criteria.md), [kontrak](contracts.md), [rancangan gateway sesi 09](gateway-design.md).
+
+## Fondasi Sesi 08
+
+Auth dan Catalog disiapkan sebagai Worker terpisah dengan Hono dan GraphQL Yoga. Google OIDC/PKCE, JWT RS256, query katalog publik, introspection, update produk berdasarkan owner dan API key partner menjadi ruang lingkup awal. Koneksi Google/Neon asli memerlukan konfigurasi dan pengujian terpisah. Dua port lokal belum merupakan gateway publik terpadu. Cara menjalankan serta batas setiap requirement dicatat pada [implementasi sesi 08](../project/sesi-08-implementation.md).
 
 ## Diagram Acuan Kerja Bersama
 
@@ -16,7 +20,7 @@ flowchart TB
         C[Catalog GraphQL]
         O[Order Service]
         P[Payment Service]
-        Q[Message broker - pilihan belum final]
+        Q[Cloudflare Queues - tahap berikutnya]
         AD[(Neon - data Auth)]
         CD[(Neon - data Catalog)]
         OD[(Neon - data Order)]
@@ -40,7 +44,7 @@ flowchart TB
 
 Garis login provider menggambarkan alur redirect browser; token exchange dilakukan Auth ke provider secara server-to-server. Gateway meneruskan endpoint login/callback. Tidak ada path publik langsung menuju consumer atau operasi reservasi. Masing-masing service menyimpan data pada database/schema yang diisolasi role di Neon dan dilarang membaca tabel service lain. Pemisahan akses harus diuji; role berbeda dengan izin luas saja tidak cukup.
 
-Public JWKS Auth dipakai gateway dan service untuk memverifikasi JWT; private signing key hanya tersedia pada Auth. Platform yang tidak mendukung service privat perlu kontrol ingress terautentikasi yang setara, diputuskan sebelum deploy. Menamai route `internal` tidak otomatis mengisolasi jaringan.
+Pada arsitektur akhir, public JWKS Auth tersedia untuk verifikasi JWT gateway dan service; private signing key hanya tersedia pada Auth. Baseline memakai Cloudflare service bindings dan menonaktifkan akses publik Worker internal saat deployment terpadu. Verifikasi token dan kontrol ingress tetap diuji; menamai route `internal` tidak otomatis mengisolasi jaringan.
 
 [Gambar sesi 08](../assets/sesi-08/diagram-arsitektur-kelompok-d.png) tetap disimpan sebagai artefak historis. Penyebutan Vercel Services/Queues di gambar itu bukan keputusan hosting final.
 
@@ -119,6 +123,6 @@ Order Service tidak menunggu Payment Service. Jika Payment Service/broker mati s
 
 Catalog menyelesaikan race stok/expiry dalam transaksi lokal. Tidak ada klaim transaksi atomik lintas database atau exactly-once delivery. Order-Payment memakai eventual consistency, idempotensi, kompensasi dan rekonsiliasi.
 
-## Keputusan yang Masih Dibutuhkan
+## Keputusan yang Sudah Dipilih dan yang Masih Dibutuhkan
 
-Runtime/framework, provider login, hosting/broker, kategori awal, owner anggota dan proposal MVP belum ditetapkan. Isi keputusan tersebut lewat review SRS/ADR dan [rencana kolaborasi](../project/collaboration-plan.md). Kontrak OpenAPI/SDL final menjadi tugas sebelum implementasi masing-masing service; markdown ini belum menggantikannya.
+TypeScript, Hono, GraphQL Yoga, Google OIDC, Neon, Cloudflare Workers/Queues serta kategori awal makanan/pakaian sudah dipilih sebagai baseline teknis. Frontend React/Vite tetap rencana tahap lanjut. Owner/reviewer anggota, detail checkout pada ADR-0006 dan kontrak seluruh fitur masih perlu review. Kontrak terstruktur sesi 08 mencakup operasi yang disediakan saat ini; kontrak sistem lengkap tetap mengikuti [rencana kolaborasi](../project/collaboration-plan.md).

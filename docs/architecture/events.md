@@ -1,6 +1,6 @@
 # Katalog Event
 
-> **Status:** Draf v0.2, 2026-10-25. Detail payload dan aturan keandalan adalah usulan untuk review, bukan implementasi atau keputusan Accepted. Broker tetap terbuka; kebutuhan dasarnya (AR-02) tetap.
+> **Status:** Draf v0.2, 2026-10-25. Detail payload dan aturan keandalan adalah usulan untuk review, bukan implementasi atau keputusan Accepted. Baseline broker Cloudflare Queues dipilih pada ADR-0005; implementasi queue menunggu tahap berikutnya. Kebutuhan dasarnya (AR-02) tetap.
 
 Event menghubungkan Order Service dan Payment Service tanpa panggilan sinkron ([ADR-0004](adr/0004-order-payment-event-driven.md)).
 
@@ -94,7 +94,7 @@ State diagram menggambarkan jalur normal. Order memverifikasi orderId, amount da
 
 ## Pertanyaan Terbuka
 
-- Broker mana yang dipakai (Vercel Queues, Cloudflare Queues, atau lainnya)? Ditentukan di [ADR-0005](adr/0005-platform-hosting.md) setelah lab 10.
+- Broker baseline: Cloudflare Queues, sesuai [ADR-0005](adr/0005-platform-hosting.md). Queue/consumer belum diimplementasikan pada sesi 08.
 - Persetujuan [ADR-0006](adr/0006-checkout-and-event-reliability.md): outbox/inbox, Order mengorkestrasi reserve/commit/release, TTL Catalog, dan rekonsiliasi konflik terminal.
-- Cara autentikasi broker, worker/relay scheduling, batas retry, retensi inbox/outbox dan replay DLQ setelah hosting/broker dipilih.
+- Detail binding producer/consumer, worker/relay scheduling, batas retry, retensi inbox/outbox dan replay DLQ perlu dilengkapi pada tahap queue. Retensi paket gratis tidak menggantikan penyimpanan intent durable.
 - Finalisasi JSON Schema envelope/payload dan test kontrak producer-consumer sebelum worker diimplementasikan; markdown ini belum kontrak mesin.

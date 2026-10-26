@@ -2,7 +2,7 @@
 
 Proyek kelompok **Kelompok D** untuk mata kuliah **Web Service** (pembangun sistem) dan **Software Testing** (penguji sistem Kelompok C: reservasi klinik/layanan kesehatan). Sistem marketplace Kelompok D diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
-> **Status:** Sesi 08 - inisialisasi proyek. Belum ada kode aplikasi. Arsitektur dan stack masih dapat berubah; setiap keputusan dicatat sebagai [ADR](docs/architecture/adr/).
+> **Status:** Fondasi keamanan sesi 08: Auth dan Catalog lokal sudah tersedia. Gateway, reservasi, Order/Payment, queue dan frontend masih tahap berikutnya. Keputusan teknis ada pada [ADR-0007](docs/architecture/adr/0007-stack-and-session-08-scope.md); cakupan terperinci ada pada [panduan sesi 08](docs/project/sesi-08-implementation.md).
 
 ## Ringkasan Sistem
 
@@ -16,12 +16,12 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 | Komponen | Protokol | Status |
 |---|---|---|
 | API Gateway | HTTP (proxy) | Direncanakan |
-| Auth Service | REST + OAuth2 | Direncanakan |
-| Catalog Service | GraphQL | Direncanakan |
+| Auth Service | REST + Google OIDC/PKCE | Login Google asli serta JWT buyer/seller pada Catalog terverifikasi lokal pada 2026-10-26 |
+| Catalog Service | GraphQL Yoga | Query publik, introspection dan keamanan update produk tersedia |
 | Order Service | REST | Direncanakan |
 | Payment Service | REST + webhook | Direncanakan |
-| Message broker | Event asinkron | Belum dipilih ([ADR-0005](docs/architecture/adr/0005-platform-hosting.md)) |
-| Database | PostgreSQL (Neon) | Ditetapkan ([ADR-0002](docs/architecture/adr/0002-database-neon.md)) |
+| Message broker | Cloudflare Queues | Dipilih untuk tahap berikutnya; belum diimplementasikan |
+| Database | PostgreSQL (Neon) | Migrasi dan query publik Catalog melalui Neon asli terverifikasi lokal pada 2026-10-26 |
 
 ## Struktur Repository
 
@@ -29,6 +29,9 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 .
 ├─ gateway/        # API Gateway sistem kelompok
 ├─ services/       # Auth, Catalog, Order, Payment
+├─ packages/       # Validasi identitas dan JWT bersama
+├─ scripts/        # Setup lokal, dev, demo, migrasi
+├─ tests/          # Test otomatis keamanan sesi 08
 ├─ infra/          # Docker Compose dan konfigurasi deployment
 ├─ docs/           # Requirements, arsitektur, ADR, keamanan, timeline, laporan
 └─ .github/        # CI, template issue dan pull request
@@ -48,12 +51,52 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 | [Rancangan Keamanan](docs/security/rancangan-keamanan-awal.md) | Tugas sesi 08 beserta revisinya |
 | [Timeline](docs/project/timeline.md) | Jadwal sesi 08 sampai UAS dan deliverable |
 | [Rencana Kolaborasi](docs/project/collaboration-plan.md) | Paket kerja, owner/reviewer, urutan review kontrak, dan milestone integrasi |
+| [Implementasi Sesi 08](docs/project/sesi-08-implementation.md) | Menjalankan dua service, demo keamanan dan status requirement |
 | [Kerangka Laporan](docs/report/outline.md) | Struktur laporan gabungan format jurnal |
 | [Pengujian Kelompok C](docs/testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem reservasi klinik |
 
 ## Menjalankan Sistem
 
-Belum tersedia. Bagian ini akan berisi cara akses sistem, daftar endpoint, dan cara autentikasi paling lambat saat **code freeze sesi 12**.
+Gunakan **Node.js 24 LTS** (minimum 22.18) dan npm. Node 22.16 belum memenuhi engine dependency GraphQL yang dipakai. Dari folder repo:
+
+```powershell
+npm ci
+npm run setup
+npm run dev
+```
+
+Auth berjalan di `http://127.0.0.1:3001`, Catalog di `http://127.0.0.1:3002`. Pada tahap sesi 08 akses ini lokal dan langsung; belum ada gateway. Kedua Worker memakai runtime lokal Wrangler, tanpa deployment atau akun Cloudflare untuk demo memory.
+
+Buka terminal kedua:
+
+```powershell
+npm run demo
+npm test
+npm run typecheck
+npm run check:workers
+```
+
+`check:workers` memeriksa bundle dengan `--dry-run`, tidak melakukan deployment. Setup membuat key RSA dan credential demo acak di `.local/` serta `.dev.vars` tiap service; file itu diabaikan Git dan tidak ditimpa ketika setup diulang.
+
+`npm run demo` khusus penyimpanan memory development dan sengaja menolak mode Postgres. Pada konfigurasi Neon, uji API secara terpisah terhadap data demo Catalog.
+
+Catalog dapat dibaca tanpa login, termasuk introspection. Contoh request ke `POST http://127.0.0.1:3002/graphql` dengan `Content-Type: application/json`:
+
+```json
+{"query":"{ products(first: 20) { nodes { id name price currency available shop { id name } ... on FoodProduct { expiryDate } ... on ClothingProduct { size } } } }"}
+```
+
+Untuk menguji Auth/Catalog tanpa menyalin token, jalankan `npm run postman:test` setelah kedua service aktif. Perintah ini membuat JWT demo buyer/seller baru dan menjalankan [koleksi Postman sesi 08](postman/README.md) dengan kredensial lokal. Untuk aplikasi Postman, `npm run postman:prepare` menghasilkan environment terisi di `.local/` yang diabaikan Git; import bersama koleksi. Mode otomatis menguji identitas demo, sedangkan pengujian login Google asli dicatat terpisah. Pengelolaan toko dan create/delete produk belum dibuat; tahap ini menyediakan update produk yang dibatasi owner/scope.
+
+Login Google memakai `GET /auth/login`, dengan callback lokal **`http://127.0.0.1:3001/auth/callback`**. Daftarkan alamat persis tersebut di OAuth client, lalu isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` pada `services/auth/.dev.vars`. JWT aplikasi diberikan melalui respons JSON, belum antarmuka frontend. Token CLI adalah alat demonstrasi lokal dan tidak membuktikan login Google asli.
+
+Untuk Neon, isi koneksi runtime dan migrasi pada `services/catalog/.dev.vars`, jalankan `npm run db:migrate`, ubah `CATALOG_STORAGE=postgres`, lalu restart Catalog. Jangan menggunakan database kelompok untuk percobaan tanpa memilih database/role yang tepat. Detail: [Auth](services/auth/README.md), [Catalog](services/catalog/README.md), [status sesi 08](docs/project/sesi-08-implementation.md).
+
+Pada 2026-10-26, migrasi melalui koneksi direct Neon berhasil membuat `catalog_shops` dan `catalog_products`. Catalog pada runtime Wrangler lokal dengan penyimpanan Postgres berhasil membaca dua produk demo, relasi toko, dan atribut kategori melalui query GraphQL tanpa Authorization. Update seller dan stok partner pada produk tokonya berhasil; akses tulis anonim dan lintas toko ditolak. Uji tulis memakai nilai awal agar data demo tetap sama, dan kedua produk tetap terbaca setelah Catalog dimulai ulang.
+
+Login Google asli melalui browser juga berhasil: Auth menerima callback HTTP 200 setelah validasi OAuth/PKCE dan menerbitkan JWT aplikasi. `npm run verify:google -- buyer` dan `npm run verify:google -- seller` memvalidasi JWT hasil login asli lalu memeriksa akses pada Catalog Neon. Buyer dapat membaca tetapi mutation ditolak; seller dapat memperbarui harga produk miliknya ke nilai semula, sedangkan produk toko lain ditolak. Mutation anonim ditolak `UNAUTHENTICATED`, akses tulis tanpa izin ditolak `FORBIDDEN`, dan token rusak ditolak HTTP 401. Harga kedua produk tetap sama dan query publik tetap tersedia. Pemetaan seller sementara sudah dipulihkan ke registry awal dan Auth dimulai ulang; token yang terbit tetap mengikuti expiry maksimal 15 menit. Isolasi akses database per role belum diuji.
+
+Gateway sesi 09, Order/Payment, reserve/commit/release, queue, frontend dan deployment publik belum dibuat. URL deployment dan dokumentasi sistem penuh ditargetkan siap saat **code freeze sesi 12**.
 
 ## Kontribusi
 

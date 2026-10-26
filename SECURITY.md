@@ -2,7 +2,7 @@
 
 ## Melaporkan Celah Keamanan
 
-Sistem ini adalah proyek akademik yang diuji oleh kelompok penguji (Kelompok C).
+Sistem Kelompok D ini adalah proyek akademik yang diuji oleh Kelompok E. Secara terpisah, Kelompok D menguji sistem milik Kelompok C.
 
 - **Kelompok penguji:** laporkan temuan keamanan sebagai issue dengan template **Bug Report**, label `severity:*` sesuai dampak. Jangan sertakan secret asli atau data pribadi di issue.
 - **Pihak lain:** hubungi anggota Kelompok D secara langsung. Jangan membuka issue publik untuk celah yang belum diperbaiki.

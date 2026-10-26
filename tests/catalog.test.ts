@@ -1,0 +1,196 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { exportJWK, generateKeyPair } from 'jose';
+import { getIntrospectionQuery } from 'graphql';
+import { createCatalogApp } from '../services/catalog/src/index.js';
+import { createMemoryStore, createStore } from '../services/catalog/src/store.js';
+import { typeDefs } from '../services/catalog/src/schema.js';
+import { hashSecret, issueToken, type Identity } from '../packages/security/src/index.js';
+import type { CatalogEnv } from '../services/catalog/src/types.js';
+
+let env: CatalogEnv & { JWT_PRIVATE_JWK: string };
+before(async () => {
+  const keys = await generateKeyPair('RS256', { extractable: true });
+  env = {
+    APP_ENV: 'test', CATALOG_STORAGE: 'memory', JWT_ISSUER: 'http://auth.example.test', JWT_AUDIENCE: 'umkm-api',
+    JWT_PUBLIC_JWK: JSON.stringify({ ...await exportJWK(keys.publicKey), kid: 'catalog-test' }),
+    JWT_PRIVATE_JWK: JSON.stringify(await exportJWK(keys.privateKey)),
+    PARTNER_KEYS_JSON: JSON.stringify([{ hash: await hashSecret('partner-test-key'), shopId: 'shop-d', scope: 'write:stock', expiresAt: new Date(Date.now() + 86400000).toISOString() }]),
+  };
+});
+const seller: Identity = { sub: 'demo:seller-d', role: 'seller', scope: 'read:catalog write:catalog' };
+const buyer: Identity = { sub: 'demo:buyer', role: 'buyer', scope: 'read:catalog' };
+const other: Identity = { sub: 'demo:seller-other', role: 'seller', scope: 'read:catalog write:catalog' };
+const mutation = 'mutation { updateProduct(input:{id:"p-1",price:40000,onHand:12}) { id price onHand available } }';
+function client(bindings = env, app = createCatalogApp({ store: createMemoryStore() })) {
+  return {
+    app,
+    async gql(query: string, token?: string, variables?: Record<string, unknown>, headers: Record<string, string> = {}) {
+      const response = await app.request('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: JSON.stringify({ query, variables }) }, bindings);
+      return { response, body: await response.json() as any };
+    },
+    patch(id: string, body: unknown, key = 'partner-test-key') {
+      return app.request(`/partner/products/${id}/stock`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-API-Key': key }, body: JSON.stringify(body) }, bindings);
+    },
+  };
+}
+
+test('Catalog contract SDL equals the schema used at runtime', async () => {
+  assert.equal(typeDefs, await readFile(new URL('../services/catalog/schema.graphql', import.meta.url), 'utf8'));
+});
+
+test('myProducts requires seller scope and applies persisted ownership before pagination', async () => {
+  const api = client();
+  const query = '{ myProducts(first:1) { nodes { id shop { id } } pageInfo { hasNextPage endCursor } } }';
+  assert.equal((await api.gql(query)).body.errors[0].extensions.code, 'UNAUTHENTICATED');
+  assert.equal((await api.gql(query, await issueToken(buyer, env))).body.errors[0].extensions.code, 'FORBIDDEN');
+  assert.equal((await api.gql(query, await issueToken({ ...seller, scope: 'read:catalog' }, env))).body.errors[0].extensions.code, 'FORBIDDEN');
+  const own = (await api.gql(query, await issueToken(seller, env))).body.data.myProducts;
+  assert.deepEqual(own.nodes.map((p: any) => p.id), ['p-1']);
+  assert.equal(own.pageInfo.hasNextPage, false);
+  const theirs = (await api.gql(query, await issueToken(other, env))).body.data.myProducts;
+  assert.deepEqual(theirs.nodes.map((p: any) => p.id), ['p-2']);
+  const stranger = await issueToken({ ...seller, sub: 'unknown-seller' }, env);
+  assert.deepEqual((await api.gql(query, stranger)).body.data.myProducts.nodes, []);
+  assert.equal((await api.gql('{myProducts(first:51){nodes{id}}}', await issueToken(seller, env))).body.errors[0].extensions.code, 'BAD_USER_INPUT');
+});
+
+test('public Catalog exposes Product interface, category attributes, shop and stock', async () => {
+  const { response, body } = await client().gql(`{ products {
+    nodes { id name category price currency available shop { id name } ... on FoodProduct { expiryDate } ... on ClothingProduct { size } }
+    pageInfo { hasNextPage endCursor }
+  } }`);
+  assert.equal(response.status, 200); assert.equal(body.errors, undefined);
+  assert.equal(body.data.products.nodes.length, 2);
+  assert.equal(body.data.products.nodes[0].expiryDate, '2027-12-31');
+  assert.equal(body.data.products.nodes[1].size, 'M');
+  assert.equal(body.data.products.nodes[0].currency, 'IDR');
+  assert.equal(body.data.products.nodes[0].shop.id, 'shop-d');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.ok(response.headers.get('x-correlation-id'));
+});
+
+test('standard introspection remains available anonymously for Apollo Sandbox', async () => {
+  const { response, body } = await client().gql(getIntrospectionQuery());
+  assert.equal(response.status, 200); assert.equal(body.errors, undefined);
+  assert.ok(body.data.__schema.types.some((type: any) => type.name === 'Product' && type.kind === 'INTERFACE'));
+});
+
+test('filters and cursor pagination enforce the requested slice', async () => {
+  const api = client();
+  const first = (await api.gql('{ products(first:1) { nodes { id } pageInfo { hasNextPage endCursor } } }')).body.data.products;
+  assert.equal(first.nodes[0].id, 'p-1'); assert.equal(first.pageInfo.hasNextPage, true);
+  const next = (await api.gql('query($after:String) { products(first:1,after:$after) { nodes { id } pageInfo { hasNextPage } } }', undefined, { after: first.pageInfo.endCursor })).body.data.products;
+  assert.equal(next.nodes[0].id, 'p-2'); assert.equal(next.pageInfo.hasNextPage, false);
+  const filtered = (await api.gql('{ products(filter:{category:CLOTHING,minPrice:70000,maxPrice:80000,shopId:"shop-other"}) { nodes { id } } }')).body.data.products.nodes;
+  assert.deepEqual(filtered.map((p: any) => p.id), ['p-2']);
+  for (const query of ['{products(first:51){nodes{id}}}', '{products(first:0){nodes{id}}}', '{products(filter:{minPrice:2,maxPrice:1}){nodes{id}}}', '{products(after:"bad!cursor"){nodes{id}}}']) {
+    assert.equal((await api.gql(query)).body.errors[0].extensions.code, 'BAD_USER_INPUT');
+  }
+});
+
+test('a supplied invalid, expired or wrong-audience token is rejected even on public reads', async () => {
+  const api = client();
+  for (const token of ['not-a-jwt', await issueToken(seller, env, { expiresIn: '-1s' }), await issueToken(seller, env, { audience: 'wrong-api' })]) {
+    assert.equal((await api.gql('{ product(id:"p-1") { id } }', token)).response.status, 401);
+  }
+});
+
+test('only a seller with scope and persisted shop ownership may update the product', async () => {
+  const api = client();
+  const anonymous = await api.gql(mutation);
+  assert.equal(anonymous.body.errors[0].extensions.code, 'UNAUTHENTICATED');
+  assert.equal(anonymous.body.errors[0].extensions.correlationId, anonymous.response.headers.get('x-correlation-id'));
+  for (const identity of [buyer, other, { ...seller, scope: 'read:catalog' }, { ...seller, role: 'admin' as const }]) {
+    const denied = await api.gql(mutation, await issueToken(identity, env), undefined, { 'X-User-Id': seller.sub, 'X-Shop-Id': 'shop-d', 'X-Role': 'seller' });
+    assert.equal(denied.body.errors[0].extensions.code, 'FORBIDDEN');
+  }
+  assert.equal((await api.gql('{product(id:"p-1"){onHand}}')).body.data.product.onHand, 10);
+  const updated = await api.gql(mutation, await issueToken(seller, env));
+  assert.equal(updated.body.data.updateProduct.onHand, 12);
+  assert.equal(updated.body.data.updateProduct.price, 40000);
+});
+
+test('product category, date, name and numeric constraints reject invalid mutation values', async () => {
+  const api = client(), token = await issueToken(seller, env);
+  for (const value of ['price:-1', 'onHand:-1', 'name:"   "', 'size:"L"', 'expiryDate:"2026-02-30"', 'name:null']) {
+    const result = await api.gql(`mutation { updateProduct(input:{id:"p-1",${value}}) { id } }`, token);
+    assert.equal(result.body.errors[0].extensions.code, 'BAD_USER_INPUT');
+  }
+  assert.equal((await api.gql('mutation { updateProduct(input:{id:"p-1",expiryDate:"2028-01-01"}) { ... on FoodProduct { expiryDate } } }', token)).body.data.updateProduct.expiryDate, '2028-01-01');
+});
+
+test('year-zero dates are rejected before persistence while supported boundary dates remain valid', async () => {
+  const store = createMemoryStore();
+  const originalUpdate = store.update;
+  let writes = 0;
+  store.update = async (...args) => { writes++; return originalUpdate(...args); };
+  const api = client(env, createCatalogApp({ store }));
+  const token = await issueToken(seller, env);
+  const query = 'mutation Update($input:UpdateProductInput!){updateProduct(input:$input){... on FoodProduct{expiryDate}}}';
+  for (const expiryDate of ['0000-01-01', '0000-02-29', '0000-12-31']) {
+    const result = await api.gql(query, token, { input: { id: 'p-1', expiryDate } });
+    assert.equal(result.body.errors[0].extensions.code, 'BAD_USER_INPUT');
+  }
+  assert.equal(writes, 0);
+  assert.equal((await store.get('p-1'))?.expiryDate, '2027-12-31');
+  for (const expiryDate of ['0001-01-01', '2000-02-29', '9999-12-31']) {
+    const result = await api.gql(query, token, { input: { id: 'p-1', expiryDate } });
+    assert.equal(result.body.errors, undefined);
+    assert.equal(result.body.data.updateProduct.expiryDate, expiryDate);
+  }
+  assert.equal(writes, 3);
+});
+
+test('query budget counts aliases and list sizes, and cyclic fragments are rejected', async () => {
+  const api = client();
+  const expensive = `{ ${Array.from({ length: 15 }, (_, i) => `p${i}:products(first:50){nodes{id name price shop{id name}}}`).join(' ')} }`;
+  const result = await api.gql(expensive);
+  assert.equal(result.response.status, 400); assert.equal(result.body.error.code, 'QUERY_TOO_COMPLEX');
+  const fragments = '{ product(id:"p-1") { ...Cycle } } fragment Cycle on Product { ...Cycle }';
+  assert.equal((await api.gql(fragments)).response.status, 400);
+});
+
+test('partner key is bound to a shop and can only set physical stock', async () => {
+  const api = client();
+  assert.equal((await api.patch('p-1', { onHand: 1 }, 'wrong-key')).status, 401);
+  assert.equal((await api.patch('p-2', { onHand: 1 })).status, 403);
+  assert.equal((await api.patch('p-1', { onHand: 1, price: 0 })).status, 400);
+  assert.equal((await api.patch('p-1', { onHand: -1 })).status, 400);
+  const success = await api.patch('p-1', { onHand: 7 });
+  assert.equal(success.status, 200); assert.deepEqual(await success.json(), { id: 'p-1', onHand: 7, reserved: 0, available: 7 });
+  assert.equal((await api.gql('{product(id:"p-1"){price}}')).body.data.product.price, 35000);
+});
+
+test('expired/revoked partner keys fail; stock cannot be written below a reservation', async () => {
+  const key = { hash: await hashSecret('partner-test-key'), shopId: 'shop-d', scope: 'write:stock', expiresAt: '2020-01-01T00:00:00Z' };
+  for (const value of [key, { ...key, expiresAt: '2099-01-01T00:00:00Z', revoked: true }]) {
+    assert.equal((await client({ ...env, PARTNER_KEYS_JSON: JSON.stringify([value]) }).patch('p-1', { onHand: 1 })).status, 401);
+  }
+  const store = createMemoryStore(), originalGet = store.get;
+  store.get = async id => { const product = await originalGet(id); return product ? { ...product, reserved: 2 } : null; };
+  const api = client(env, createCatalogApp({ store }));
+  assert.equal((await api.patch('p-1', { onHand: 1 })).status, 409);
+  assert.equal((await api.gql('mutation {updateProduct(input:{id:"p-1",onHand:1}){id}}', await issueToken(seller, env))).body.errors[0].extensions.code, 'STOCK_CONFLICT');
+});
+
+test('malformed/oversized bodies are rejected; CORS is limited to declared origins', async () => {
+  const api = client();
+  const malformed = await api.app.request('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' }, env);
+  assert.equal(malformed.status, 400);
+  assert.equal((await api.gql(' '.repeat(66000))).response.status, 413);
+  const allowed = await api.gql('{__typename}', undefined, undefined, { Origin: 'https://studio.apollographql.com' });
+  assert.equal(allowed.response.headers.get('access-control-allow-origin'), 'https://studio.apollographql.com');
+  const denied = await api.gql('{__typename}', undefined, undefined, { Origin: 'https://untrusted.example' });
+  assert.equal(denied.response.headers.get('access-control-allow-origin'), null);
+});
+
+test('unknown database errors are masked and memory is forbidden in production', async () => {
+  const store = createMemoryStore();
+  store.list = async () => { throw new Error('postgres password SECRET and internal SQL'); };
+  const result = await client(env, createCatalogApp({ store })).gql('{ products { nodes { id } } }');
+  assert.ok(result.body.errors);
+  assert.doesNotMatch(JSON.stringify(result.body), /SECRET|internal SQL/);
+  assert.throws(() => createStore({ ...env, APP_ENV: 'production' }), /memory/);
+});

@@ -2,7 +2,7 @@
 
 **Kelompok D - Tugas Sesi 09 - Draf untuk review**
 
-Rancangan ini memperluas keamanan sesi 08 menjadi bahan bagian 4.1 laporan. Target dokumen pengumpulan: 1-2 halaman sebelum sesi 10; saat diekspor, ukuran diagram dan tabel perlu disesuaikan. Detail kontrak ada di [contracts.md](contracts.md); hosting dan broker tetap belum ditetapkan. Ini rancangan, bukan klaim implementasi gateway sudah berjalan.
+Rancangan ini memperluas keamanan sesi 08 menjadi bahan bagian 4.1 laporan. Target dokumen pengumpulan: 1-2 halaman sebelum sesi 10; saat diekspor, ukuran diagram dan tabel perlu disesuaikan. Detail kontrak ada di [contracts.md](contracts.md). Baseline hosting/broker dipilih pada [ADR-0005](adr/0005-platform-hosting.md); gateway dan broker belum diimplementasikan pada sesi 08.
 
 ## 1. Diagram Arsitektur
 
@@ -15,7 +15,7 @@ flowchart TB
         C[Catalog - GraphQL / stok / API partner]
         O[Order - checkout / status order]
         P[Payment - Midtrans / webhook]
-        Q[Broker event - opsi belum final]
+        Q[Cloudflare Queues - tahap berikutnya]
         N[(Neon - data dan role terisolasi per service)]
         O -->|Client Credentials - reservasi| C
         O <-->|event order dan pembayaran| Q

@@ -10,6 +10,8 @@
 | [Rancangan gateway](architecture/gateway-design.md) | Rancangan sesi 09 untuk bahan laporan bagian 4.1 |
 | [security/](security/rancangan-keamanan-awal.md) | Rancangan keamanan sesi 08 dan revisinya |
 | [project/](project/timeline.md) | Timeline, deliverable, dan rubrik |
+| [Implementasi sesi 08](project/sesi-08-implementation.md) | Cara menjalankan Auth/Catalog lokal, pemetaan requirement, dan batas tahap keamanan awal |
+| [Postman sesi 08](../postman/README.md) | Koleksi Auth/Catalog, environment contoh, dan pengujian demo otomatis tanpa input token |
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
 | [report/](report/outline.md) | Kerangka laporan gabungan format jurnal |
 | [testing-kelompok-c/](testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem Kelompok C; sistem kami diuji Kelompok E |
