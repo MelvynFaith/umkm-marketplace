@@ -31,7 +31,12 @@
     "docs:build": "node scripts/build-api-docs.mjs",
     "predev:frontend": "npm run docs:build",
     "prebuild:frontend": "npm run docs:build",
-    "pretest:frontend": "npm run docs:build"
+    "pretest:frontend": "npm run docs:build",
+    "postman:online:prepare": "node scripts/postman-online.mjs prepare",
+    "postman:online:login": "node scripts/postman-online.mjs login",
+    "postman:online:public": "node scripts/postman-online.mjs public",
+    "postman:online:test": "node scripts/postman-online.mjs run",
+    "demo:online": "node scripts/demo-online.mjs"
   },
   "overrides": {
     "handlebars": "^4.7.10"

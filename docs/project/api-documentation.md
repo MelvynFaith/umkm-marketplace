@@ -13,6 +13,8 @@ Dokumentasi mencakup endpoint yang sudah diimplementasikan pada fondasi sesi 08.
 
 ## Mencoba Swagger
 
+Alamat dasar Auth dan Catalog menyediakan halaman petunjuk publik saat dibuka di browser. `GET /graphql` pada Catalog juga menampilkan petunjuk dan tautan Apollo; eksekusi query/mutation tetap menggunakan `POST /graphql`. Halaman petunjuk tidak melakukan query database atau membuktikan login berhasil. Route yang tidak dikenal tetap merespons 404.
+
 1. Buka Swagger UI dan periksa server yang dipilih.
 2. Buka `GET /health` atau `GET /.well-known/jwks.json`.
 3. Klik **Try it out**, lalu **Execute**. Keduanya dapat dipanggil tanpa credential.

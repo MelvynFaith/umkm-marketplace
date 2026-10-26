@@ -239,7 +239,7 @@ test('API docs publish actual OpenAPI and SDL contracts with production and loca
   expect(response.status()).toBe(200);
   const contract = await response.json();
   expect(contract.openapi).toBe('3.0.3');
-  expect(Object.keys(contract.paths).sort()).toEqual(['/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/token', '/health'].sort());
+  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/token', '/health'].sort());
   expect(contract.servers[0].url).toBe('https://umkm-d-auth-sesi08.bambangh31-umkm-d.workers.dev');
   expect(contract.servers[1].url).toBe('http://127.0.0.1:3001');
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');

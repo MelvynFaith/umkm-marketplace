@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
+import { servicePage, servicePageCsp } from '../../../packages/service-page.js';
 import { cors } from 'hono/cors';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import * as oidc from 'openid-client';
@@ -96,6 +97,10 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
   });
   app.onError((_error, c) => fail(c, 500, 'INTERNAL_ERROR', 'Kesalahan internal'));
   app.notFound(c => fail(c, 404, 'NOT_FOUND', 'Route tidak ditemukan'));
+  app.get('/', c => {
+    c.header('Content-Security-Policy', servicePageCsp);
+    return c.html(servicePage('auth', c.env));
+  });
   app.get('/health', c => c.json({ service: 'auth', status: 'ok', stage: 'sesi-08' }));
   app.get('/.well-known/jwks.json', c => c.json(publicJwks(c.env)));
 

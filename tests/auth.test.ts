@@ -24,6 +24,18 @@ before(async () => {
   };
 });
 
+test('Auth root provides public documentation links without exposing configuration', async () => {
+  const app = createAuthApp();
+  const response = await app.request('/', {}, { ...env, FRONTEND_ORIGIN: 'https://market.example.test' });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /text\/html/);
+  const body = await response.text();
+  assert.ok(body.includes('https://market.example.test/api-docs/swagger/'));
+  assert.ok(!body.includes(env.SESSION_SECRET!));
+  assert.ok(!body.includes(JSON.parse(env.JWT_PRIVATE_JWK).d));
+  assert.equal((await app.request('/unknown', {}, env)).status, 404);
+});
+
 test('unconfigured Google is explicit, health is public, callback requires session, JWKS is public-only', async () => {
   const app = createAuthApp();
   assert.equal((await app.request('http://127.0.0.1:3001/health', {}, env)).status, 200);
