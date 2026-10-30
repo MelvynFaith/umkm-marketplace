@@ -4,6 +4,7 @@
 |---|---|
 | [requirements/](requirements/srs.md) | Analisis kebutuhan (SRS) dengan ID kebutuhan dan traceability |
 | [Kriteria penerimaan](requirements/acceptance-criteria.md) | Skenario uji untuk kebutuhan inti dan batas MVP |
+| [Kebutuhan gateway sesi 09](requirements/sesi-09-gateway.md) | Batas tugas rancangan, traceability SRS, kebijakan gateway, parameter usulan dan checklist review |
 | [course/](course/course-alignment.md) | Pemetaan materi sesi kuliah dan lab ke proyek |
 | [architecture/](architecture/overview.md) | Arsitektur, [katalog event](architecture/events.md), dan [ADR](architecture/adr/README.md) |
 | [Kontrak antar-service](architecture/contracts.md) | Kontrak integrasi untuk implementasi paralel |
@@ -18,6 +19,8 @@
 | [assets/](assets/) | Gambar dan dokumen asli (PDF, diagram) |
 
 ## Cara Memperbarui Dokumentasi
+
+Urutan baca untuk review sesi 09: [SRS](requirements/srs.md) → [kebutuhan gateway](requirements/sesi-09-gateway.md) → [rancangan gateway](architecture/gateway-design.md) → [kontrak](architecture/contracts.md) → [keputusan kandidat](architecture/adr/0008-session-09-gateway.md). Rancangan ringkas menjadi bahan pengumpulan; dokumen terperinci menjadi acuan integrasi.
 
 - Kebutuhan berubah: perbarui status di SRS dan tambahkan riwayat perubahan.
 - Keputusan arsitektur baru: buat ADR baru.

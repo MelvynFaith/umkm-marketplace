@@ -1,8 +1,8 @@
 # Arsitektur Sistem
 
-> **Status:** Rancangan sistem lengkap, diimplementasikan bertahap. Baseline Cloudflare Workers/Queues dipilih pada [ADR-0005](adr/0005-platform-hosting.md) dan stack pada [ADR-0007](adr/0007-stack-and-session-08-scope.md). Implementasi saat ini dibatasi pada fondasi Auth dan Catalog sesi 08; gateway, Order/Payment, queue dan frontend menunggu tahap berikutnya.
+> **Status:** Rancangan target sistem lengkap, diimplementasikan bertahap. Baseline Cloudflare Workers/Queues mengikuti [ADR-0005](adr/0005-platform-hosting.md) dan stack mengikuti [ADR-0007](adr/0007-stack-and-session-08-scope.md). Fokus sesi 09 adalah review [kebutuhan gateway](../requirements/sesi-09-gateway.md), [rancangan gateway](gateway-design.md) dan kontrak. Auth/Catalog/frontend sesi 08 tersedia; gateway lokal masih kandidat/prototipe. Order/Payment, queue dan deployment terpadu tetap tahap berikutnya.
 
-**Diperbarui:** 2026-10-25. Rincian integrasi baru adalah proposal untuk review, belum implementasi. Acuan: [SRS](../requirements/srs.md), [kriteria penerimaan](../requirements/acceptance-criteria.md), [kontrak](contracts.md), [rancangan gateway sesi 09](gateway-design.md).
+**Diperbarui:** 2026-10-30. Diagram menunjukkan target, bukan bukti semua komponen telah tersedia. Acuan: [SRS](../requirements/srs.md), [kriteria penerimaan](../requirements/acceptance-criteria.md), [kontrak](contracts.md), [rancangan gateway sesi 09](gateway-design.md).
 
 ## Fondasi Sesi 08
 
@@ -13,7 +13,7 @@ Auth dan Catalog disiapkan sebagai Worker terpisah dengan Hono dan GraphQL Yoga.
 ```mermaid
 flowchart TB
     U[Browser / Postman / partner] --> G[API Gateway - pintu HTTP publik]
-    IDP[Penyedia OAuth2 / OIDC] <-->|login dan callback| G
+    IDP[Google OIDC] <-->|redirect melalui browser| U
     M[Midtrans Sandbox] -->|webhook| G
     subgraph INTERNAL[Service dan penyimpanan internal]
         A[Auth Service]
@@ -21,7 +21,7 @@ flowchart TB
         O[Order Service]
         P[Payment Service]
         Q[Cloudflare Queues - tahap berikutnya]
-        AD[(Neon - data Auth)]
+        AD[Registry dan key Auth - konfigurasi tepercaya]
         CD[(Neon - data Catalog)]
         OD[(Neon - data Order)]
         PD[(Neon - data Payment)]
@@ -39,10 +39,11 @@ flowchart TB
     G -->|GraphQL / API partner| C
     G -->|orders| O
     G -->|payment status / webhook| P
+    A <-->|token exchange| IDP
     P -->|buat transaksi / cek status| M
 ```
 
-Garis login provider menggambarkan alur redirect browser; token exchange dilakukan Auth ke provider secara server-to-server. Gateway meneruskan endpoint login/callback. Tidak ada path publik langsung menuju consumer atau operasi reservasi. Masing-masing service menyimpan data pada database/schema yang diisolasi role di Neon dan dilarang membaca tabel service lain. Pemisahan akses harus diuji; role berbeda dengan izin luas saja tidak cukup.
+Garis login provider menggambarkan alur redirect browser; token exchange dilakukan Auth ke provider secara server-to-server. Gateway meneruskan endpoint login/callback. Tidak ada path publik langsung menuju consumer atau operasi reservasi. Data persisten Catalog/Order/Payment memakai database/schema yang diisolasi role di Neon dan tidak dibaca silang. Registry role/client Auth pada baseline masih berupa konfigurasi server; kebutuhan penyimpanan identitas persisten berikutnya dirancang terpisah. Pemisahan akses database harus diuji; role berbeda dengan izin luas saja tidak cukup.
 
 Pada arsitektur akhir, public JWKS Auth tersedia untuk verifikasi JWT gateway dan service; private signing key hanya tersedia pada Auth. Baseline memakai Cloudflare service bindings dan menonaktifkan akses publik Worker internal saat deployment terpadu. Verifikasi token dan kontrol ingress tetap diuji; menamai route `internal` tidak otomatis mengisolasi jaringan.
 

@@ -1,11 +1,13 @@
 # Draf Kontrak Integrasi Antar-Service
 
 **Status:** Proposed, belum disetujui kelompok dan belum menjadi kontrak mesin.
-**Tanggal:** 2026-10-25.
+**Tanggal:** 2026-10-30.
 
 Dokumen ini menjadi bahan menyamakan implementasi sebelum anggota menulis kode terpisah. ID kebutuhan tetap merujuk [SRS](../requirements/srs.md). Baseline teknis kini mengikuti [ADR-0007](adr/0007-stack-and-session-08-scope.md) dan platform mengikuti [ADR-0005](adr/0005-platform-hosting.md). Rincian kontrak sistem lengkap tetap draf; pemilihan stack tidak berarti seluruh endpoint sudah diimplementasikan.
 
 Kontrak terstruktur sesi 08 disediakan untuk operasi Auth/Catalog yang masuk lingkup saat ini. OpenAPI/SDL dan JSON Schema seluruh sistem masih perlu dilengkapi pada tahap masing-masing. Cakupan aktual dan callback lokal sesi 08 ada di [catatan implementasi](../project/sesi-08-implementation.md); diagram dan skema sistem lengkap di dokumen ini tidak berarti semua endpoint tersedia.
+
+Kebijakan gateway sesi 09 merupakan rincian [kebutuhan GW9](../requirements/sesi-09-gateway.md), untuk review sebelum integrasi. Kandidat pertama hanya Auth/Catalog. Daftar Order/Payment/webhook di bawah merupakan **target tahap lanjut**, bukan route yang wajib aktif pada sesi 09. Callback dan kontrak payload Auth/Catalog yang sudah tersedia tetap menjadi acuan; perubahan lintas service perlu review konsumen.
 
 ## 1. Pemilik Data dan Akses
 
@@ -36,12 +38,27 @@ Setiap service memverifikasi token dan izin operasinya sendiri. Header identitas
 
 Path berikut relatif terhadap URL gateway. Tidak ada route publik menuju `/internal/*` atau consumer broker.
 
+### Tahap Integrasi Route
+
+| Kelompok route | Tahap/ketersediaan yang dirancang |
+|---|---|
+| Gateway `/`, `/health` | Petunjuk/liveness gateway, bukan health Auth atau database |
+| `/auth/health`, `/catalog/health` | Gateway memetakan ke `/health` service terkait |
+| `/auth/*`, `/.well-known/jwks.json`, `/graphql`, `/partner/products/{id}/stock` | Kandidat integrasi awal; hanya pasangan method/path persis pada tabel yang diizinkan, bukan wildcard seluruh service |
+| `/orders*`, `/payments`, `/webhooks/midtrans` | Target berikutnya setelah service dan kontraknya tersedia/direview; pada kandidat awal route ini mendapat `404` |
+| `/internal/*`, antrean/consumer | Tidak diterbitkan sebagai API publik gateway |
+
 | Method dan path | Tujuan | Kebijakan akses | Hasil utama |
 |---|---|---|---|
+| `GET /` | Gateway | Publik | `200` petunjuk route, bukan health check |
+| `GET /health` | Gateway | Publik | `200` liveness gateway |
+| `GET /auth/health` | Auth `/health` | Publik | `200` liveness Auth; bukan bukti Google tersedia |
+| `GET /catalog/health` | Catalog `/health` | Publik | `200` liveness Catalog; bukan bukti query Neon sukses |
 | `GET /auth/login` | Auth | Publik; mulai Authorization Code + PKCE | `302` ke provider pilihan |
-| `GET /auth/callback` | Auth | Validasi sesi, state, nonce/OIDC dan PKCE sesuai provider | Token/sesi aplikasi; format akhir menyusul |
-| `POST /auth/token` | Auth | Client Credentials; identitas/secret client diverifikasi Auth | `200` token dengan scope terdaftar |
+| `GET /auth/callback` | Auth | Validasi cookie, state, nonce/OIDC dan PKCE | JWT aplikasi sebagai JSON; mode UI melalui postMessage ke origin frontend yang dikonfigurasi Auth |
+| `POST /auth/token` | Auth | Client ID/secret melalui body sesuai OpenAPI Auth; JWT pengguna tidak diwajibkan | `200` token layanan dengan scope terdaftar |
 | `GET /.well-known/jwks.json` | Auth | Publik; hanya public signing keys | `200` JWKS |
+| `GET /graphql` | Catalog | Publik | Panduan endpoint; query dijalankan dengan POST |
 | `POST /graphql` | Catalog | Query katalog dan introspection publik; token opsional | Respons GraphQL |
 | `POST /orders` | Order | Buyer JWT; `Idempotency-Key` wajib | `201` order baru atau replay hasil yang sama |
 | `GET /orders` | Order | Buyer hanya order sendiri; seller hanya order tokonya | `200` daftar berpaginasi |
@@ -64,6 +81,24 @@ Usulan paginasi daftar: `limit` default 20, maksimum 50, dan cursor opaque. Deta
 Introspection tetap aktif sesuai rancangan repo kelompok. Usulan awal batas depth 8, budget complexity 1.000 unit, dan body 64 KiB mengikuti [kriteria penerimaan](../requirements/acceptance-criteria.md#3-nilai-awal-untuk-direview); angka ini belum disetujui. Perhitungan complexity harus mencakup alias, fragment, dan pengali jumlah item, bukan hanya jumlah field AST. Operasi introspection memiliki budget aman khusus dan diuji dengan Apollo Sandbox agar batas umum tidak membuat introspection tidak dapat dipakai.
 
 Rate limit berlaku per IP untuk anonim serta per identitas/key setelah autentikasi. Kuota final dan perilaku penyimpanan bersama antarreplika ditentukan bersama deployment.
+
+### 3.2 Kebijakan HTTP Gateway Sesi 09
+
+| Bagian | Kontrak usulan |
+|---|---|
+| Proxy | Tujuan tetap dari konfigurasi/service binding, bukan URL/header Host yang dipilih klien. Method, path, query, content type dan byte body diteruskan sesuai allowlist route |
+| Identitas/header | Bearer asli diverifikasi dan diteruskan; header user/role/shop dan forwarding buatan klien dibuang. Cookie hanya ke Auth; `X-API-Key` hanya ke route partner. Correlation ID diterima setelah validasi UUID atau dibuat baru |
+| OAuth | Redirect tidak diikuti gateway; `Location`, `Set-Cookie` dan kebijakan popup Auth tetap diterima browser. Callback lokal kandidat: `http://127.0.0.1:3000/auth/callback`, perlu didaftarkan persis ke Google; URI online ditetapkan saat rencana deployment tersedia |
+| CORS/preflight | Origin, method dan header dari allowlist. Preflight valid pada route dikenal mendapat `204`; preflight invalid ditolak. Tanpa header Origin, pemeriksaan token/kuota tetap berlaku. CORS bukan mekanisme autentikasi |
+| Ukuran dan timeout | Usulan request 64 KiB, respons buffered 1 MiB dan deadline upstream 5 detik. Body aktual dibatasi, bukan hanya deklarasi `Content-Length`; kebijakan kompresi/upload/webhook ditinjau sebelum mengaktifkan route baru |
+| Penolakan | Path tidak dikenal/internal `404`; method salah pada path dikenal `405` dengan `Allow`; bearer invalid `401`; body berlebih `413`; kuota `429` dengan `Retry-After` |
+| Kegagalan | Koneksi/hasil upstream tak dapat dipakai `502`, kebijakan/dependensi gateway tidak tersedia `503`, deadline `504`. Error service yang sudah terbentuk tetap mengikuti kontraknya. Gateway tidak me-retry mutation otomatis |
+| Cache/log | Respons API privat/mutation/payment tidak masuk cache bersama. Cache JWKS hanya metadata publik dengan TTL/rotasi. Log terstruktur tanpa token, cookie, query OAuth, body dan detail koneksi |
+| Isolasi produksi | URL `workers.dev`, preview dan custom domain/route publik Auth/Catalog ditutup sebelum migrasi dinyatakan selesai. Service tetap memverifikasi token dan izin; port lokal bukan bukti isolasi produksi |
+
+Kesalahan otorisasi resolver GraphQL dapat berisi `UNAUTHENTICATED`/`FORBIDDEN` dalam `errors[].extensions` dengan HTTP `200`; klien wajib memeriksa body. Ini berbeda dari bearer invalid yang ditolak gateway pada lapisan HTTP dengan `401`.
+
+Angka dan pilihan penyimpanan counter masih kandidat pada [ADR-0008](adr/0008-session-09-gateway.md). Kontrak payload Auth tetap pada [OpenAPI Auth](../../services/auth/openapi.yaml), sedangkan operasi Catalog tetap pada [SDL Catalog](../../services/catalog/schema.graphql). Kontrak ini tidak membuat fitur Order/Payment pada bagian berikut otomatis tersedia.
 
 ## 4. Checkout dan Idempotensi
 

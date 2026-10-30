@@ -4,7 +4,7 @@
 
 Dokumen ini membagi pekerjaan berdasarkan batas service. Nama owner dan reviewer ditentukan bersama, bukan dianggap sudah disepakati. Dasarnya adalah [SRS](../requirements/srs.md), [kriteria penerimaan](../requirements/acceptance-criteria.md), [arsitektur](../architecture/overview.md), dan [kontrak antar-service](../architecture/contracts.md).
 
-Saat ini implementasi dibatasi pada [fondasi sesi 08](sesi-08-implementation.md). Stack/provider/platform sudah dipilih sebagai baseline melalui [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md); pemilihan ini tidak menyelesaikan kontrak seluruh sistem atau penugasan anggota.
+Fondasi [sesi 08](sesi-08-implementation.md) sudah tersedia. Fokus sesi 09 adalah review [kebutuhan gateway](../requirements/sesi-09-gateway.md), [rancangan](../architecture/gateway-design.md) dan kontrak; gateway lokal tetap kandidat/prototipe. Stack/provider/platform mengikuti baseline [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md); ini tidak menyelesaikan kontrak seluruh sistem atau penugasan anggota.
 
 ## Paket Kerja
 

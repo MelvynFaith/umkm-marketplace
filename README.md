@@ -2,7 +2,7 @@
 
 Proyek kelompok **Kelompok D** untuk mata kuliah **Web Service** (pembangun sistem) dan **Software Testing** (penguji sistem Kelompok C: reservasi klinik/layanan kesehatan). Sistem marketplace Kelompok D diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
-> **Status:** Fondasi keamanan sesi 08: Auth dan Catalog lokal sudah tersedia. Frontend katalog dan seller sudah tersedia sebagai antarmuka pendukung. Gateway, reservasi, Order/Payment dan queue masih tahap berikutnya. Keputusan teknis ada pada [ADR-0007](docs/architecture/adr/0007-stack-and-session-08-scope.md); cakupan terperinci ada pada [panduan sesi 08](docs/project/sesi-08-implementation.md).
+> **Status:** Auth, Catalog dan frontend sesi 08 tersedia. Sesi 09 berfokus pada review [kebutuhan gateway](docs/requirements/sesi-09-gateway.md), [rancangan arsitektur](docs/architecture/gateway-design.md) dan [kontrak integrasi](docs/architecture/contracts.md). Kode gateway masih berupa prototipe lokal dan belum diterbitkan di repository; Order/Payment, queue dan deployment gateway terpadu tetap tahap berikutnya.
 
 ## Ringkasan Sistem
 
@@ -43,6 +43,7 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 | Dokumen | Isi |
 |---|---|
 | [Analisis Kebutuhan (SRS)](docs/requirements/srs.md) | Kebutuhan fungsional, non-fungsional, batasan, dan traceability |
+| [Kebutuhan Gateway Sesi 09](docs/requirements/sesi-09-gateway.md) | Batas rancangan week 9, rincian kebutuhan gateway dan kriteria penerimaan |
 | [Kriteria Penerimaan](docs/requirements/acceptance-criteria.md) | Skenario keberhasilan dan penolakan yang dapat diuji |
 | [Keselarasan Mata Kuliah](docs/course/course-alignment.md) | Pemetaan materi sesi dan lab ke proyek |
 | [Arsitektur](docs/architecture/overview.md) | Arsitektur usulan dan katalog event |

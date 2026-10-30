@@ -18,7 +18,7 @@ Sumber: [sesi 08](https://webservice.philipus.my.id/kuliah/sesi-08) dan [daftar 
 
 Kolom lab adalah pemetaan materi. Pengumpulan praktikum mengikuti ketentuan individu dari dosen; tabel ini tidak menetapkan ulang praktikum sebagai tugas kelompok. Milestone integrasi kelompok dirinci di [rencana kolaborasi](collaboration-plan.md).
 
-Ruang lingkup implementasi yang sedang dikerjakan berhenti pada [sesi 08](sesi-08-implementation.md). Baris sesi berikutnya adalah target proyek, bukan fitur yang sudah dibuat.
+Fondasi [sesi 08](sesi-08-implementation.md) tersedia. Fokus sesi 09 adalah review [kebutuhan gateway](../requirements/sesi-09-gateway.md), rancangan dan kontrak; kode gateway masih berupa prototipe lokal yang dipisahkan dari publikasi dokumen. Pengumpulan sesi 09 tidak berubah menjadi kewajiban menyelesaikan seluruh kode. Baris berikutnya adalah target proyek; persetujuan kelompok dan deployment terpadu tidak disimpulkan dari hasil tes lokal.
 
 ## Deliverable
 
@@ -29,6 +29,7 @@ Ruang lingkup implementasi yang sedang dikerjakan berhenti pada [sesi 08](sesi-0
 ### Sebelum Sesi 10
 
 - [ ] Rancangan gateway sesi 09 **1 sampai 2 halaman**: diagram gateway di depan service, tabel tanggung jawab gateway/service/keduanya beserta alasan, serta satu paragraf risiko single point of failure dan mitigasinya ([rancangan](../architecture/gateway-design.md))
+- [ ] Review kebutuhan/kebijakan gateway untuk integrasi berikutnya ([rincian sesi 09](../requirements/sesi-09-gateway.md)); ini bahan kerja kelompok, bukan tambahan dokumen pengumpulan wajib dari dosen
 - [ ] Owner/reviewer tiap paket kerja serta kebutuhan dan kontrak integrasi awal disepakati lewat PR ([rencana kolaborasi](collaboration-plan.md))
 
 ### Code Freeze (Sesi 12)

@@ -2,16 +2,18 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.3 (requirement lengkap tetap draf; baseline teknis sesi 08 dipilih)
-**Terakhir diperbarui:** 2026-10-25
+**Versi dokumen:** 0.4 (kebutuhan sistem dan rincian gateway sesi 09 tetap draf untuk review)
+**Terakhir diperbarui:** 2026-10-30
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
 
-Versi ini menambah [batas MVP dan kriteria penerimaan](acceptance-criteria.md), [kontrak integrasi](../architecture/contracts.md), serta [rencana kolaborasi](../project/collaboration-plan.md). Tambahan berstatus usulan; tidak otomatis mengubah kebutuhan atau ADR menjadi `Accepted`.
+Dokumen ini dilengkapi [batas MVP dan kriteria penerimaan](acceptance-criteria.md), [kontrak integrasi](../architecture/contracts.md), serta [rencana kolaborasi](../project/collaboration-plan.md). Rincian baru berstatus usulan; tidak otomatis mengubah kebutuhan atau ADR menjadi `Accepted`.
 
 Baseline stack dan ruang lingkup sesi 08 dipilih pada [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md). Pemetaan kode yang disediakan serta pekerjaan lanjutan ada di [catatan implementasi sesi 08](../project/sesi-08-implementation.md); status requirement di bawah tidak otomatis berarti seluruh fitur sudah selesai atau seluruh anggota telah menyetujuinya.
 
 Koreksi administratif rotasi mengikuti tabel pembangun/penguji materi sesi 08 dan konfirmasi anggota: **sistem D diuji E; kelompok D menguji sistem C**. Penyebutan terbalik pada versi 0.1 tidak berlaku.
+
+Rincian gateway sesi 09 ada di [kebutuhan sesi 09](sesi-09-gateway.md): batas tugas rancangan, pemetaan `GW9-*` ke ID SRS, kebijakan akses dan skenario penerimaan. Kode gateway lokal merupakan kandidat/prototipe untuk direview; keberadaannya tidak menetapkan persetujuan kelompok atau menambah kewajiban pengumpulan kode pada sesi 09.
 
 ## 1. Pendahuluan
 
@@ -45,6 +47,10 @@ Output akhir adalah satu laporan gabungan per sistem dalam format jurnal ilmiah,
 | `Dropped` | Tidak lagi berlaku; ID tidak dipakai ulang |
 
 Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Won't untuk saat ini).
+
+### 1.5 Fokus Sesi 09
+
+Pengumpulan sebelum sesi 10 adalah rancangan gateway 1-2 halaman berisi diagram, pembagian tanggung jawab dan risiko single point of failure/mitigasinya. Requirements, arsitektur dan kontrak gateway dipersiapkan sebagai acuan integrasi berikutnya. Implementasi Order/Payment, broker dan migrasi deployment terpadu tetap berada pada tahap lanjut; praktikum individu mengikuti ketentuannya sendiri.
 
 ## 2. Aktor
 
@@ -197,7 +203,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 | ID | Kebutuhan | Prioritas | Status |
 |---|---|---|---|
 | NFR-REL-01 | Setiap panggilan antar service memiliki timeout | M | Draft |
-| NFR-REL-02 | Panggilan yang gagal karena gangguan sementara diulang dengan exponential backoff | S | Draft |
+| NFR-REL-02 | Retry gangguan sementara memakai backoff terbatas hanya pada operasi aman/idempoten; mutation tidak diulang otomatis tanpa jaminan idempotensi | S | Draft |
 | NFR-REL-03 | Consumer event idempoten; pembuatan order mendukung idempotency key | M | Draft |
 | NFR-REL-04 | Reservasi stok memakai konsistensi kuat (tidak boleh oversell); tampilan stok di katalog boleh eventual | M | Draft |
 | NFR-REL-05 | Usulan: perubahan data dan event keluar dicatat atomik melalui transactional outbox; consumer memproses event dengan inbox idempoten | M | Draft |
@@ -269,6 +275,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 | Q-08 | Persetujuan batas MVP: satu toko/order, dua kategori awal makanan dan pakaian, IDR integer, akun uji diprovisi operator | Kontrak API disepakati |
 | Q-09 | Persetujuan siklus reservasi, outbox/inbox dan rekonsiliasi pembayaran terlambat ([ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md)) | Implementasi checkout/event |
 | Q-10 | Finalisasi nilai rate limit, query budget, TTL reservasi dan profil uji performa dalam [kriteria penerimaan](acceptance-criteria.md) | Uji integrasi/performa |
+| Q-11 | Review route/akses gateway, callback, counter kuota, timeout, cache JWKS dan penutupan ingress service internal pada [rincian sesi 09](sesi-09-gateway.md) | Sebelum prototipe dipakai untuk integrasi/deployment terpadu |
 
 ## 10. Risiko
 
@@ -288,3 +295,4 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance).
 | 2026-10-21 | 0.1 | Draf awal dari kick-off sesi 08 dan review materi sesi 01 sampai 08 serta lab 01 sampai 08 |
 | 2026-10-25 | 0.2 | Koreksi rotasi D/E/C sesuai materi dan konfirmasi anggota; tambah acceptance criteria, kontrak, rencana kolaborasi dan usulan FR-ORD-08/NFR-REL-05. Seluruh usulan baru menunggu review kelompok |
 | 2026-10-25 | 0.3 | Catat pilihan baseline stack/provider/platform/kategori, batasi implementasi pada keamanan Auth/Catalog sesi 08, dan pisahkan kode yang disediakan dari integrasi asli serta fitur tahap berikutnya. Requirement fitur lengkap tetap draf |
+| 2026-10-30 | 0.4 | Tambah kebutuhan gateway sesi 09 dan traceability tanpa mengganti ID SRS; bedakan tugas rancangan dari kandidat implementasi lokal; perjelas batas retry NFR-REL-02 dan pertanyaan integrasi Q-11. Semua rincian baru menunggu review kelompok |

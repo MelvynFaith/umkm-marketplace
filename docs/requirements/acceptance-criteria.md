@@ -2,6 +2,8 @@
 
 **Status:** Draft untuk review kelompok, 2026-10-25. Dokumen ini memperjelas [SRS](srs.md), bukan bukti fitur sudah dibuat atau keputusan sudah disetujui. ID di tabel mengacu ke kebutuhan yang sudah ada; ID tidak dihapus atau dipakai ulang.
 
+Rincian gateway dan kriteria penerimaan sesi 09 dipisahkan dalam [kebutuhan gateway sesi 09](sesi-09-gateway.md). Pengumpulan sesi 09 berupa rancangan; skenario uji di sana menjadi acuan integrasi, bukan kewajiban seluruh kode gateway harus selesai sebelum sesi 10.
+
 ## 1. Batas Implementasi Awal
 
 Kewajiban tetap: Catalog GraphQL, Order dan Payment terpisah lewat event, gateway, keamanan lanjutan, Neon, serta dokumentasi dan deployment stabil sesi 12.

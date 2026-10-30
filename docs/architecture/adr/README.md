@@ -11,6 +11,7 @@ Proses penulisan ADR ada di [CONTRIBUTING.md](../../../CONTRIBUTING.md#keputusan
 | [0005](0005-platform-hosting.md) | Platform hosting dan message broker | Accepted sebagai baseline; belum deploy |
 | [0006](0006-checkout-and-event-reliability.md) | Batas checkout dan keandalan event | Proposed |
 | [0007](0007-stack-and-session-08-scope.md) | Stack teknis dan batas implementasi sesi 08 | Accepted sebagai baseline teknis |
+| [0008](0008-session-09-gateway.md) | Gateway lokal sesi 09 dan counter kuota terkoordinasi | Proposed; kode lokal tersedia |
 
 ## Errata Rotasi Pengujian
 
