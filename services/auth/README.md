@@ -2,6 +2,8 @@
 
 Stack: TypeScript, Hono, `openid-client` dan `jose` pada Cloudflare Workers. Kontrak endpoint yang sudah diimplementasikan ada di [openapi.yaml](openapi.yaml).
 
+Draft tahap berikutnya untuk database pengguna, pengajuan seller dan admin ada di [rancangan onboarding](design/onboarding.md), [OpenAPI usulan](openapi-onboarding.proposed.yaml), dan [DDL usulan](design/schema.proposed.sql). Draft ini belum diimplementasikan, belum dijalankan di Neon, dan tidak diterbitkan sebagai endpoint aktif di Swagger online.
+
 ## Menjalankan Lokal
 
 Dari root repository:
