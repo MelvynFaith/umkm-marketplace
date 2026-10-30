@@ -18,7 +18,7 @@ Sumber: [sesi 08](https://webservice.philipus.my.id/kuliah/sesi-08) dan [daftar 
 
 Kolom lab adalah pemetaan materi. Pengumpulan praktikum mengikuti ketentuan individu dari dosen; tabel ini tidak menetapkan ulang praktikum sebagai tugas kelompok. Milestone integrasi kelompok dirinci di [rencana kolaborasi](collaboration-plan.md).
 
-Fondasi [sesi 08](sesi-08-implementation.md) tersedia. Fokus sesi 09 adalah review [kebutuhan gateway](../requirements/sesi-09-gateway.md), rancangan dan kontrak; kode gateway masih berupa prototipe lokal yang dipisahkan dari publikasi dokumen. Pengumpulan sesi 09 tidak berubah menjadi kewajiban menyelesaikan seluruh kode. Baris berikutnya adalah target proyek; persetujuan kelompok dan deployment terpadu tidak disimpulkan dari hasil tes lokal.
+Fondasi [sesi 08](sesi-08-implementation.md) tersedia. Sesi 09 memiliki [kebutuhan gateway](../requirements/sesi-09-gateway.md), rancangan, kontrak dan [implementasi lokal](sesi-09-implementation.md) beserta pengujian. Requirements tetap draf untuk review kelompok. Pengumpulan sesi 09 tidak berubah menjadi kewajiban menyelesaikan seluruh kode. Baris berikutnya adalah target proyek; persetujuan kelompok dan deployment terpadu tidak disimpulkan dari hasil tes lokal.
 
 ## Deliverable
 

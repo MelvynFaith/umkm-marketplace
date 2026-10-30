@@ -2,7 +2,7 @@
 
 Proyek kelompok **Kelompok D** untuk mata kuliah **Web Service** (pembangun sistem) dan **Software Testing** (penguji sistem Kelompok C: reservasi klinik/layanan kesehatan). Sistem marketplace Kelompok D diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
-> **Status:** Auth, Catalog dan frontend sesi 08 tersedia. Sesi 09 berfokus pada review [kebutuhan gateway](docs/requirements/sesi-09-gateway.md), [rancangan arsitektur](docs/architecture/gateway-design.md) dan [kontrak integrasi](docs/architecture/contracts.md). Kode gateway masih berupa prototipe lokal dan belum diterbitkan di repository; Order/Payment, queue dan deployment gateway terpadu tetap tahap berikutnya.
+> **Status:** Auth, Catalog dan frontend sesi 08 tersedia. Kode gateway sesi 09 tersedia untuk pengembangan lokal, dengan [kebutuhan](docs/requirements/sesi-09-gateway.md), [rancangan](docs/architecture/gateway-design.md), kontrak dan [catatan verifikasi](docs/project/sesi-09-implementation.md). Requirements/parameter tetap draf untuk review kelompok. Reservasi, Order/Payment, queue dan deployment gateway terpadu mengikuti tahap berikutnya.
 
 ## Ringkasan Sistem
 
@@ -15,7 +15,7 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 
 | Komponen | Protokol | Status |
 |---|---|---|
-| API Gateway | HTTP (proxy) | Direncanakan |
+| API Gateway | HTTP (proxy), service bindings | Sesi 09 lokal: routing, JWT/JWKS, rate limit dan correlation ID |
 | Auth Service | REST + Google OIDC/PKCE | Login Google asli serta JWT buyer/seller pada Catalog terverifikasi lokal pada 2026-10-26 |
 | Catalog Service | GraphQL Yoga | Query publik, introspection dan keamanan update produk tersedia |
 | Order Service | REST | Direncanakan |
@@ -32,7 +32,7 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 ├─ frontend/       # Katalog publik, Google login dan pengelolaan seller
 ├─ packages/       # Validasi identitas dan JWT bersama
 ├─ scripts/        # Setup lokal, dev, demo, migrasi
-├─ tests/          # Test otomatis keamanan sesi 08
+├─ tests/          # Test keamanan sesi 08 dan gateway sesi 09
 ├─ infra/          # Docker Compose dan konfigurasi deployment
 ├─ docs/           # Requirements, arsitektur, ADR, keamanan, timeline, laporan
 └─ .github/        # CI, template issue dan pull request
@@ -54,13 +54,16 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 | [Timeline](docs/project/timeline.md) | Jadwal sesi 08 sampai UAS dan deliverable |
 | [Rencana Kolaborasi](docs/project/collaboration-plan.md) | Paket kerja, owner/reviewer, urutan review kontrak, dan milestone integrasi |
 | [Implementasi Sesi 08](docs/project/sesi-08-implementation.md) | Menjalankan dua service, demo keamanan dan status requirement |
+| [Implementasi Sesi 09](docs/project/sesi-09-implementation.md) | Gateway lokal serta Auth/Catalog dan frontend melalui satu pintu API |
 | [Dokumentasi API Online](docs/project/api-documentation.md) | Swagger UI Auth, Apollo Sandbox Catalog, serta unduhan OpenAPI/SDL |
 | [Kerangka Laporan](docs/report/outline.md) | Struktur laporan gabungan format jurnal |
 | [Pengujian Kelompok C](docs/testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem reservasi klinik |
 
 ## Menjalankan Sistem
 
-Frontend Pasar UMKM tersedia di folder [frontend](frontend/README.md). Setelah Auth/Catalog berjalan, jalankan `npm run dev:frontend` pada terminal kedua dan buka `http://127.0.0.1:5173/`. Frontend mencakup katalog publik, detail produk, login Google, serta pengelolaan produk seller; belum di-deploy.
+Frontend Pasar UMKM tersedia di folder [frontend](frontend/README.md). Untuk sesi 09 jalankan `npm run dev:session09`, lalu `npm run dev:frontend:gateway` di terminal kedua dan buka `http://127.0.0.1:5173/`. Login/GraphQL mode ini melalui gateway port 3000. Google memerlukan tambahan authorized redirect URI `http://127.0.0.1:3000/auth/callback`. Langkah di bawah mempertahankan mode akses langsung sesi 08.
+
+Saat backend sesi 09 aktif, jalankan `npm run verify:gateway` di terminal lain untuk pemeriksaan API read-only. CI juga menyiapkan environment memory terisolasi dan menjalankan pemeriksaan gateway melalui service bindings; Google/Neon asli tidak digunakan oleh CI.
 
 Gunakan **Node.js 24 LTS** (minimum 22.18) dan npm. Node 22.16 belum memenuhi engine dependency GraphQL yang dipakai. Dari folder repo:
 
@@ -70,7 +73,7 @@ npm run setup
 npm run dev
 ```
 
-Auth berjalan di `http://127.0.0.1:3001`, Catalog di `http://127.0.0.1:3002`. Pada tahap sesi 08 akses ini lokal dan langsung; belum ada gateway. Kedua Worker memakai runtime lokal Wrangler, tanpa deployment atau akun Cloudflare untuk demo memory.
+Pada mode sesi 08 ini, Auth berjalan di `http://127.0.0.1:3001` dan Catalog di `http://127.0.0.1:3002` dengan akses langsung. Mode sesi 09 menambahkan gateway port 3000. Worker memakai runtime lokal Wrangler tanpa deployment atau akun Cloudflare untuk demo memory.
 
 Buka terminal kedua:
 
@@ -93,7 +96,7 @@ Catalog dapat dibaca tanpa login, termasuk introspection. Contoh request ke `POS
 
 Untuk menguji Auth/Catalog tanpa menyalin token, jalankan `npm run postman:test` setelah kedua service aktif. Perintah ini membuat JWT demo buyer/seller baru dan menjalankan [koleksi Postman sesi 08](postman/README.md) dengan kredensial lokal. Untuk aplikasi Postman, `npm run postman:prepare` menghasilkan environment terisi di `.local/` yang diabaikan Git; import bersama koleksi. Mode otomatis menguji identitas demo, sedangkan pengujian login Google asli dicatat terpisah. Pengelolaan toko dan create/delete produk belum dibuat; tahap ini menyediakan update produk yang dibatasi owner/scope.
 
-Login Google memakai `GET /auth/login`, dengan callback lokal **`http://127.0.0.1:3001/auth/callback`**. Daftarkan alamat persis tersebut di OAuth client, lalu isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` pada `services/auth/.dev.vars`. JWT aplikasi diberikan melalui respons JSON, belum antarmuka frontend. Token CLI adalah alat demonstrasi lokal dan tidak membuktikan login Google asli.
+Login Google memakai `GET /auth/login`, dengan callback lokal sesi 08 **`http://127.0.0.1:3001/auth/callback`**; mode gateway sesi 09 memakai port 3000. Daftarkan callback yang dipakai persis pada OAuth client, lalu isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` pada `services/auth/.dev.vars`. Login langsung memberi JSON JWT aplikasi; mode popup frontend menerima token melalui postMessage ke origin yang dikonfigurasi Auth dan menyimpannya di memory. Token CLI adalah alat demonstrasi lokal dan tidak membuktikan login Google asli.
 
 Untuk Neon, isi koneksi runtime dan migrasi pada `services/catalog/.dev.vars`, jalankan `npm run db:migrate`, ubah `CATALOG_STORAGE=postgres`, lalu restart Catalog. Jangan menggunakan database kelompok untuk percobaan tanpa memilih database/role yang tepat. Detail: [Auth](services/auth/README.md), [Catalog](services/catalog/README.md), [status sesi 08](docs/project/sesi-08-implementation.md).
 
@@ -101,7 +104,7 @@ Pada 2026-10-26, migrasi melalui koneksi direct Neon berhasil membuat `catalog_s
 
 Login Google asli melalui browser juga berhasil: Auth menerima callback HTTP 200 setelah validasi OAuth/PKCE dan menerbitkan JWT aplikasi. `npm run verify:google -- buyer` dan `npm run verify:google -- seller` memvalidasi JWT hasil login asli lalu memeriksa akses pada Catalog Neon. Buyer dapat membaca tetapi mutation ditolak; seller dapat memperbarui harga produk miliknya ke nilai semula, sedangkan produk toko lain ditolak. Mutation anonim ditolak `UNAUTHENTICATED`, akses tulis tanpa izin ditolak `FORBIDDEN`, dan token rusak ditolak HTTP 401. Harga kedua produk tetap sama dan query publik tetap tersedia. Pemetaan seller sementara sudah dipulihkan ke registry awal dan Auth dimulai ulang; token yang terbit tetap mengikuti expiry maksimal 15 menit. Isolasi akses database per role belum diuji.
 
-Gateway sesi 09, Order/Payment, reserve/commit/release, queue, frontend dan deployment publik belum dibuat. URL deployment dan dokumentasi sistem penuh ditargetkan siap saat **code freeze sesi 12**.
+Gateway sesi 09 ditambahkan secara lokal. Order/Payment, reserve/commit/release, queue dan deployment publik terpadu melalui gateway belum dibuat. Sistem lengkap ditargetkan siap saat **code freeze sesi 12**.
 
 ## Kontribusi
 
