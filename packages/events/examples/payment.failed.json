@@ -1,0 +1,17 @@
+{
+  "eventId": "44444444-4444-4444-8444-444444444444",
+  "type": "payment.failed",
+  "version": 1,
+  "occurredAt": "2026-10-30T10:07:00Z",
+  "correlationId": "0d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+  "producer": "payment-service",
+  "aggregateId": "9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+  "aggregateVersion": 2,
+  "data": {
+    "orderId": "7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10",
+    "paymentId": "9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "reason": "DENIED",
+    "amount": 70000,
+    "currency": "IDR"
+  }
+}

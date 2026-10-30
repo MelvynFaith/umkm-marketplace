@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://umkm-marketplace.local/events/definitions.schema.json",
+  "title": "Shared event definitions",
+  "$defs": {
+    "orderId": { "type": "string", "format": "uuid" },
+    "paymentId": { "type": "string", "format": "uuid" },
+    "reservationId": { "type": "string", "format": "uuid" },
+    "amount": { "type": "integer", "minimum": 0, "description": "Integer rupiah." },
+    "currency": { "type": "string", "const": "IDR" },
+    "orderItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["productId", "name", "quantity", "unitPrice", "subtotal"],
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "quantity": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "unitPrice": { "$ref": "#/$defs/amount" },
+        "subtotal": { "$ref": "#/$defs/amount" }
+      }
+    }
+  }
+}

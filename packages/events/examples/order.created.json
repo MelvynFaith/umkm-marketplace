@@ -1,0 +1,22 @@
+{
+  "eventId": "11111111-1111-4111-8111-111111111111",
+  "type": "order.created",
+  "version": 1,
+  "occurredAt": "2026-10-30T10:00:00Z",
+  "correlationId": "0d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+  "producer": "order-service",
+  "aggregateId": "7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10",
+  "aggregateVersion": 1,
+  "data": {
+    "orderId": "7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10",
+    "buyerId": "google:1234567890",
+    "shopId": "shop-d",
+    "reservationId": "3f2a1c9e-8d7b-4e6f-a5b4-1c2d3e4f5a6b",
+    "items": [
+      { "productId": "p-1", "name": "Kopi UMKM", "quantity": 2, "unitPrice": 35000, "subtotal": 70000 }
+    ],
+    "totalAmount": 70000,
+    "currency": "IDR",
+    "expiresAt": "2026-10-30T10:15:00Z"
+  }
+}

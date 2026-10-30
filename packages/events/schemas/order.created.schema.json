@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://umkm-marketplace.local/events/order.created.schema.json",
+  "title": "order.created v1",
+  "description": "Published by Order after the order, its price snapshot and this outbox row commit in one transaction. Payment creates the Midtrans transaction from it (FR-PAY-01).",
+  "type": "object",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "order.created" },
+    "version": { "const": 1 },
+    "producer": { "const": "order-service" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orderId", "buyerId", "shopId", "reservationId", "items", "totalAmount", "currency", "expiresAt"],
+      "properties": {
+        "orderId": { "$ref": "definitions.schema.json#/$defs/orderId" },
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 200, "description": "From the verified JWT. Payment uses it to authorize GET /payments." },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "reservationId": { "$ref": "definitions.schema.json#/$defs/reservationId" },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "definitions.schema.json#/$defs/orderItem" }
+        },
+        "totalAmount": { "$ref": "definitions.schema.json#/$defs/amount" },
+        "currency": { "$ref": "definitions.schema.json#/$defs/currency" },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Payment deadline. Payment sets the Snap expiry to end at this time." }
+      }
+    }
+  }
+}

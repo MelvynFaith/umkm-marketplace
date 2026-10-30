@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://umkm-marketplace.local/events/envelope.schema.json",
+  "title": "Event envelope",
+  "description": "Common fields of every Order and Payment event. See docs/architecture/events.md and ADR-0006.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "version", "occurredAt", "correlationId", "producer", "aggregateId", "aggregateVersion", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid", "description": "Unique per event. Inbox key together with the consumer name." },
+    "type": { "type": "string", "pattern": "^[a-z]+\\.[a-z]+$" },
+    "version": { "type": "integer", "minimum": 1, "description": "Schema version of this event type." },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "format": "uuid", "description": "From the gateway request that started the flow." },
+    "producer": { "type": "string", "enum": ["order-service", "payment-service"] },
+    "aggregateId": { "type": "string", "format": "uuid", "description": "orderId for order.* events, paymentId for payment.* events." },
+    "aggregateVersion": { "type": "integer", "minimum": 1, "description": "Increases with every change to the aggregate by the same producer." },
+    "data": { "type": "object" }
+  }
+}

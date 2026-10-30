@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://umkm-marketplace.local/events/payment.failed.schema.json",
+  "title": "payment.failed v1",
+  "description": "Published by Payment when Midtrans reports deny, cancel or failure. Order releases the reservation and cancels a PENDING_PAYMENT order. It never downgrades PAID or later.",
+  "type": "object",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "payment.failed" },
+    "version": { "const": 1 },
+    "producer": { "const": "payment-service" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orderId", "paymentId", "reason", "amount", "currency"],
+      "properties": {
+        "orderId": { "$ref": "definitions.schema.json#/$defs/orderId" },
+        "paymentId": { "$ref": "definitions.schema.json#/$defs/paymentId" },
+        "reason": { "type": "string", "enum": ["DENIED", "CANCELLED", "FAILED"], "description": "Maps Midtrans transaction_status deny, cancel and failure." },
+        "amount": { "$ref": "definitions.schema.json#/$defs/amount" },
+        "currency": { "$ref": "definitions.schema.json#/$defs/currency" }
+      }
+    }
+  }
+}
