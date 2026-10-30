@@ -67,6 +67,8 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "markdownlint-cli2": "^0.24.0",
     "newman": "^6.2.3",
     "swagger-ui-dist": "^5.34.0",

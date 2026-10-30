@@ -1,6 +1,6 @@
 # Katalog Event
 
-> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Payload event masih draf sampai JSON Schema dibuat. Broker Cloudflare Queues dipilih pada ADR-0005; implementasi queue belum ada. Kebutuhan dasarnya (AR-02) tetap.
+> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Kontrak mesin setiap event ada di [packages/events](../../packages/events/README.md) (JSON Schema 2020-12, diperiksa CI). Broker Cloudflare Queues dipilih pada ADR-0005; implementasi queue belum ada. Kebutuhan dasarnya (AR-02) tetap.
 
 Event menghubungkan Order Service dan Payment Service tanpa panggilan sinkron ([ADR-0004](adr/0004-order-payment-event-driven.md)).
 
@@ -23,7 +23,7 @@ Event menghubungkan Order Service dan Payment Service tanpa panggilan sinkron ([
   "occurredAt": "2026-10-25T10:00:00Z",
   "correlationId": "uuid dari request awal di gateway",
   "producer": "order-service",
-  "aggregateId": "order-001",
+  "aggregateId": "uuid: orderId untuk order.*, paymentId untuk payment.*",
   "aggregateVersion": 1,
   "data": {}
 }
@@ -31,44 +31,21 @@ Event menghubungkan Order Service dan Payment Service tanpa panggilan sinkron ([
 
 ## Daftar Event
 
-| Event | Producer | Consumer | Isi `data` (draf) | Identitas bisnis |
+| Event | Producer | Consumer | Isi `data` | Identitas bisnis |
 |---|---|---|---|---|
 | `order.created` | Order | Payment | `orderId`, `buyerId`, `shopId`, `reservationId`, `items[]`, `totalAmount`, `currency`, `expiresAt` | `orderId` untuk satu transaksi payment MVP |
-| `order.cancelled` | Order | Payment | `orderId`, `reason` (`BUYER_CANCELLED` / `EXPIRED`), `reservationId` | `orderId` dan transisi status, bukan dedupe seluruh event order |
+| `order.cancelled` | Order | Payment | `orderId`, `reason` (`BUYER_CANCELLED` / `EXPIRED` / `PAYMENT_FAILED`), `reservationId` | `orderId` dan transisi status, bukan dedupe seluruh event order |
 | `payment.succeeded` | Payment | Order | `orderId`, `paymentId`, `paidAt`, `amount`, `currency` | `paymentId` dan transisi status |
-| `payment.failed` | Payment | Order | `orderId`, `paymentId`, `reason`, `amount`, `currency` | `paymentId` dan transisi status |
+| `payment.failed` | Payment | Order | `orderId`, `paymentId`, `reason` (`DENIED` / `CANCELLED` / `FAILED`), `amount`, `currency` | `paymentId` dan transisi status |
 | `payment.expired` | Payment | Order | `orderId`, `paymentId`, `amount`, `currency` | `paymentId` dan transisi status |
 
 `version` adalah versi schema event; `aggregateVersion` meningkat untuk perubahan pada satu aggregate dari producer yang sama. Identitas bisnis di tabel tidak menggantikan inbox `eventId`: bila semua event payment dengan `paymentId` sama dibuang setelah event pertama, perubahan status sah berikutnya bisa hilang. Event lama dapat diabaikan untuk proyeksi hanya jika versi yang lebih baru sudah membawa state lengkap, bukan hanya karena datang terlambat. Catat gap versi untuk retry/rekonsiliasi.
 
-## Contoh Payload order.created
+## Contoh Payload
 
-```json
-{
-  "eventId": "00000000-0000-4000-8000-000000000001",
-  "type": "order.created",
-  "version": 1,
-  "occurredAt": "2026-10-25T10:00:00Z",
-  "correlationId": "00000000-0000-4000-8000-000000000002",
-  "producer": "order-service",
-  "aggregateId": "order-001",
-  "aggregateVersion": 1,
-  "data": {
-    "orderId": "order-001",
-    "buyerId": "buyer-001",
-    "shopId": "shop-d",
-    "reservationId": "reservation-001",
-    "items": [
-      { "productId": "product-001", "name": "Kopi UMKM", "quantity": 2, "unitPrice": 35000, "subtotal": 70000 }
-    ],
-    "totalAmount": 70000,
-    "currency": "IDR",
-    "expiresAt": "2026-10-25T10:15:00Z"
-  }
-}
-```
+Contoh untuk setiap event ada di [packages/events/examples](../../packages/events/examples/). Semua ID berformat UUID, kecuali `buyerId`, `shopId` dan `productId` yang mengikuti ID Auth dan Catalog.
 
-Payload ini contoh sintetis. `buyerId`, `shopId`, harga dan reservasi berasal dari data server, bukan request klien. Semua uang integer rupiah; `items` harus satu toko, jumlah/subtotal konsisten. Event tidak memuat credential atau data kartu. Payment memakai buyerId dari event ini untuk mengotorisasi endpoint lookup URL pembayaran; tidak memanggil Order secara sinkron.
+Contoh tersebut sintetis. `buyerId`, `shopId`, harga dan reservasi berasal dari data server, bukan request klien. Semua uang integer rupiah; `items` harus satu toko, jumlah/subtotal konsisten. Event tidak memuat credential atau data kartu. Payment memakai buyerId dari event ini untuk mengotorisasi endpoint lookup URL pembayaran; tidak memanggil Order secara sinkron.
 
 ## Pekerjaan Consumer dan Efek Eksternal
 
@@ -100,4 +77,4 @@ State diagram menggambarkan jalur normal. Order memverifikasi orderId, amount da
 - Broker baseline: Cloudflare Queues, sesuai [ADR-0005](adr/0005-platform-hosting.md). Queue/consumer belum diimplementasikan pada sesi 08.
 - [ADR-0006](adr/0006-checkout-and-event-reliability.md) sudah Accepted: outbox/inbox, relay dengan `ctx.waitUntil` dan Cron setiap menit, `max_retries = 5` dengan DLQ, serta Catalog sebagai penentu pemenang cancel dan pembayaran.
 - Retensi inbox (`(consumerName, eventId)`) ditetapkan pemilik consumer; minimal lebih lama dari retensi queue 24 jam.
-- Finalisasi JSON Schema envelope/payload dan test kontrak producer-consumer sebelum worker diimplementasikan; markdown ini belum kontrak mesin.
+- Producer dan consumer memvalidasi event terhadap schema di [packages/events](../../packages/events/README.md). Perubahan yang tidak kompatibel menaikkan `version` dan memerlukan persetujuan owner consumer.

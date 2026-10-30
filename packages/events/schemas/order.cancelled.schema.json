@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://umkm-marketplace.local/events/order.cancelled.schema.json",
+  "title": "order.cancelled v1",
+  "description": "Published by Order after the reservation was released and the order became CANCELLED or EXPIRED. Payment stops offering payment for the order. If Payment receives it before order.created, it stores a tombstone.",
+  "type": "object",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "order.cancelled" },
+    "version": { "const": 1 },
+    "producer": { "const": "order-service" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orderId", "reservationId", "reason"],
+      "properties": {
+        "orderId": { "$ref": "definitions.schema.json#/$defs/orderId" },
+        "reservationId": { "$ref": "definitions.schema.json#/$defs/reservationId" },
+        "reason": { "type": "string", "enum": ["BUYER_CANCELLED", "EXPIRED", "PAYMENT_FAILED"] }
+      }
+    }
+  }
+}

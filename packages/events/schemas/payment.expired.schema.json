@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://umkm-marketplace.local/events/payment.expired.schema.json",
+  "title": "payment.expired v1",
+  "description": "Published by Payment when Midtrans reports expire. Order releases the reservation and moves a PENDING_PAYMENT order to EXPIRED. It never downgrades PAID or later.",
+  "type": "object",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "payment.expired" },
+    "version": { "const": 1 },
+    "producer": { "const": "payment-service" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orderId", "paymentId", "amount", "currency"],
+      "properties": {
+        "orderId": { "$ref": "definitions.schema.json#/$defs/orderId" },
+        "paymentId": { "$ref": "definitions.schema.json#/$defs/paymentId" },
+        "amount": { "$ref": "definitions.schema.json#/$defs/amount" },
+        "currency": { "$ref": "definitions.schema.json#/$defs/currency" }
+      }
+    }
+  }
+}

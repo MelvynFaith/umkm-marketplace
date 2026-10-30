@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://umkm-marketplace.local/events/payment.succeeded.schema.json",
+  "title": "payment.succeeded v1",
+  "description": "Published by Payment after a verified webhook was confirmed through the Midtrans Status API. Order commits the reservation, then becomes PAID (ADR-0006).",
+  "type": "object",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "payment.succeeded" },
+    "version": { "const": 1 },
+    "producer": { "const": "payment-service" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orderId", "paymentId", "paidAt", "amount", "currency"],
+      "properties": {
+        "orderId": { "$ref": "definitions.schema.json#/$defs/orderId" },
+        "paymentId": { "$ref": "definitions.schema.json#/$defs/paymentId" },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "amount": { "$ref": "definitions.schema.json#/$defs/amount" },
+        "currency": { "$ref": "definitions.schema.json#/$defs/currency" }
+      }
+    }
+  }
+}
