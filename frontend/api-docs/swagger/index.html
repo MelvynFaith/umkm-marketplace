@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Swagger UI Auth · Pasar UMKM</title>
+  </head>
+  <body>
+    <header class="docs-header">
+      <a href="/">Pasar UMKM <span aria-hidden="true">/</span> API</a>
+      <nav aria-label="Dokumentasi API">
+        <a href="/api-docs/">Panduan API</a
+        ><a href="/api-docs/swagger/">Swagger Auth</a
+        ><a href="/api-docs/apollo/">Apollo Catalog</a
+        ><a href="/">Kembali ke Katalog</a>
+      </nav>
+    </header>
+    <main class="docs-main">
+      <div id="docs-message" class="docs-error" hidden role="alert"></div>
+      <section class="docs-intro">
+        <span class="docs-badge">REST AUTH · OPENAPI 3.0.3</span>
+        <h1>Swagger UI — Auth</h1>
+        <p>
+          Lihat kontrak REST dan coba endpoint health atau public JWKS tanpa
+          login. Endpoint token layanan membutuhkan credential client yang
+          diberikan pengelola.
+        </p>
+        <p class="endpoint-line">Server aktif: <a id="endpoint"></a></p>
+        <div class="download-links">
+          <a href="/api-docs/generated/openapi.yaml" download>Unduh YAML</a
+          ><a href="/api-docs/generated/openapi.json" download>Unduh JSON</a
+          ><a href="/#/masuk">Login Google di website</a>
+        </div>
+      </section>
+      <aside class="docs-notice">
+        Untuk alur <code>/auth/login</code> dan <code>/auth/callback</code>,
+        gunakan login Google di website. Kedua endpoint tersebut tetap
+        didokumentasikan, tetapi tidak dijalankan melalui Try it out karena
+        membutuhkan redirect browser dan cookie sesi.
+      </aside>
+      <div id="swagger-ui" aria-label="Dokumentasi interaktif REST Auth"></div>
+    </main>
+    <footer class="docs-footer">
+      <a href="/api-docs/generated/openapi.yaml" download>Unduh OpenAPI YAML</a
+      ><a href="/api-docs/generated/openapi.json" download>Unduh OpenAPI JSON</a
+      ><a href="/api-docs/generated/schema.graphql" download
+        >Unduh GraphQL SDL</a
+      ><span>Fondasi sesi 08 · Kelompok D</span>
+    </footer>
+    <script type="module" src="/src/docs/swagger.ts"></script>
+  </body>
+</html>

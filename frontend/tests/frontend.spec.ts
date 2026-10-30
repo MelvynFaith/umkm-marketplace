@@ -1,0 +1,280 @@
+import { test, expect, type Page } from "@playwright/test";
+import { exportJWK, generateKeyPair } from "jose";
+import { createCatalogApp } from "../../services/catalog/src/index.js";
+import { createAuthApp } from "../../services/auth/src/index.js";
+import { createMemoryStore } from "../../services/catalog/src/store.js";
+import { issueToken } from "../../packages/security/src/index.js";
+import type { CatalogEnv } from "../../services/catalog/src/types.js";
+
+let env: CatalogEnv & { JWT_PRIVATE_JWK: string };
+test.beforeAll(async () => {
+  const keys = await generateKeyPair("RS256", { extractable: true });
+  env = {
+    APP_ENV: "test",
+    CATALOG_STORAGE: "memory",
+    JWT_ISSUER: "http://auth.test",
+    JWT_AUDIENCE: "umkm-api",
+    JWT_PRIVATE_JWK: JSON.stringify({
+      ...(await exportJWK(keys.privateKey)),
+      kid: "ui-test",
+    }),
+    JWT_PUBLIC_JWK: JSON.stringify({
+      ...(await exportJWK(keys.publicKey)),
+      kid: "ui-test",
+    }),
+  };
+});
+test.beforeEach(async ({ page }) => {
+  // Run the actual Catalog resolver and ownership checks with isolated memory data.
+  const app = createCatalogApp({ store: createMemoryStore() });
+  await page.route("**/api/catalog/graphql", async (route) => {
+    const response = await app.request(
+      "/graphql",
+      {
+        method: "POST",
+        headers: route.request().headers(),
+        body: route.request().postData(),
+      },
+      env,
+    );
+    await route.fulfill({
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      body: await response.text(),
+    });
+  });
+});
+async function login(page: Page, role: "buyer" | "seller") {
+  const token = await issueToken(
+    {
+      sub: role === "seller" ? "demo:seller-d" : "demo:buyer",
+      role,
+      scope: role === "seller" ? "read:catalog write:catalog" : "read:catalog",
+    },
+    env,
+  );
+  // Simulated OAuth result only; real OIDC state/PKCE/nonce/signature is covered by auth.test.ts.
+  await page
+    .context()
+    .route("http://127.0.0.1:3001/auth/login?ui=1", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<script>window.opener.postMessage(${JSON.stringify({ type: "umkm:login", access_token: token })},'http://127.0.0.1:5173');window.close();</script>`,
+      }),
+    );
+  await page.goto("/#/masuk");
+  await page.getByRole("button", { name: "Lanjutkan dengan Google" }).click();
+  await expect(page.getByRole("button", { name: "Keluar" })).toBeVisible();
+}
+test("public catalog filters, searches and opens real product details without login", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".product-card")).toHaveCount(2);
+  await page.getByRole("button", { name: "Fashion", exact: true }).click();
+  await expect(page.locator(".product-card")).toHaveCount(1);
+  await expect(page.locator(".product-card")).toContainText("Kaos UMKM");
+  await page.getByRole("button", { name: "Semua Produk" }).click();
+  await page
+    .getByRole("textbox", { name: "Cari produk atau nama toko" })
+    .fill("kopi");
+  await page.getByRole("button", { name: "Cari", exact: true }).click();
+  await expect(page.locator(".product-card")).toHaveCount(1);
+  await page.locator(".product-card").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kopi UMKM");
+  await expect(page.getByText("31 Desember 2027")).toBeVisible();
+});
+test("empty search can reset filters and sorting uses actual prices", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".product-card")).toHaveCount(2);
+  await page
+    .getByRole("combobox", { name: "Urutkan" })
+    .selectOption("price-desc");
+  await expect(page.locator(".product-card").first()).toContainText(
+    "Kaos UMKM",
+  );
+  await page
+    .getByRole("textbox", { name: "Cari produk atau nama toko" })
+    .fill("produk-tidak-ada");
+  await page.getByRole("button", { name: "Cari", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Produk belum ditemukan" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Hapus Filter" }).click();
+  await expect(page.locator(".product-card")).toHaveCount(2);
+});
+test("failed requests show retry and recover without fabricated products", async ({
+  page,
+}) => {
+  await page.route("**/api/catalog/graphql", (route) =>
+    route.fulfill({ status: 503, body: "{}" }),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Belum dapat memuat data" }),
+  ).toBeVisible();
+  await expect(page.locator(".product-card")).toHaveCount(0);
+  await page.unroute("**/api/catalog/graphql");
+  // New isolated real resolver after transient failure.
+  const app = createCatalogApp({ store: createMemoryStore() });
+  await page.route("**/api/catalog/graphql", async (route) => {
+    const res = await app.request(
+      "/graphql",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: route.request().postData(),
+      },
+      env,
+    );
+    await route.fulfill({
+      contentType: "application/json",
+      body: await res.text(),
+    });
+  });
+  await page.getByRole("button", { name: "Coba Lagi" }).click();
+  await expect(page.locator(".product-card")).toHaveCount(2);
+});
+test("seller sees only owned products and saves through the protected mutation", async ({
+  page,
+}) => {
+  await login(page, "seller");
+  await page
+    .getByRole("link", { name: "Toko Saya", exact: true })
+    .first()
+    .click();
+  await expect(page.locator(".seller-table tbody tr")).toHaveCount(1);
+  await expect(page.locator(".seller-table")).toContainText("Kopi UMKM");
+  await expect(page.locator(".seller-table")).not.toContainText("Kaos UMKM");
+  await page.getByRole("button", { name: "Edit Kopi UMKM" }).click();
+  await page.screenshot({
+    path: ".local/frontend-seller-edit.png",
+    fullPage: true,
+  });
+  await page
+    .getByRole("textbox", { name: "Nama produk", exact: true })
+    .fill("Kopi Pilihan D");
+  await page
+    .getByRole("spinbutton", { name: "Harga (Rp)", exact: true })
+    .fill("42000");
+  await page.getByRole("button", { name: "Simpan Perubahan" }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(page.getByRole("status")).toContainText("berhasil diperbarui");
+  await page.reload();
+  // Session intentionally stays in memory; reload requires login again.
+  await expect(
+    page.getByRole("heading", { name: "Masuk untuk mengelola toko" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => ({
+      local: localStorage.length,
+      session: sessionStorage.length,
+    })),
+  ).toEqual({ local: 0, session: 0 });
+});
+test("buyer cannot access seller screens and logout removes access", async ({
+  page,
+}) => {
+  await login(page, "buyer");
+  await page.goto("/#/seller");
+  await expect(
+    page.getByRole("heading", { name: "Akses seller diperlukan" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Keluar" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Masuk untuk mengelola toko" }),
+  ).toBeVisible();
+});
+test("mobile catalog and product detail fit within the viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator(".product-card")).toHaveCount(2);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.locator(".product-card").first().click();
+  await expect(page.getByRole("heading", { name: "Kopi UMKM" })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({ path: ".local/frontend-mobile.png", fullPage: true });
+});
+
+test('blocked popup reports a useful error without logging in', async ({ page }) => {
+  await page.addInitScript(() => { window.open = () => null; });
+  await page.goto('/#/masuk');
+  await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
+  await expect(page.getByRole('alert')).toContainText('Izinkan pop-up');
+  await expect(page.getByRole('button', { name: 'Keluar' })).toHaveCount(0);
+});
+
+test('seller form rejects negative prices and confirms discarding changes', async ({ page }) => {
+  await login(page, 'seller');
+  await page.getByRole('link', { name: 'Toko Saya', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Edit Kopi UMKM' }).click();
+  const input = page.getByRole('spinbutton', { name: 'Harga (Rp)', exact: true });
+  await input.fill('-1');
+  await page.getByRole('button', { name: 'Simpan Perubahan' }).click();
+  expect(await input.evaluate((element: HTMLInputElement) => element.validity.valid)).toBe(false);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'Batal', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Batal', exact: true }).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('API docs publish actual OpenAPI and SDL contracts with production and local endpoints', async ({ page }) => {
+  const response = await page.request.get('/api-docs/generated/openapi.json');
+  expect(response.status()).toBe(200);
+  const contract = await response.json();
+  expect(contract.openapi).toBe('3.0.3');
+  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/token', '/health'].sort());
+  expect(contract.servers[0].url).toBe('https://umkm-d-auth-sesi08.bambangh31-umkm-d.workers.dev');
+  expect(contract.servers[1].url).toBe('http://127.0.0.1:3001');
+  const sdl = await page.request.get('/api-docs/generated/schema.graphql');
+  expect(await sdl.text()).toContain('myProducts(first: Int = 20');
+  await page.goto('/api-docs/');
+  await expect(page.getByRole('heading', { name: 'Jelajahi API Pasar UMKM' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Buka Swagger UI', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Buka Apollo Sandbox', exact: true })).toBeVisible();
+});
+
+test('Swagger Try it out executes the Auth health endpoint', async ({ page }) => {
+  const auth = createAuthApp();
+  await page.route('http://127.0.0.1:3001/health', async route => {
+    const response = await auth.request('/health', { headers: route.request().headers() }, {
+      ...env, SESSION_SECRET: 'ui-test-session-secret-no-real-credentials', OAUTH_CALLBACK_URL: 'http://127.0.0.1:3001/auth/callback', FRONTEND_ORIGIN: 'http://127.0.0.1:5173',
+    });
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+  });
+  await page.goto('/api-docs/swagger/');
+  const operation = page.locator('#operations-Health-authHealth');
+  await operation.locator('.opblock-summary').click();
+  await operation.getByRole('button', { name: 'Try it out', exact: true }).click();
+  await operation.getByRole('button', { name: 'Execute', exact: true }).click();
+  await expect(operation.locator('.live-responses-table')).toContainText('200');
+  await expect(operation.locator('.live-responses-table')).toContainText('auth');
+});
+
+test('Apollo page embeds Sandbox and includes a safe public query without injected credentials', async ({ page }) => {
+  await page.goto('/api-docs/apollo/');
+  await expect(page.getByRole('heading', { name: 'Apollo Sandbox — Catalog' })).toBeVisible();
+  await expect(page.locator('iframe[title="Apollo Sandbox Catalog"]')).toHaveCount(1);
+  const hosted = page.getByRole('link', { name: 'Buka Sandbox di tab baru' });
+  const url = new URL((await hosted.getAttribute('href'))!);
+  expect(url.hostname).toBe('studio.apollographql.com');
+  expect(url.searchParams.get('headers')).toBeNull();
+  expect(url.searchParams.get('document')).toContain('query KatalogPublik');
+  expect(url.searchParams.get('endpoint')).toBe('http://127.0.0.1:3002/graphql');
+});

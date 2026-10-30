@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Dokumentasi API · Pasar UMKM</title>
+  </head>
+  <body>
+    <header class="docs-header">
+      <a href="/">Pasar UMKM <span aria-hidden="true">/</span> API</a>
+      <nav aria-label="Dokumentasi API">
+        <a href="/api-docs/">Panduan API</a
+        ><a href="/api-docs/swagger/">Swagger Auth</a
+        ><a href="/api-docs/apollo/">Apollo Catalog</a
+        ><a href="/">Kembali ke Katalog</a>
+      </nav>
+    </header>
+    <main class="docs-main">
+      <div id="docs-message" class="docs-error" hidden role="alert"></div>
+      <section class="docs-intro">
+        <span class="docs-badge">DOKUMENTASI SISTEM</span>
+        <h1>Jelajahi API Pasar UMKM</h1>
+        <p>
+          Kontrak dan alat percobaan untuk layanan yang sudah tersedia: REST
+          Auth dan GraphQL Catalog. Order dan Payment belum termasuk.
+        </p>
+      </section>
+      <div class="docs-grid">
+        <section class="docs-card">
+          <span class="docs-badge">REST · OPENAPI 3.0.3</span>
+          <h2>Auth Service</h2>
+          <p>
+            Health, public JWKS, alur Google login, dan penerbitan token client
+            layanan.
+          </p>
+          <p class="endpoint-line"><a id="auth-endpoint"></a></p>
+          <a class="docs-button" href="/api-docs/swagger/">Buka Swagger UI</a>
+          <div class="download-links">
+            <a href="/api-docs/generated/openapi.yaml" download>OpenAPI YAML</a
+            ><a href="/api-docs/generated/openapi.json" download
+              >OpenAPI JSON</a
+            >
+          </div>
+        </section>
+        <section class="docs-card">
+          <span class="docs-badge">GRAPHQL · SDL</span>
+          <h2>Catalog Service</h2>
+          <p>
+            Query produk dan toko tanpa login. Mutation dan daftar produk seller
+            tetap membutuhkan token serta izin yang sesuai.
+          </p>
+          <p class="endpoint-line"><a id="catalog-endpoint"></a></p>
+          <a class="docs-button" href="/api-docs/apollo/"
+            >Buka Apollo Sandbox</a
+          >
+          <div class="download-links">
+            <a href="/api-docs/generated/schema.graphql" download
+              >GraphQL Schema</a
+            >
+          </div>
+        </section>
+      </div>
+      <aside class="docs-notice">
+        Kontrak diambil dari sumber backend yang sama. Dokumentasi tidak
+        menyediakan credential layanan, API key partner, atau token seller.
+        Login Google dilakukan melalui website Pasar UMKM.
+      </aside>
+      <section class="docs-sample">
+        <h2>Contoh query katalog publik</h2>
+        <pre id="example-query" aria-label="Contoh query GraphQL"></pre>
+        <p>
+          Salin query ke Apollo Sandbox, lalu tekan tombol Run. Query ini hanya
+          membaca katalog.
+        </p>
+      </section>
+    </main>
+    <footer class="docs-footer">
+      <a href="/api-docs/generated/openapi.yaml" download>Unduh OpenAPI YAML</a
+      ><a href="/api-docs/generated/openapi.json" download>Unduh OpenAPI JSON</a
+      ><a href="/api-docs/generated/schema.graphql" download
+        >Unduh GraphQL SDL</a
+      ><span>Fondasi sesi 08 · Kelompok D</span>
+    </footer>
+    <script type="module" src="/src/docs/index.ts"></script>
+  </body>
+</html>

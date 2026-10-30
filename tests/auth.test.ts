@@ -24,6 +24,18 @@ before(async () => {
   };
 });
 
+test('Auth root provides public documentation links without exposing configuration', async () => {
+  const app = createAuthApp();
+  const response = await app.request('/', {}, { ...env, FRONTEND_ORIGIN: 'https://market.example.test' });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /text\/html/);
+  const body = await response.text();
+  assert.ok(body.includes('https://market.example.test/api-docs/swagger/'));
+  assert.ok(!body.includes(env.SESSION_SECRET!));
+  assert.ok(!body.includes(JSON.parse(env.JWT_PRIVATE_JWK).d));
+  assert.equal((await app.request('/unknown', {}, env)).status, 404);
+});
+
 test('unconfigured Google is explicit, health is public, callback requires session, JWKS is public-only', async () => {
   const app = createAuthApp();
   assert.equal((await app.request('http://127.0.0.1:3001/health', {}, env)).status, 200);
@@ -54,6 +66,23 @@ test('client_credentials cannot escalate scopes, duplicate parameters or credent
   const json = await response.json() as { access_token: string; expires_in: number };
   assert.equal(json.expires_in, 900);
   assert.deepEqual(await verifyToken(json.access_token, env), { sub: 'service:order-service', role: 'service', scope: 'read:catalog' });
+});
+
+test('Auth documentation CORS allows only configured frontend origins without credential sharing', async () => {
+  const app = createAuthApp();
+  const configured = { ...env, FRONTEND_ORIGIN: 'https://docs.example.test', ALLOWED_ORIGINS: 'https://other-trusted.example.test' };
+  for (const origin of ['https://docs.example.test', 'https://other-trusted.example.test']) {
+    const response = await app.request('/health', { headers: { Origin: origin } }, configured);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+    assert.equal(response.headers.get('access-control-allow-credentials'), null);
+  }
+  const denied = await app.request('/health', { headers: { Origin: 'https://untrusted.example.test' } }, configured);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
+  const options = await app.request('/auth/token', { method: 'OPTIONS', headers: {
+    Origin: 'https://docs.example.test', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type',
+  } }, configured);
+  assert.equal(options.status, 204);
+  assert.equal(options.headers.get('access-control-allow-origin'), 'https://docs.example.test');
 });
 
 interface ProviderOptions { nonceWrong?: boolean; signatureWrong?: boolean; verifiedEmail?: boolean; subject?: string; ui?: boolean; email?: string; sellerEmails?: Record<string, string> }

@@ -1,6 +1,6 @@
 # Postman - Fondasi Sesi 08
 
-Koleksi ini menguji API Auth dan Catalog yang sudah tersedia, tanpa gateway atau deployment publik. Laporan PDF tidak diubah.
+Koleksi ini menguji API Auth dan Catalog yang sudah tersedia, tanpa gateway. Tersedia environment lokal dan deployment online sesi 08. Laporan PDF tidak diubah.
 
 ## Jalankan Otomatis
 
@@ -23,6 +23,60 @@ Mode otomatis menggunakan identitas sintetis `demo:buyer` dan `demo:seller-d`. I
 3. Jalankan folder 00 sampai 06 secara berurutan. Folder 01 merekam harga/stok awal untuk request berikutnya.
 
 JWT demo berlaku 15 menit. Jalankan prepare lagi dan import ulang ketika token kedaluwarsa. Environment yang terisi secret berada di `.local/` dan diabaikan Git; [environment contoh](sesi-08.local.example.postman_environment.json) yang dibagikan hanya memuat nilai lokal publik dan kolom credential kosong. Ekspor kredensial demo tidak memakai atau mengekspor Google Client Secret, private RSA key, atau URL/password Neon.
+
+## Environment Deployment Online
+
+1. Import [koleksi](sesi-08.postman_collection.json) dan [environment online](sesi-08.online.postman_environment.json).
+2. Pilih environment **UMKM Sesi 08 - Deployment Online** di Postman.
+3. Jalankan folder **00 Kesiapan** dan **01 Catalog Publik** terlebih dahulu. Keduanya tidak memerlukan kredensial.
+
+`auth_base_url` dan `catalog_base_url` sudah menunjuk deployment Cloudflare Workers, tanpa garis miring di akhir. URL Catalog tidak memakai akhiran `/graphql` karena koleksi menambahkannya pada request GraphQL.
+
+Kolom `buyer_token`, `seller_token`, `partner_api_key`, dan `service_client_secret` sengaja kosong. Isi nilai privat di Postman dengan kredensial deployment online ketika diperlukan; token/key lokal tidak otomatis berlaku di deployment online. `service_token` diisi otomatis oleh request penerbitan token setelah client credentials yang benar tersedia. Jangan commit atau membagikan ekspor environment yang sudah berisi kredensial.
+
+Untuk memperoleh token buyer/seller online, selesaikan login Google melalui website atau endpoint Auth online `/auth/login`, lalu gunakan token aplikasi sesuai role akun. Nama variabel `seller_token` tidak memberikan role seller kepada token buyer.
+
+Folder pengujian seller/partner bergantung pada produk demo `p-1` dan `p-2`. Jalankan hanya pada deployment pengujian saat tidak ada pengguna lain yang mengubah kedua produk. Walaupun mutation memakai nilai snapshot, penulisan bersamaan dapat menimpa perubahan pengguna lain.
+
+`npm run postman:test` dan `npm run postman:prepare` tetap khusus lokal; memilih environment online dilakukan di Postman dan tidak mengubah runner lokal.
+
+### Otomatisasi Online
+
+Untuk demo melalui terminal dengan urutan penjelasan dan hasil PASS/FAIL, jalankan:
+
+```powershell
+npm run demo:online
+```
+
+Mode default menjalankan delapan request publik dan client credentials tanpa mutation atau login Google. Untuk demonstrasi lengkap, isi `buyer_token` dan `seller_token` pada `.local/postman-sesi08.online.environment.json` dari hasil login manual online, lalu jalankan:
+
+```powershell
+npm run demo:online -- --full
+```
+
+Mode lengkap menjalankan 17 request koleksi sesi 08. Token seller harus milik Toko Kopi D. JWT yang belum diisi, kedaluwarsa, atau salah role/deployment menghentikan demo sebelum koleksi lengkap dijalankan. Tidak ada token demo lokal yang diterbitkan untuk menggantikan login Google. Laporan ringkas memakai `.local/postman-online-last-run.json`; mode publik dan lengkap dibedakan pada `credentialMode`. Hindari perubahan produk bersamaan selama mode lengkap berjalan karena skenario seller/partner menulis nilai snapshot.
+
+Perintah `npm run demo` yang lama tetap khusus service lokal dengan penyimpanan memory; gunakan `demo:online` untuk deployment Cloudflare/Neon ini.
+
+Pada komputer pengelola yang sudah memiliki konfigurasi deployment privat, jalankan dengan Node 24:
+
+```powershell
+npm run postman:online:prepare
+npm run postman:online:public
+npm run postman:online:login -- buyer
+npm run postman:online:login -- seller
+npm run postman:online:test
+```
+
+`prepare` membaca URL dan credential layanan/partner dari `.local/cloudflare-production/`, lalu membuat `.local/postman-sesi08.online.environment.json` yang diabaikan Git. File ini juga bisa diimpor ke aplikasi Postman. Tidak diperlukan salin-tempel secret atau private key JWT. Komputer anggota lain membutuhkan konfigurasi privat yang diberikan pengelola; clone repository saja tidak menyediakan secret.
+
+`public` menjalankan delapan request publik dan client credentials tanpa login Google atau mutation produk. `login -- buyer` membuka browser Edge di Windows (Chrome pada platform lain); selesaikan login dengan akun buyer yang tidak diprovisi sebagai seller. Setelah callback, token aplikasi ditangkap, diverifikasi melalui JWKS online, dan disimpan otomatis. Ulangi `login -- seller` dengan akun pemilik **Toko Kopi D**, karena koleksi memakai produk `p-1` milik `shop-d`. Akun Toko Busana tidak sesuai skenario seller ini. Setiap perintah memakai sesi browser baru dan menunggu maksimal lima menit; password dan persetujuan Google tetap ditangani pengguna.
+
+Jika Google menolak browser yang dikendalikan automation, hentikan perintah dan selesaikan login melalui browser biasa pada `/auth/login` online. Isi token pada field role yang sesuai di file environment privat tersebut. Runner tidak melewati pemeriksaan keamanan Google. Token dari deployment lokal, akun dengan role salah, signature tidak valid, scope tidak sesuai, serta token kedaluwarsa akan ditolak sebelum koleksi lengkap dijalankan.
+
+`test` memerlukan kedua token Google yang masih berlaku. JWT berlaku 15 menit; ulangi login jika kedaluwarsa. Perintah tidak membuat token buyer/seller dengan private key, tidak mengubah role akun, dan tidak mengubah konfigurasi server. Setelah login keduanya selesai, segera jalankan `test`. Skenario mutation memakai nilai snapshot; pastikan tidak ada perubahan produk bersamaan seperti dijelaskan di atas.
+
+Ringkasan tanpa token disimpan di `.local/postman-online-last-run.json`. Hasil mode `public` tidak membuktikan seluruh skenario buyer/seller/partner sudah lulus. Ekspor environment privat tidak boleh di-commit atau dibagikan sebagai bukti pengujian.
 
 ## Login Google Asli
 

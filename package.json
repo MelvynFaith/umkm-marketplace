@@ -21,7 +21,22 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "check:workers": "wrangler deploy --dry-run --config services/auth/wrangler.jsonc && wrangler deploy --dry-run --config services/catalog/wrangler.jsonc",
-    "lint:docs": "markdownlint-cli2 **/*.md"
+    "lint:docs": "markdownlint-cli2 **/*.md",
+    "dev:frontend": "vite --config frontend/vite.config.ts",
+    "build:frontend": "tsc -p frontend/tsconfig.json && vite build --config frontend/vite.config.ts",
+    "preview:frontend": "vite preview --config frontend/vite.config.ts",
+    "test:frontend": "playwright test --config frontend/playwright.config.ts",
+    "deploy:prepare": "tsx scripts/deploy-cloudflare.ts prepare",
+    "deploy:cloudflare": "tsx scripts/deploy-cloudflare.ts deploy",
+    "docs:build": "node scripts/build-api-docs.mjs",
+    "predev:frontend": "npm run docs:build",
+    "prebuild:frontend": "npm run docs:build",
+    "pretest:frontend": "npm run docs:build",
+    "postman:online:prepare": "node scripts/postman-online.mjs prepare",
+    "postman:online:login": "node scripts/postman-online.mjs login",
+    "postman:online:public": "node scripts/postman-online.mjs public",
+    "postman:online:test": "node scripts/postman-online.mjs run",
+    "demo:online": "node scripts/demo-online.mjs"
   },
   "overrides": {
     "handlebars": "^4.7.10"
@@ -34,16 +49,26 @@
     "hono": "^4.13.14",
     "jose": "^6.1.0",
     "openid-client": "^6.8.8",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@apollo/sandbox": "^2.7.4",
     "@cloudflare/workers-types": "^5.20261025.1",
+    "@playwright/test": "^1.64.1",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.15.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
     "markdownlint-cli2": "^0.24.0",
     "newman": "^6.2.3",
+    "swagger-ui-dist": "^5.34.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
-    "wrangler": "^4.152.0"
+    "vite": "^8.3.5",
+    "wrangler": "^4.152.0",
+    "yaml": "^2.9.1"
   }
 }

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Apollo Sandbox Catalog · Pasar UMKM</title>
+  </head>
+  <body>
+    <header class="docs-header">
+      <a href="/">Pasar UMKM <span aria-hidden="true">/</span> API</a>
+      <nav aria-label="Dokumentasi API">
+        <a href="/api-docs/">Panduan API</a
+        ><a href="/api-docs/swagger/">Swagger Auth</a
+        ><a href="/api-docs/apollo/">Apollo Catalog</a
+        ><a href="/">Kembali ke Katalog</a>
+      </nav>
+    </header>
+    <main class="docs-main">
+      <div id="docs-message" class="docs-error" hidden role="alert"></div>
+      <section class="docs-intro">
+        <span class="docs-badge">GRAPHQL CATALOG · APOLLO SANDBOX</span>
+        <h1>Apollo Sandbox — Catalog</h1>
+        <p>
+          Schema dibaca langsung melalui introspection. Contoh query publik
+          sudah disiapkan; tekan Run untuk membaca produk dari API.
+        </p>
+        <p class="endpoint-line">Endpoint: <a id="endpoint"></a></p>
+        <div class="download-links">
+          <a href="/api-docs/generated/schema.graphql" download
+            >Unduh GraphQL SDL</a
+          ><a id="hosted-sandbox" target="_blank" rel="noopener noreferrer"
+            >Buka Sandbox di tab baru</a
+          >
+        </div>
+      </section>
+      <aside class="docs-notice">
+        Query katalog dapat dijalankan tanpa login. Untuk operasi seller, isi
+        header
+        <code>Authorization: Bearer &lt;JWT aplikasi&gt;</code> menggunakan
+        token yang sah. Halaman ini tidak mengambil token dari sesi website atau
+        mengisi credential secara otomatis. Antarmuka Sandbox dimuat dari
+        Apollo.
+      </aside>
+      <div id="apollo-sandbox" aria-label="Editor Apollo Sandbox"></div>
+      <details class="docs-sample">
+        <summary>Lihat contoh query publik</summary>
+        <pre id="example-query"></pre>
+      </details>
+    </main>
+    <footer class="docs-footer">
+      <a href="/api-docs/generated/openapi.yaml" download>Unduh OpenAPI YAML</a
+      ><a href="/api-docs/generated/openapi.json" download>Unduh OpenAPI JSON</a
+      ><a href="/api-docs/generated/schema.graphql" download
+        >Unduh GraphQL SDL</a
+      ><span>Fondasi sesi 08 · Kelompok D</span>
+    </footer>
+    <script type="module" src="/src/docs/apollo.ts"></script>
+  </body>
+</html>

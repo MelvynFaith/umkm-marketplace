@@ -1,0 +1,1273 @@
+import {
+  StrictMode,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { createRoot } from "react-dom/client";
+import {
+  allProducts,
+  ApiError,
+  categoryLabel,
+  fields,
+  graphql,
+  rupiah,
+  type Product,
+} from "./api";
+import { useAuth } from "./auth";
+import images from "./reference-images.json";
+import "./styles.css";
+
+function Icon({
+  name,
+  size = 20,
+}: {
+  name:
+    | "search"
+    | "arrow"
+    | "bag"
+    | "grid"
+    | "box"
+    | "logout"
+    | "back"
+    | "close"
+    | "check"
+    | "alert";
+  size?: number;
+}) {
+  const paths = {
+    search: "m21 21-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    arrow: "M4 12h16m-6-6 6 6-6 6",
+    bag: "M5 7h14l1 14H4L5 7Zm3 0V5a4 4 0 0 1 8 0v2",
+    grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    box: "m3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5m-9 5v10",
+    logout: "M9 4H4v16h5m6-13 5 5-5 5m-7-5h12",
+    back: "M20 12H4m6-6-6 6 6 6",
+    close: "m6 6 12 12M6 18 18 6",
+    check: "m5 12 4 4L19 6",
+    alert: "M12 8v5m0 3v1M12 3 2 21h20L12 3Z",
+  };
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+function GoogleMark() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4a4.6 4.6 0 0 1-2 3v2.6h3.3c2-1.8 2.9-4.3 2.9-7.5Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 22c2.7 0 5-.9 6.7-2.4l-3.3-2.6c-.9.6-2 1-3.4 1-2.6 0-4.9-1.8-5.7-4.2H2.9v2.6A10 10 0 0 0 12 22Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M6.3 13.8a6 6 0 0 1 0-3.6V7.6H2.9a10 10 0 0 0 0 8.8l3.4-2.6Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A9.5 9.5 0 0 0 12 2a10 10 0 0 0-9.1 5.6l3.4 2.6A6 6 0 0 1 12 6Z"
+      />
+    </svg>
+  );
+}
+function ProductImage({
+  product,
+  className = "",
+}: {
+  product: Product;
+  className?: string;
+}) {
+  const src = /kopi|coffee/i.test(product.name)
+    ? images.coffee
+    : product.category === "CLOTHING"
+      ? "/clothing.svg"
+      : "/product-placeholder.svg";
+  return (
+    <div className={`product-image ${className}`}>
+      <img
+        src={src}
+        alt={`Ilustrasi ${product.category === "CLOTHING" ? "pakaian" : /kopi/i.test(product.name) ? "kopi" : "produk"}`}
+        loading="lazy"
+        onError={(e) => {
+          e.currentTarget.onerror = null;
+          e.currentTarget.src = "/product-placeholder.svg";
+        }}
+      />
+      {product.available === 0 && (
+        <span className="stock-overlay">Stok habis</span>
+      )}
+    </div>
+  );
+}
+function Notice({
+  children,
+  danger = false,
+}: {
+  children: ReactNode;
+  danger?: boolean;
+}) {
+  return (
+    <div
+      className={`notice ${danger ? "danger" : ""}`}
+      role={danger ? "alert" : "status"}
+    >
+      <Icon name={danger ? "alert" : "check"} />
+      <div>{children}</div>
+    </div>
+  );
+}
+function EmptyState({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="empty-state">
+      <span className="empty-icon">
+        <Icon name="box" size={32} />
+      </span>
+      <h2>{title}</h2>
+      <p>{children}</p>
+      {action}
+    </div>
+  );
+}
+function ErrorState({ error, retry }: { error: unknown; retry: () => void }) {
+  const e = error instanceof Error ? error : new Error("Terjadi kesalahan.");
+  return (
+    <EmptyState
+      title="Belum dapat memuat data"
+      action={
+        <button className="button" onClick={retry}>
+          Coba Lagi
+        </button>
+      }
+    >
+      {e.message}
+      {error instanceof ApiError && error.correlationId && (
+        <small className="error-reference">
+          ID bantuan: {error.correlationId}
+        </small>
+      )}
+    </EmptyState>
+  );
+}
+function Skeleton() {
+  return (
+    <div className="product-grid" aria-label="Memuat produk" aria-busy="true">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div className="skeleton-card" key={i}>
+          <div className="skeleton-picture" />
+          <div className="skeleton-line" />
+          <div className="skeleton-line short" />
+        </div>
+      ))}
+    </div>
+  );
+}
+function useRoute() {
+  const [route, setRoute] = useState(location.hash.slice(1) || "/");
+  useEffect(() => {
+    const change = () => {
+      setRoute(location.hash.slice(1) || "/");
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  return route;
+}
+function useProducts(token?: string) {
+  const [products, setProducts] = useState<Product[]>([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState<unknown>(null),
+    [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    setProducts([]);
+    allProducts(token, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setProducts(result);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [token, revision]);
+  return {
+    products,
+    loading,
+    error,
+    reload: () => setRevision((x) => x + 1),
+    setProducts,
+  };
+}
+
+function Catalog({
+  search,
+  clearSearch,
+}: {
+  search: string;
+  clearSearch: () => void;
+}) {
+  const { products, loading, error, reload } = useProducts();
+  const [category, setCategory] = useState("ALL"),
+    [sort, setSort] = useState("default"),
+    [visible, setVisible] = useState(8);
+  useEffect(() => setVisible(8), [category, sort, search]);
+  const filtered = products.filter(
+    (p) =>
+      (category === "ALL" || p.category === category) &&
+      `${p.name} ${p.shop.name}`
+        .toLocaleLowerCase("id")
+        .includes(search.trim().toLocaleLowerCase("id")),
+  );
+  if (sort !== "default")
+    filtered.sort((a, b) =>
+      sort === "price-asc" ? a.price - b.price : b.price - a.price,
+    );
+  return (
+    <>
+      <section className="hero">
+        <div className="hero-copy">
+          <span className="eyebrow">DARI PELAKU USAHA LOKAL</span>
+          <h1>
+            Produk lokal,
+            <br />
+            pilihan sehari-hari.
+          </h1>
+          <p>
+            Jelajahi makanan, minuman, dan fashion
+            <br className="desktop-break" /> dari UMKM Indonesia.
+          </p>
+          <a
+            href="#produk"
+            onClick={(e) => {
+              e.preventDefault();
+              document
+                .getElementById("produk")
+                ?.scrollIntoView({ behavior: "smooth" });
+            }}
+            className="text-link"
+          >
+            Jelajahi katalog <Icon name="arrow" size={17} />
+          </a>
+        </div>
+        <div className="hero-photo">
+          <img
+            src={images.hero}
+            alt="Ilustrasi kerajinan lokal dan perlengkapan sehari-hari"
+            onError={(e) => {
+              e.currentTarget.src = "/product-placeholder.svg";
+            }}
+          />
+          <span>Ragam karya, satu tempat.</span>
+        </div>
+      </section>
+      <section
+        id="produk"
+        className="catalog-section"
+        aria-labelledby="catalog-title"
+      >
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">PILIHAN LOKAL</span>
+            <h2 id="catalog-title">Temukan produkmu</h2>
+          </div>
+          <span className="section-note">
+            Katalog dapat dilihat tanpa login
+          </span>
+        </div>
+        <div className="catalog-controls">
+          <div className="category-tabs" aria-label="Kategori produk">
+            {[
+              ["ALL", "Semua Produk"],
+              ["FOOD", "Makanan & Minuman"],
+              ["CLOTHING", "Fashion"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                aria-pressed={category === value}
+                className={category === value ? "active" : ""}
+                onClick={() => setCategory(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="sort-control">
+            Urutkan
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="default">Urutan katalog</option>
+              <option value="price-asc">Harga terendah</option>
+              <option value="price-desc">Harga tertinggi</option>
+            </select>
+          </label>
+        </div>
+        <div className="result-count" aria-live="polite">
+          {!loading && !error && (
+            <>
+              <strong>{filtered.length} produk</strong>
+              {search.trim() ? (
+                <> untuk “{search.trim()}”</>
+              ) : (
+                " untuk dijelajahi"
+              )}
+            </>
+          )}
+        </div>
+        {loading ? (
+          <Skeleton />
+        ) : error ? (
+          <ErrorState error={error} retry={reload} />
+        ) : !filtered.length ? (
+          <EmptyState
+            title={
+              products.length
+                ? "Produk belum ditemukan"
+                : "Katalog masih kosong"
+            }
+            action={
+              <button
+                className="button outline"
+                onClick={() => {
+                  setCategory("ALL");
+                  clearSearch();
+                }}
+              >
+                Hapus Filter
+              </button>
+            }
+          >
+            {products.length
+              ? "Coba kata kunci lain atau lihat semua kategori."
+              : "Produk akan muncul di sini setelah tersedia."}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="product-grid">
+              {filtered.slice(0, visible).map((p) => (
+                <a
+                  key={p.id}
+                  className="product-card"
+                  href={`#/produk/${encodeURIComponent(p.id)}`}
+                >
+                  <ProductImage product={p} />
+                  <div className="product-card-body">
+                    <span className="product-category">
+                      {categoryLabel(p.category)}
+                    </span>
+                    <h3>{p.name}</h3>
+                    <p className="shop-name">{p.shop.name}</p>
+                    <div className="card-bottom">
+                      <strong>{rupiah(p.price)}</strong>
+                      <span
+                        className={`stock ${p.available === 0 ? "sold-out" : ""}`}
+                      >
+                        {p.available ? `Stok ${p.available}` : "Stok habis"}
+                      </span>
+                    </div>
+                  </div>
+                </a>
+              ))}
+            </div>
+            {visible < filtered.length && (
+              <div className="load-more">
+                <button
+                  className="button outline"
+                  onClick={() => setVisible((x) => x + 8)}
+                >
+                  Muat Lebih Banyak <Icon name="arrow" size={16} />
+                </button>
+                <p>
+                  Menampilkan {Math.min(visible, filtered.length)} dari{" "}
+                  {filtered.length} produk
+                </p>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      <div className="catalog-footnote">
+        <Icon name="bag" />
+        <p>
+          Kenali produk dan tokonya.
+          <span> Lihat informasi lengkap sebelum menentukan pilihan.</span>
+        </p>
+      </div>
+    </>
+  );
+}
+
+function Detail({ id, editLink }: { id: string; editLink: boolean }) {
+  const [product, setProduct] = useState<Product | null>(null),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState<unknown>(null),
+    [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setProduct(null);
+    setError(null);
+    graphql<{ product: Product | null }>(
+      `query Detail($id: ID!) { product(id: $id) { ${fields} } }`,
+      { id },
+      undefined,
+      controller.signal,
+    )
+      .then((data) => {
+        if (!controller.signal.aborted) setProduct(data.product);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [id, revision]);
+  if (loading) return <Skeleton />;
+  if (error)
+    return <ErrorState error={error} retry={() => setRevision((x) => x + 1)} />;
+  if (!product)
+    return (
+      <EmptyState
+        title="Produk tidak ditemukan"
+        action={
+          <a href="#/" className="button">
+            Kembali ke Katalog
+          </a>
+        }
+      >
+        Produk ini mungkin sudah tidak tersedia.
+      </EmptyState>
+    );
+  return (
+    <>
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <a href="#/">Katalog</a>
+        <span>/</span>
+        <span>{categoryLabel(product.category)}</span>
+        <span>/</span>
+        <span>{product.name}</span>
+      </nav>
+      <div className="detail-layout">
+        <div>
+          <ProductImage product={product} className="detail-photo" />
+          <p className="image-caption">
+            Ilustrasi produk · foto produk asli belum tersedia
+          </p>
+        </div>
+        <div className="detail-info">
+          <span className="eyebrow">{categoryLabel(product.category)}</span>
+          <h1>{product.name}</h1>
+          <p className="detail-shop">
+            <Icon name="bag" size={18} />
+            {product.shop.name}
+          </p>
+          <p className="detail-price">{rupiah(product.price)}</p>
+          <span
+            className={`availability ${product.available === 0 ? "sold-out" : ""}`}
+          >
+            {product.available ? (
+              <>
+                <Icon name="check" size={16} /> Tersedia {product.available}{" "}
+                produk
+              </>
+            ) : (
+              "Stok habis"
+            )}
+          </span>
+          <hr />
+          <h2>Informasi produk</h2>
+          <dl className="product-facts">
+            <div>
+              <dt>Kategori</dt>
+              <dd>{categoryLabel(product.category)}</dd>
+            </div>
+            <div>
+              <dt>Stok tersedia</dt>
+              <dd>{product.available}</dd>
+            </div>
+            {product.expiryDate && (
+              <div>
+                <dt>Tanggal kedaluwarsa</dt>
+                <dd>
+                  {new Intl.DateTimeFormat("id-ID", {
+                    dateStyle: "long",
+                    timeZone: "UTC",
+                  }).format(new Date(product.expiryDate))}
+                </dd>
+              </div>
+            )}
+            {product.size && (
+              <div>
+                <dt>Ukuran</dt>
+                <dd>{product.size}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Toko</dt>
+              <dd>{product.shop.name}</dd>
+            </div>
+          </dl>
+          <p className="subtle-text">
+            Informasi harga dan stok mengikuti data katalog toko.
+          </p>
+          <a href="#/" className="button outline">
+            <Icon name="back" size={17} /> Kembali ke Katalog
+          </a>
+          {editLink && (
+            <a className="text-link seller-detail-link" href="#/seller">
+              Kelola produk toko saya <Icon name="arrow" size={16} />
+            </a>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Login({ auth }: { auth: ReturnType<typeof useAuth> }) {
+  return (
+    <section className="login-layout">
+      <div className="login-intro">
+        <span className="eyebrow">PASAR UMKM</span>
+        <h1>
+          Dekat dengan
+          <br />
+          produk lokal.
+        </h1>
+        <p>
+          Satu akun untuk menjelajahi produk dan mengelola toko yang terhubung
+          dengan akunmu.
+        </p>
+        <a href="#/" className="text-link">
+          <Icon name="back" size={17} /> Lihat katalog dulu
+        </a>
+      </div>
+      <div className="login-panel">
+        <span className="login-symbol">
+          <Icon name="bag" size={30} />
+        </span>
+        <h2>Selamat datang</h2>
+        <p>Masuk ke Pasar UMKM dengan akun Google.</p>
+        {auth.session ? (
+          <>
+            <Notice>
+              Kamu sudah masuk sebagai{" "}
+              {auth.session.role === "seller" ? "seller" : "pengguna"}.
+            </Notice>
+            <a
+              className="button"
+              href={auth.session.role === "seller" ? "#/seller" : "#/"}
+            >
+              Lanjutkan <Icon name="arrow" size={17} />
+            </a>
+          </>
+        ) : (
+          <>
+            <button
+              className="button google-button"
+              onClick={auth.login}
+              disabled={auth.pending}
+            >
+              <GoogleMark />
+              {auth.pending
+                ? "Menunggu login Google…"
+                : "Lanjutkan dengan Google"}
+            </button>
+            {auth.pending && (
+              <p className="subtle-text" role="status">
+                Selesaikan login di jendela Google yang terbuka.
+              </p>
+            )}
+            <div className="login-divider" />
+            <p className="login-note">
+              Tidak perlu membuat kata sandi baru.
+              <br />
+              Katalog tetap dapat dilihat tanpa login.
+            </p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function EditProduct({
+  product,
+  token,
+  onClose,
+  onSaved,
+}: {
+  product: Product;
+  token: string;
+  onClose: () => void;
+  onSaved: (p: Product) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [name, setName] = useState(product.name),
+    [price, setPrice] = useState(String(product.price)),
+    [stock, setStock] = useState(String(product.onHand)),
+    [attribute, setAttribute] = useState(
+      product.expiryDate || product.size || "",
+    ),
+    [saving, setSaving] = useState(false),
+    [error, setError] = useState("");
+  const dirty =
+    name !== product.name ||
+    price !== String(product.price) ||
+    stock !== String(product.onHand) ||
+    attribute !== (product.expiryDate || product.size || "");
+  const busy = useRef(false);
+  busy.current = saving;
+  useEffect(() => {
+    dialog.current?.showModal();
+    return () => dialog.current?.close();
+  }, []);
+  const originalHash = useRef(location.hash);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty || busy.current) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    const guardNavigation = () => {
+      if (location.hash === originalHash.current) return;
+      if (
+        busy.current ||
+        (dirty &&
+          !window.confirm("Perubahan belum disimpan. Tinggalkan formulir?"))
+      ) {
+        history.replaceState(null, "", originalHash.current);
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("hashchange", guardNavigation);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("hashchange", guardNavigation);
+    };
+  }, [dirty]);
+  function close() {
+    if (
+      !busy.current &&
+      (!dirty ||
+        window.confirm("Perubahan belum disimpan. Tinggalkan formulir?"))
+    )
+      onClose();
+  }
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    const p = Number(price),
+      n = Number(stock);
+    if (
+      !name.trim() ||
+      name.trim().length > 120 ||
+      !price.trim() ||
+      !stock.trim() ||
+      !Number.isInteger(p) ||
+      p < 0 ||
+      p > 2147483647 ||
+      !Number.isInteger(n) ||
+      n < product.reserved ||
+      n > 2147483647
+    ) {
+      setError(
+        "Periksa nama, harga, dan stok. Stok fisik tidak boleh kurang dari jumlah yang direservasi.",
+      );
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const input = {
+        id: product.id,
+        name: name.trim(),
+        price: p,
+        onHand: n,
+        ...(product.category === "FOOD"
+          ? { expiryDate: attribute }
+          : { size: attribute.trim() }),
+      };
+      const data = await graphql<{ updateProduct: Product }>(
+        `mutation Update($input: UpdateProductInput!) { updateProduct(input: $input) { ${fields} } }`,
+        { input },
+        token,
+      );
+      onSaved(data.updateProduct);
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Perubahan belum tersimpan. Coba lagi.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="edit-dialog"
+      aria-labelledby="edit-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <form onSubmit={save}>
+        <div className="dialog-header">
+          <div>
+            <span className="eyebrow">PRODUK SAYA</span>
+            <h2 id="edit-title">Edit produk</h2>
+          </div>
+          <button
+            className="icon-button"
+            type="button"
+            onClick={close}
+            disabled={saving}
+            aria-label="Tutup formulir"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="dialog-body">
+          <div className="edit-product-preview">
+            <ProductImage product={product} />
+            <div>
+              <strong>{product.name}</strong>
+              <p>
+                {product.shop.name} · {categoryLabel(product.category)}
+              </p>
+            </div>
+          </div>
+          {error && <Notice danger>{error}</Notice>}
+          <fieldset disabled={saving}>
+            <label>
+              Nama produk
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={120}
+                required
+                autoFocus
+              />
+            </label>
+            <div className="form-columns">
+              <label>
+                Harga (Rp)
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="2147483647"
+                  step="1"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Stok fisik
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={product.reserved}
+                  max="2147483647"
+                  step="1"
+                  value={stock}
+                  onChange={(e) => setStock(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+            <p className="field-help">
+              Direservasi: {product.reserved}. Stok tersedia dihitung dari stok
+              fisik dikurangi reservasi.
+            </p>
+            {product.category === "FOOD" ? (
+              <label>
+                Tanggal kedaluwarsa
+                <input
+                  type="date"
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  value={attribute}
+                  onChange={(e) => setAttribute(e.target.value)}
+                  required
+                />
+              </label>
+            ) : (
+              <label>
+                Ukuran
+                <input
+                  value={attribute}
+                  onChange={(e) => setAttribute(e.target.value)}
+                  maxLength={20}
+                  required
+                />
+              </label>
+            )}
+          </fieldset>
+        </div>
+        <div className="dialog-footer">
+          <button
+            className="button outline"
+            type="button"
+            disabled={saving}
+            onClick={close}
+          >
+            Batal
+          </button>
+          <button className="button" disabled={saving || !dirty} type="submit">
+            {saving ? "Menyimpan…" : "Simpan Perubahan"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function Seller({ token }: { token: string }) {
+  const { products, loading, error, reload, setProducts } = useProducts(token);
+  const [tab, setTab] = useState("products"),
+    [search, setSearch] = useState(""),
+    [stockFilter, setStockFilter] = useState("all"),
+    [editing, setEditing] = useState<Product | null>(null),
+    [success, setSuccess] = useState("");
+  const filtered = products.filter(
+    (p) =>
+      p.name.toLocaleLowerCase("id").includes(search.toLocaleLowerCase("id")) &&
+      (stockFilter === "all" ||
+        (stockFilter === "empty" ? p.available === 0 : p.available > 0)),
+  );
+  return (
+    <div className="seller-layout">
+      <aside className="seller-sidebar">
+        <span className="eyebrow">RUANG SELLER</span>
+        <h2>Toko saya</h2>
+        <nav aria-label="Navigasi seller">
+          <button
+            className={tab === "summary" ? "active" : ""}
+            onClick={() => setTab("summary")}
+          >
+            <Icon name="grid" />
+            Ringkasan
+          </button>
+          <button
+            className={tab === "products" ? "active" : ""}
+            onClick={() => setTab("products")}
+          >
+            <Icon name="box" />
+            Produk Saya
+          </button>
+          <a href="#/">
+            <Icon name="bag" />
+            Lihat Katalog
+          </a>
+        </nav>
+        <p>Kelola informasi produk dan ketersediaan stok tokomu.</p>
+      </aside>
+      <section className="seller-main">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">KELOLA TOKOMU</span>
+            <h1>{tab === "summary" ? "Ringkasan toko" : "Produk saya"}</h1>
+            <p className="subtle-text">
+              {[...new Set(products.map((p) => p.shop.name))].join(" · ") ||
+                "Produk dari toko yang terhubung dengan akunmu."}
+            </p>
+          </div>
+          <button
+            className="button outline small"
+            onClick={reload}
+            disabled={loading}
+          >
+            Muat Ulang
+          </button>
+        </div>
+        {success && <Notice>{success}</Notice>}
+        {loading ? (
+          <Skeleton />
+        ) : error ? (
+          <ErrorState error={error} retry={reload} />
+        ) : (
+          <>
+            <div className="summary-grid">
+              <div>
+                <span>Total produk</span>
+                <strong>{products.length}</strong>
+                <small>Produk milik tokomu</small>
+              </div>
+              <div>
+                <span>Produk tersedia</span>
+                <strong>
+                  {products.filter((p) => p.available > 0).length}
+                </strong>
+                <small>Stok siap ditampilkan</small>
+              </div>
+              <div>
+                <span>Stok habis</span>
+                <strong>{products.filter((p) => !p.available).length}</strong>
+                <small>Perlu diperiksa kembali</small>
+              </div>
+            </div>
+            {tab === "summary" ? (
+              <div className="summary-callout">
+                <h2>Pastikan produkmu selalu terkini.</h2>
+                <p>
+                  Perbarui harga dan stok agar informasi katalog tetap sesuai.
+                </p>
+                <button className="button" onClick={() => setTab("products")}>
+                  Kelola Produk <Icon name="arrow" size={16} />
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="seller-filters">
+                  <label className="search-field">
+                    <Icon name="search" />
+                    <input
+                      aria-label="Cari produk saya"
+                      placeholder="Cari nama produk…"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </label>
+                  <select
+                    aria-label="Filter stok"
+                    value={stockFilter}
+                    onChange={(e) => setStockFilter(e.target.value)}
+                  >
+                    <option value="all">Semua stok</option>
+                    <option value="available">Tersedia</option>
+                    <option value="empty">Stok habis</option>
+                  </select>
+                </div>
+                {!filtered.length ? (
+                  <EmptyState title="Belum ada produk yang ditampilkan">
+                    {products.length
+                      ? "Coba ubah pencarian atau filter stok."
+                      : "Belum ada produk toko yang terhubung dengan akun seller ini."}
+                  </EmptyState>
+                ) : (
+                  <div className="seller-table-wrap">
+                    <table className="seller-table">
+                      <thead>
+                        <tr>
+                          <th>Produk</th>
+                          <th>Harga</th>
+                          <th>Stok tersedia</th>
+                          <th>
+                            <span className="sr-only">Tindakan</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filtered.map((p) => (
+                          <tr key={p.id}>
+                            <td data-label="Produk">
+                              <div className="seller-product">
+                                <ProductImage product={p} />
+                                <div>
+                                  <a
+                                    href={`#/produk/${encodeURIComponent(p.id)}`}
+                                  >
+                                    {p.name}
+                                  </a>
+                                  <small>{categoryLabel(p.category)}</small>
+                                </div>
+                              </div>
+                            </td>
+                            <td data-label="Harga">{rupiah(p.price)}</td>
+                            <td data-label="Stok tersedia">
+                              <span
+                                className={`stock ${!p.available ? "sold-out" : ""}`}
+                              >
+                                {p.available
+                                  ? `${p.available} tersedia`
+                                  : "Stok habis"}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                className="button outline small"
+                                onClick={() => {
+                                  setSuccess("");
+                                  setEditing(p);
+                                }}
+                              >
+                                Edit<span className="sr-only"> {p.name}</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+        {editing && (
+          <EditProduct
+            key={editing.id}
+            product={editing}
+            token={token}
+            onClose={() => setEditing(null)}
+            onSaved={(p) => {
+              setProducts((old) => old.map((x) => (x.id === p.id ? p : x)));
+              setEditing(null);
+              setSuccess(`${p.name} berhasil diperbarui.`);
+            }}
+          />
+        )}
+      </section>
+    </div>
+  );
+}
+
+function decodeProductId(route: string) {
+  try {
+    return decodeURIComponent(route.slice(8));
+  } catch {
+    return route.slice(8);
+  }
+}
+function App() {
+  const auth = useAuth(),
+    route = useRoute();
+  const [search, setSearch] = useState(""),
+    [draftSearch, setDraftSearch] = useState("");
+  const seller = auth.session?.role === "seller";
+  useEffect(() => {
+    document.title = `${route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · Pasar UMKM`;
+  }, [route]);
+  function submitSearch(e: FormEvent) {
+    e.preventDefault();
+    setSearch(draftSearch);
+    location.hash = "/";
+  }
+  return (
+    <>
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main-content")?.focus();
+        }}
+      >
+        Lewati ke konten
+      </a>
+      <div className="top-strip">
+        <div className="container">
+          Ruang bertemu produk lokal dan kebutuhan sehari-hari.
+          <span>UMKM Indonesia</span>
+        </div>
+      </div>
+      <header className="site-header">
+        <div className="container header-content">
+          <a className="brand" href="#/" aria-label="Pasar UMKM beranda">
+            <span className="brand-symbol">
+              <Icon name="bag" size={23} />
+            </span>
+            <span>
+              Pasar <strong>UMKM</strong>
+            </span>
+          </a>
+          <form role="search" className="header-search" onSubmit={submitSearch}>
+            <Icon name="search" size={20} />
+            <input
+              aria-label="Cari produk atau nama toko"
+              placeholder="Cari produk atau nama toko"
+              value={draftSearch}
+              onChange={(e) => setDraftSearch(e.target.value)}
+            />
+            {draftSearch && (
+              <button
+                type="button"
+                aria-label="Hapus pencarian"
+                onClick={() => {
+                  setDraftSearch("");
+                  setSearch("");
+                }}
+              >
+                <Icon name="close" size={17} />
+              </button>
+            )}
+            <button type="submit" className="search-submit" aria-label="Cari">
+              <Icon name="search" size={19} />
+            </button>
+          </form>
+          <div className="account-area">
+            {auth.session ? (
+              <>
+                <span className="account-role">
+                  {seller ? "Akun seller" : "Sudah masuk"}
+                </span>
+                <button
+                  className="logout-button"
+                  onClick={auth.logout}
+                  aria-label="Keluar"
+                >
+                  <Icon name="logout" size={19} />
+                  <span>Keluar</span>
+                </button>
+              </>
+            ) : route !== "/masuk" ? (
+              <a className="header-login" href="#/masuk">
+                <GoogleMark />
+                <span>Masuk dengan Google</span>
+              </a>
+            ) : null}
+          </div>
+        </div>
+      </header>
+      <div className="nav-border">
+        <nav className="container main-nav" aria-label="Navigasi utama">
+          <a href="#/" className={route === "/" ? "active" : ""}>
+            <Icon name="grid" size={16} />
+            Katalog Produk
+          </a>
+          {seller && (
+            <a
+              href="#/seller"
+              className={route.startsWith("/seller") ? "active" : ""}
+            >
+              <Icon name="bag" size={17} />
+              Toko Saya
+            </a>
+          )}
+          <span>Kenali karya. Dukung usaha lokal.</span>
+        </nav>
+      </div>
+      <main className="container main-content" id="main-content" tabIndex={-1}>
+        {auth.error && (
+          <div className="auth-error">
+            <Notice danger>{auth.error}</Notice>
+            <button
+              className="icon-button"
+              aria-label="Tutup pemberitahuan"
+              onClick={auth.clearError}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        )}
+        {route === "/" ? (
+          <Catalog
+            search={search}
+            clearSearch={() => {
+              setSearch("");
+              setDraftSearch("");
+            }}
+          />
+        ) : route === "/masuk" ? (
+          <Login auth={auth} />
+        ) : route === "/seller" ? (
+          !auth.session ? (
+            <EmptyState
+              title="Masuk untuk mengelola toko"
+              action={
+                <a className="button" href="#/masuk">
+                  Masuk dengan Google
+                </a>
+              }
+            >
+              Gunakan akun seller yang terhubung dengan tokomu.
+            </EmptyState>
+          ) : !seller ? (
+            <EmptyState
+              title="Akses seller diperlukan"
+              action={
+                <a className="button outline" href="#/">
+                  Kembali ke Katalog
+                </a>
+              }
+            >
+              Akun ini tidak memiliki akses untuk mengelola produk toko.
+            </EmptyState>
+          ) : (
+            <Seller key={auth.session.sub} token={auth.session.token} />
+          )
+        ) : /^\/produk\/[^/]+$/.test(route) ? (
+          <Detail id={decodeProductId(route)} editLink={seller} />
+        ) : (
+          <EmptyState
+            title="Halaman tidak ditemukan"
+            action={
+              <a className="button" href="#/">
+                Kembali ke Katalog
+              </a>
+            }
+          >
+            Periksa alamat halaman yang kamu buka.
+          </EmptyState>
+        )}
+      </main>
+      <footer className="site-footer">
+        <div className="container">
+          <div className="footer-top">
+            <div>
+              <a href="#/" className="footer-brand">
+                Pasar UMKM
+              </a>
+              <p>Temukan produk lokal untuk keseharianmu.</p>
+            </div>
+            <div className="footer-links">
+              <a href="#/">Jelajahi Katalog</a>
+              <a href="/api-docs/">Dokumentasi API</a>
+              {seller ? (
+                <a href="#/seller">Toko Saya</a>
+              ) : (
+                <a href="#/masuk">Masuk ke Akun</a>
+              )}
+            </div>
+          </div>
+          <div className="footer-bottom">
+            <span>© {new Date().getFullYear()} Pasar UMKM.</span>
+            <span>Dibangun untuk mendukung UMKM Indonesia.</span>
+          </div>
+        </div>
+      </footer>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

@@ -36,6 +36,22 @@ function client(bindings = env, app = createCatalogApp({ store: createMemoryStor
   };
 }
 
+test('Catalog browser guides coexist with POST GraphQL and reject unsafe documentation origins', async () => {
+  const app = createCatalogApp({ store: createMemoryStore() });
+  for (const path of ['/', '/graphql']) {
+    const response = await app.request(path, {}, { ...env, ALLOWED_ORIGINS: 'https://market.example.test' });
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.ok(body.includes('POST /graphql'));
+    assert.ok(body.includes('https://market.example.test/api-docs/apollo/'));
+    assert.ok(!body.includes(env.PARTNER_KEYS_JSON!));
+  }
+  const unsafe = await app.request('/', {}, { ...env, ALLOWED_ORIGINS: 'javascript:alert(1)' });
+  assert.ok(!(await unsafe.text()).includes('javascript:'));
+  const query = await client(env, app).gql('{ product(id:"p-1"){id} }');
+  assert.equal(query.body.data.product.id, 'p-1');
+});
+
 test('Catalog contract SDL equals the schema used at runtime', async () => {
   assert.equal(typeDefs, await readFile(new URL('../services/catalog/schema.graphql', import.meta.url), 'utf8'));
 });

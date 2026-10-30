@@ -2,7 +2,7 @@
 
 Proyek kelompok **Kelompok D** untuk mata kuliah **Web Service** (pembangun sistem) dan **Software Testing** (penguji sistem Kelompok C: reservasi klinik/layanan kesehatan). Sistem marketplace Kelompok D diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
-> **Status:** Fondasi keamanan sesi 08: Auth dan Catalog lokal sudah tersedia. Gateway, reservasi, Order/Payment, queue dan frontend masih tahap berikutnya. Keputusan teknis ada pada [ADR-0007](docs/architecture/adr/0007-stack-and-session-08-scope.md); cakupan terperinci ada pada [panduan sesi 08](docs/project/sesi-08-implementation.md).
+> **Status:** Fondasi keamanan sesi 08: Auth dan Catalog lokal sudah tersedia. Frontend katalog dan seller sudah tersedia sebagai antarmuka pendukung. Gateway, reservasi, Order/Payment dan queue masih tahap berikutnya. Keputusan teknis ada pada [ADR-0007](docs/architecture/adr/0007-stack-and-session-08-scope.md); cakupan terperinci ada pada [panduan sesi 08](docs/project/sesi-08-implementation.md).
 
 ## Ringkasan Sistem
 
@@ -29,6 +29,7 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 .
 ├─ gateway/        # API Gateway sistem kelompok
 ├─ services/       # Auth, Catalog, Order, Payment
+├─ frontend/       # Katalog publik, Google login dan pengelolaan seller
 ├─ packages/       # Validasi identitas dan JWT bersama
 ├─ scripts/        # Setup lokal, dev, demo, migrasi
 ├─ tests/          # Test otomatis keamanan sesi 08
@@ -52,10 +53,13 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 | [Timeline](docs/project/timeline.md) | Jadwal sesi 08 sampai UAS dan deliverable |
 | [Rencana Kolaborasi](docs/project/collaboration-plan.md) | Paket kerja, owner/reviewer, urutan review kontrak, dan milestone integrasi |
 | [Implementasi Sesi 08](docs/project/sesi-08-implementation.md) | Menjalankan dua service, demo keamanan dan status requirement |
+| [Dokumentasi API Online](docs/project/api-documentation.md) | Swagger UI Auth, Apollo Sandbox Catalog, serta unduhan OpenAPI/SDL |
 | [Kerangka Laporan](docs/report/outline.md) | Struktur laporan gabungan format jurnal |
 | [Pengujian Kelompok C](docs/testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem reservasi klinik |
 
 ## Menjalankan Sistem
+
+Frontend Pasar UMKM tersedia di folder [frontend](frontend/README.md). Setelah Auth/Catalog berjalan, jalankan `npm run dev:frontend` pada terminal kedua dan buka `http://127.0.0.1:5173/`. Frontend mencakup katalog publik, detail produk, login Google, serta pengelolaan produk seller; belum di-deploy.
 
 Gunakan **Node.js 24 LTS** (minimum 22.18) dan npm. Node 22.16 belum memenuhi engine dependency GraphQL yang dipakai. Dari folder repo:
 

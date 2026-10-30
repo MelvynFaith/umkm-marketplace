@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { servicePage, servicePageCsp } from '../../../packages/service-page.js';
 import DataLoader from 'dataloader';
 import { createSchema, createYoga } from 'graphql-yoga';
 import { GraphQLError, Kind, parse, validate, valueFromASTUntyped, type DocumentNode, type SelectionSetNode } from 'graphql';
@@ -163,6 +164,10 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
     if (env.CATALOG_STORAGE === 'memory' && env.APP_ENV !== 'production') return developmentStore ??= createStore(env);
     return createStore(env);
   }
+  app.on('GET', ['/', '/graphql'], c => {
+    c.header('Content-Security-Policy', servicePageCsp);
+    return c.html(servicePage('catalog', c.env));
+  });
   app.get('/health', c => c.json({ service: 'catalog', status: 'ok', storage: c.env.CATALOG_STORAGE }));
   app.post('/graphql', async c => {
     const id = c.get('correlationId');
