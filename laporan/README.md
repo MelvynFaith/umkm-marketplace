@@ -6,17 +6,19 @@ Folder ini menyimpan laporan gabungan untuk sistem Kelompok D. Kelompok D menuli
 - [images/logo-ukwms.png](images/logo-ukwms.png): logo kampus untuk cover; sertakan folder `images` saat memindahkan sumber.
 - [laporan-gabungan-draf.pdf](laporan-gabungan-draf.pdf): hasil kompilasi sumber yang sama.
 
-Status draf: 26 Oktober 2026, berdasarkan implementasi dan verifikasi sampai sesi 08. Bukti pengembang mencakup 28 unit test serta 17 request dan 33 assertion Postman. Pengujian developer tersebut dipisahkan dari pengujian independen Kelompok E, yang belum tersedia. Auth dan Catalog telah di-deploy pada Cloudflare Workers dengan 17 pemeriksaan online yang lulus. Frontend disebut sebagai antarmuka pendukung, tanpa pembahasan desain rinci. Gateway, Order/Payment, queue dan integrasi lengkap masih tahap berikutnya. Login Google asli online belum dinyatakan terverifikasi; bukti login asli yang sudah dicatat berasal dari lingkungan lokal. Nama PIC/reviewer belum ditetapkan.
+Status draf: 30 Oktober 2026, berdasarkan implementasi sampai sesi 09. Gateway publik sudah mengintegrasikan Auth/Catalog melalui service bindings; ingress publik/preview backend ditutup. Bukti pada commit `cf81f14`: 60 tes backend/kontrak (termasuk 20 gateway dan 7 kontrak Order), 11 tes browser frontend, 8 pemeriksaan runtime gateway lokal, serta Postman online publik/layanan 8 request dan 15 assertion lulus. Hasil 17 request/33 assertion lokal sesi 08 tetap bukti historis, bukan hasil lengkap online sesi 09.
+
+Pengguna mengonfirmasi secara manual login Google online, edit harga/stok dan akses produk masing-masing dua akun seller berhasil. Konfirmasi manual dibedakan dari tes otomatis penolakan lintas toko. Frontend, Swagger dan Apollo dibahas sebagai klien gateway. Order/Payment, reservasi, queue, benchmark dan pengujian independen Kelompok E belum tersedia. Usulan pembagian owner mengikuti dokumen kelompok dan tidak dinyatakan sudah disetujui seluruh anggota.
 
 ## Pembagian Isi
 
 | Bagian | Kontributor | Status |
 |---|---|---|
 | Abstrak, pendahuluan, tinjauan pustaka | D dan E | Draf awal oleh D; perlu peninjauan bersama |
-| 4. Metode pengembangan | D | Diisi sesuai fondasi sesi 08 dan rancangan lanjut |
+| 4. Metode pengembangan | D | Gateway sesi 09, diagram, tabel tanggung jawab dan risiko SPOF |
 | 5. Metode pengujian | E | Struktur pengisian; belum ada test plan independen |
 | 6.1 Hasil implementasi | D | Memuat bukti pengembang dan keterbatasannya |
-| 6.2 Deployment backend | D | URL layanan, konfigurasi dan hasil 17 pemeriksaan online |
+| 6.2 Deployment backend | D | Gateway, penutupan ingress backend dan bukti otomatis/manual sesi 09 |
 | 6.3 Hasil pengujian | E | Belum ada hasil independen |
 | 6.4 Pembahasan bersama dan kesimpulan | D dan E | Menunggu temuan dan retest independen |
 
@@ -32,6 +34,6 @@ tectonic --keep-logs main.tex
 
 Compiler menghasilkan `main.pdf`; salin hasilnya menjadi `laporan-gabungan-draf.pdf` setelah memeriksa isinya. Pada workspace lokal saat penyusunan, compiler portable dan hasil build sementara berada di `.local/` pada root repository dan diabaikan Git. Binary compiler tidak disertakan dalam laporan.
 
-Gunakan [kerangka laporan](../docs/report/outline.md), [status implementasi](../docs/project/sesi-08-implementation.md), dan kontrak API sebagai acuan pembaruan. Tambahkan hasil pengujian independen ketika tersedia, dengan versi sistem dan bukti yang dapat ditelusuri. Jangan memasukkan token, API key, private key, atau URL/password database ke sumber maupun PDF.
+Gunakan [kerangka laporan](../docs/report/outline.md), [status implementasi sesi 09](../docs/project/sesi-09-implementation.md), dan kontrak API sebagai acuan pembaruan. Tambahkan hasil pengujian independen ketika tersedia, dengan versi sistem dan bukti yang dapat ditelusuri. Jangan memasukkan token, API key, private key, atau URL/password database ke sumber maupun PDF.
 
 PDF tugas sesi 08 pada folder `laporankelompokdweek8` di luar repository tetap dipertahankan; dokumen gabungan ini adalah artefak baru.
