@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  # gitleaks-action reads the commit list of a pull request through the API.
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
