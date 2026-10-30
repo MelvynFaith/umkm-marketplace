@@ -8,21 +8,27 @@ Fondasi [sesi 08](sesi-08-implementation.md) sudah tersedia. Fokus sesi 09 adala
 
 ## Paket Kerja
 
-**Usulan pembagian (2026-10-30, menunggu persetujuan anggota lewat review PR).** Setiap anggota memiliki satu komponen untuk UAS individual (C-11) dan mereview satu komponen lain.
+**Usulan pembagian (2026-10-30, menunggu persetujuan anggota lewat review PR).** Setiap anggota memiliki satu komponen untuk UAS individual (C-11). Semua anggota lain dapat mereview komponen tersebut.
 
-| Paket | Lingkup sisa pekerjaan | Ketergantungan kontrak | Owner | Reviewer |
-|---|---|---|---|---|
-| Auth + Gateway | Database pengguna, pengajuan seller dan endpoint admin ([ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md)), scope Client Credentials `reserve:stock`/`commit:stock`/`release:stock`, route gateway Order/Payment/webhook, deployment gateway dan penutupan ingress service internal | Semua service menyepakati klaim token, route, serta format error | Bambang Herlambang | Benedictus Erlangga |
-| Catalog | `createShop`, create/delete produk, API reservasi internal dengan TTL dan transisi atomik (FR-CAT-06), endpoint admin API key partner (FR-PTR-03) | Order menyepakati harga, ID reservasi, pelepasan/konfirmasi stok dan idempotensi | Benedictus Erlangga | Bambang Herlambang |
-| Order | API order, idempotency key, orkestrasi reserve/commit/release, snapshot harga, state machine termasuk `SHIPPED`/`COMPLETED`, outbox dan relay ke Queues, consumer event payment dengan inbox, Cron expiry dan penyelesaian otomatis | Catalog untuk reservasi; Payment untuk event | Efraim Melvyn Rafelino Lahai | Benaya Nathanael Yeroham |
-| Payment | Midtrans Sandbox (Snap, Status API), verifikasi webhook, consumer `order.created` dengan inbox, outbox event payment, pekerjaan provider yang dapat diulang, rekonsiliasi pembayaran terlambat | Order menyepakati payload dan transisi event; gateway menyepakati route webhook | Benaya Nathanael Yeroham | Efraim Melvyn Rafelino Lahai |
+| Paket | Lingkup sisa pekerjaan | Ketergantungan kontrak | Owner |
+|---|---|---|---|
+| Auth + Gateway | Database pengguna, pengajuan seller dan endpoint admin ([ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md)), scope Client Credentials `reserve:stock`/`commit:stock`/`release:stock`, route gateway Order/Payment/webhook, deployment gateway dan penutupan ingress service internal | Semua service menyepakati klaim token, route, serta format error | Bambang Herlambang |
+| Catalog | `createShop`, create/delete produk, API reservasi internal dengan TTL dan transisi atomik (FR-CAT-06), endpoint admin API key partner (FR-PTR-03) | Order menyepakati harga, ID reservasi, pelepasan/konfirmasi stok dan idempotensi | Benedictus Erlangga |
+| Order | API order, idempotency key, orkestrasi reserve/commit/release, snapshot harga, state machine termasuk `SHIPPED`/`COMPLETED`, outbox dan relay ke Queues, consumer event payment dengan inbox, Cron expiry dan penyelesaian otomatis | Catalog untuk reservasi; Payment untuk event | Efraim Melvyn Rafelino Lahai |
+| Payment | Midtrans Sandbox (Snap, Status API), verifikasi webhook, consumer `order.created` dengan inbox, outbox event payment, pekerjaan provider yang dapat diulang, rekonsiliasi pembayaran terlambat | Order menyepakati payload dan transisi event; gateway menyepakati route webhook | Benaya Nathanael Yeroham |
+
+Aturan review:
+
+- Setiap anggota selain owner dapat mereview PR komponen mana pun. Owner tidak dapat menyetujui PR miliknya sendiri.
+- Merge membutuhkan minimal satu persetujuan dari anggota lain dan CI lulus, sesuai [CONTRIBUTING](../../CONTRIBUTING.md).
+- Jika PR mengubah kontrak yang dipakai service lain, owner service konsumen wajib ikut menyetujui. Contoh: perubahan API reservasi Catalog wajib disetujui owner Order.
+- Minta review ke semua anggota lain saat membuka PR, agar setiap anggota memahami seluruh sistem untuk demo dan laporan.
 
 Alasan pembagian:
 
 - Bambang sudah membangun fondasi Auth, Catalog, gateway dan frontend. Ia tetap memegang Auth + Gateway yang paling ia kuasai. Sisa pekerjaannya (database pengguna, admin, deployment terpadu) setara dengan paket lain.
 - Catalog diserahkan ke anggota lain agar pengetahuan tidak terkumpul pada satu orang. Bagian tersulitnya, reservasi stok atomik, belum dibuat.
 - Order dan Payment belum dimulai. Keduanya memuat bagian paling teknis: idempotensi, outbox/inbox, state machine, dan integrasi provider eksternal.
-- Reviewer adalah pasangan kontrak terdekat: Auth ↔ Catalog dan Order ↔ Payment.
 
 | Tugas lintas paket | Penanggung jawab | Cadangan |
 |---|---|---|
