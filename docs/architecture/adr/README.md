@@ -12,6 +12,7 @@ Proses penulisan ADR ada di [CONTRIBUTING.md](../../../CONTRIBUTING.md#keputusan
 | [0006](0006-checkout-and-event-reliability.md) | Batas checkout dan keandalan event | Proposed |
 | [0007](0007-stack-and-session-08-scope.md) | Stack teknis dan batas implementasi sesi 08 | Accepted sebagai baseline teknis |
 | [0008](0008-session-09-gateway.md) | Gateway lokal sesi 09 dan counter kuota terkoordinasi | Proposed; kode lokal tersedia |
+| [0009](0009-seller-onboarding-and-order-completion.md) | Onboarding seller dan penyelesaian order | Proposed |
 
 ## Errata Rotasi Pengujian
 

@@ -8,19 +8,42 @@ Fondasi [sesi 08](sesi-08-implementation.md) sudah tersedia. Fokus sesi 09 adala
 
 ## Paket Kerja
 
-| Paket | Lingkup dan keluaran utama | Ketergantungan kontrak | Owner | Reviewer |
-|---|---|---|---|---|
-| Auth + Gateway | OAuth2/PKCE, JWT/JWKS, role/scope, route publik dan protected, rate limit, correlation ID, rancangan gateway sesi 09 | Semua service menyepakati klaim token, route, serta format error | Belum ditetapkan | Belum ditetapkan |
-| Catalog | Toko, kategori dan SDL GraphQL, produk, ownership, reservasi stok atomik, API partner, migrasi data Catalog | Order menyepakati harga, ID reservasi, pelepasan/konfirmasi stok dan idempotensi | Belum ditetapkan | Belum ditetapkan |
-| Order | API order, snapshot harga, idempotency key, state machine, expiry, penerbit dan consumer event | Catalog untuk reservasi; Payment untuk event dan informasi pembayaran | Belum ditetapkan | Belum ditetapkan |
-| Payment | Integrasi Midtrans Sandbox, pengambilan payment URL, verifikasi webhook, penerbit dan consumer event idempoten | Order menyepakati payload dan transisi event; gateway menyepakati route webhook | Belum ditetapkan | Belum ditetapkan |
+**Usulan pembagian (2026-10-30, menunggu persetujuan anggota lewat review PR).** Setiap anggota memiliki satu komponen untuk UAS individual (C-11). Semua anggota lain dapat mereview komponen tersebut.
 
-Owner bertanggung jawab atas kode, migrasi, kontrak API, dokumentasi, dan pengujian otomatis paketnya. Reviewer merupakan anggota lain dan memeriksa kontrak serta skenario penerimaan. Integrasi, CI, pengelolaan environment, deployment, monitoring, dan laporan dikerjakan bersama; tentukan penanggung jawab per tugas melalui issue agar tidak menjadi pekerjaan yang terlewat.
+| Paket | Lingkup sisa pekerjaan | Ketergantungan kontrak | Owner |
+|---|---|---|---|
+| Auth + Gateway | Database pengguna, pengajuan seller dan endpoint admin ([ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md)), scope Client Credentials `reserve:stock`/`commit:stock`/`release:stock`, route gateway Order/Payment/webhook, deployment gateway dan penutupan ingress service internal | Semua service menyepakati klaim token, route, serta format error | Bambang Herlambang |
+| Catalog | `createShop`, create/delete produk, API reservasi internal dengan TTL dan transisi atomik (FR-CAT-06), endpoint admin API key partner (FR-PTR-03) | Order menyepakati harga, ID reservasi, pelepasan/konfirmasi stok dan idempotensi | Benedictus Erlangga |
+| Order | API order, idempotency key, orkestrasi reserve/commit/release, snapshot harga, state machine termasuk `SHIPPED`/`COMPLETED`, outbox dan relay ke Queues, consumer event payment dengan inbox, Cron expiry dan penyelesaian otomatis | Catalog untuk reservasi; Payment untuk event | Efraim Melvyn Rafelino Lahai |
+| Payment | Midtrans Sandbox (Snap, Status API), verifikasi webhook, consumer `order.created` dengan inbox, outbox event payment, pekerjaan provider yang dapat diulang, rekonsiliasi pembayaran terlambat | Order menyepakati payload dan transisi event; gateway menyepakati route webhook | Benaya Nathanael Yeroham |
+
+Aturan review:
+
+- Setiap anggota selain owner dapat mereview PR komponen mana pun. Owner tidak dapat menyetujui PR miliknya sendiri.
+- Merge membutuhkan minimal satu persetujuan dari anggota lain dan CI lulus, sesuai [CONTRIBUTING](../../CONTRIBUTING.md).
+- Jika PR mengubah kontrak yang dipakai service lain, owner service konsumen wajib ikut menyetujui. Contoh: perubahan API reservasi Catalog wajib disetujui owner Order.
+- Minta review ke semua anggota lain saat membuka PR, agar setiap anggota memahami seluruh sistem untuk demo dan laporan.
+
+Alasan pembagian:
+
+- Bambang sudah membangun fondasi Auth, Catalog, gateway dan frontend. Ia tetap memegang Auth + Gateway yang paling ia kuasai. Sisa pekerjaannya (database pengguna, admin, deployment terpadu) setara dengan paket lain.
+- Catalog diserahkan ke anggota lain agar pengetahuan tidak terkumpul pada satu orang. Bagian tersulitnya, reservasi stok atomik, belum dibuat.
+- Order dan Payment belum dimulai. Keduanya memuat bagian paling teknis: idempotensi, outbox/inbox, state machine, dan integrasi provider eksternal.
+
+| Tugas lintas paket | Penanggung jawab | Cadangan |
+|---|---|---|
+| Halaman frontend | Owner fitur terkait membuat halamannya sendiri | Bambang (struktur frontend) |
+| CI dan deployment | Bambang | Efraim Melvyn |
+| Akun Cloudflare, Google OAuth dan secret kelompok (Q-13) | Bambang | Efraim Melvyn |
+| Laporan gabungan bagian 4.x dan 6.1 | Setiap owner menulis bagian komponennya | Penyunting bergilir per sesi |
+| Pengujian sistem Kelompok C (Software Testing) | Fungsional: Benedictus Erlangga · Performa: Benaya · Keamanan: Bambang · Test plan dan koordinasi bug report: Efraim Melvyn | — |
+
+Owner bertanggung jawab atas kode, migrasi, kontrak API, dokumentasi, dan pengujian otomatis paketnya. Reviewer merupakan anggota lain dan memeriksa kontrak serta skenario penerimaan. Tugas lain yang belum tercantum dibuat sebagai issue dengan penanggung jawab.
 
 ## Urutan Sebelum Coding Bersama
 
 1. Review kebutuhan: tulis fitur dan batas MVP menggunakan ID SRS yang sudah ada; keputusan yang masih terbuka tetap draf.
-2. Pilih owner/reviewer dan review baseline stack, Google OIDC serta kategori awal yang sudah dicatat pada ADR-0007. Hosting/broker dipilih melalui [ADR-0005](../architecture/adr/0005-platform-hosting.md), tetapi belum di-deploy. Batas checkout dan detail event tetap proposal [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) untuk tahap Order/Payment.
+2. Setujui pembagian komponen di atas dan review baseline stack, Google OIDC serta kategori awal yang sudah dicatat pada ADR-0007. Hosting/broker dipilih melalui [ADR-0005](../architecture/adr/0005-platform-hosting.md), tetapi belum di-deploy. Batas checkout dan detail event tetap proposal [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) untuk tahap Order/Payment.
 3. Buka **PR kebutuhan dan kontrak dahulu**: SDL/OpenAPI awal, contoh request/respons/event, scope, format error, timeout, serta aturan idempotensi. Gunakan mock sesuai kontrak untuk mengerjakan service secara paralel.
 4. Setelah kontrak terkait direview, buat issue implementasi dengan ID kebutuhan, kriteria penerimaan, dependensi, owner, dan reviewer. Perubahan kontrak lintas service wajib direview pemilik service konsumen.
 5. Implementasikan di branch fitur, jalankan pengujian, lalu ajukan PR dengan bukti skenario sukses dan penolakan. Minimal satu reviewer lain dan CI lulus sebelum merge, sesuai [CONTRIBUTING](../../CONTRIBUTING.md).
@@ -31,7 +54,7 @@ Kesepakatan kebutuhan tidak harus menunggu seluruh dokumen sempurna. Selesaikan 
 
 | Waktu | Hasil yang dituju | Bukti review/integrasi |
 |---|---|---|
-| Sebelum sesi 10 | Rancangan gateway sesi 09 sepanjang 1 sampai 2 halaman; owner/reviewer, kebutuhan inti, route dan kontrak awal disepakati | PR dokumen, diagram gateway, tabel tanggung jawab, risiko single point of failure dan mitigasi |
+| Sebelum sesi 10 | Rancangan gateway sesi 09 sepanjang 1 sampai 2 halaman; pembagian komponen, kebutuhan inti, route dan kontrak awal disepakati | PR dokumen, diagram gateway, tabel tanggung jawab, risiko single point of failure dan mitigasi |
 | Sesi 10 | Alur minimum login → katalog → reservasi → order melalui gateway, dengan penyimpanan terpisah per service | Contoh request yang dapat diulang; akses lintas pemilik dan oversell ditolak |
 | Sesi 11 | Order dan Payment terhubung lewat event; payment URL tersedia; webhook, duplikasi event, cancel dan expiry ditangani | Uji integrasi dengan Midtrans Sandbox; service Payment yang sempat mati dapat melanjutkan event |
 | Sesi 12 | Code freeze: deployment stabil, kontrak API lengkap, README, environment placeholder, akun/data uji; akses diserahkan ke Kelompok E | Kelompok E dapat menjalankan contoh dari dokumentasi; Kelompok D menerima akses sistem C untuk pengujian |

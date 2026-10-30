@@ -15,6 +15,7 @@
 | [Implementasi sesi 09](project/sesi-09-implementation.md) | Gateway, cara menjalankan frontend melalui gateway, hasil uji lokal dan batas deployment |
 | [Postman sesi 08](../postman/README.md) | Koleksi Auth/Catalog, environment contoh, dan pengujian demo otomatis tanpa input token |
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
+| [Pemeriksaan sebelum publik](project/publication-checklist.md) | Langkah wajib sebelum repository dibuat public |
 | [report/](report/outline.md) | Kerangka laporan gabungan format jurnal |
 | [testing-kelompok-c/](testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem Kelompok C; sistem kami diuji Kelompok E |
 | [assets/](assets/) | Gambar dan dokumen asli (PDF, diagram) |

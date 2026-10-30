@@ -4,7 +4,8 @@
 
 - `main` selalu dalam kondisi siap deploy. Tidak ada push langsung ke `main`.
 - Buat branch dari `main` dengan format `<tipe>/<deskripsi-singkat>`, misalnya `feat/catalog-product-query` atau `fix/order-idempotency`.
-- Buka pull request ke `main`. Minimal satu anggota lain me-review sebelum merge.
+- Buka pull request ke `main` dan minta review ke semua anggota lain. Minimal satu anggota lain menyetujui sebelum merge. Owner tidak menyetujui PR miliknya sendiri.
+- Jika PR mengubah kontrak yang dipakai service lain, owner service konsumen wajib ikut menyetujui. Pembagian owner ada di [rencana kolaborasi](docs/project/collaboration-plan.md).
 - Merge memakai **squash merge**. Branch otomatis terhapus setelah merge.
 - CI wajib lulus sebelum merge.
 

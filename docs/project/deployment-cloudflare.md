@@ -4,6 +4,8 @@ Status: Auth, Catalog dan frontend berhasil di-deploy pada 26 Oktober 2026 dari 
 
 ## URL Aktif
 
+> **Pemeriksaan 2026-10-30:** URL Auth dan Catalog di bawah mengembalikan `404` dengan `error code: 1042`. Hanya halaman frontend yang terbuka, sehingga katalog online tidak dapat memuat data. Deployment perlu diperiksa ulang oleh pemilik akun Cloudflare.
+
 | Komponen | URL |
 |---|---|
 | Website | [Pasar UMKM](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev) |

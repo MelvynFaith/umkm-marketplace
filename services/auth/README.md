@@ -32,7 +32,7 @@ Scope Google hanya `openid email profile`. Kode memeriksa PKCE S256, state, nonc
 
 Google membuktikan identitas, sedangkan aplikasi menentukan izin. Akun Google yang belum diprovisi mendapat role `buyer` dengan sub `google:<Google-sub>`. Nilai role, userId atau shopId pada query/request login tidak dipercaya.
 
-Operator dapat memprovisi akun pada `ACCOUNTS_JSON`, dengan format berikut; contoh memakai identitas sintetis:
+Usulan [ADR-0009](../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md) mengganti registry ini dengan database pengguna dan persetujuan admin. Sampai ADR itu diimplementasikan, operator dapat memprovisi akun pada `ACCOUNTS_JSON`, dengan format berikut; contoh memakai identitas sintetis:
 
 ```json
 {
