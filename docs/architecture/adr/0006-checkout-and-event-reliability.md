@@ -87,6 +87,7 @@ Jika satu item mengenai 0 baris, seluruh transaksi di-rollback dan Catalog menja
 ### 4. Retry dan Dead-Letter Queue
 
 - Consumer memanggil `message.ack()` hanya setelah transaksi inbox dan perubahan bisnis commit. Kegagalan sementara memakai `message.retry()`.
+- Setiap pesan wajib berakhir dengan `ack()` atau `retry()` secara eksplisit. Pesan yang tidak ditandai dianggap berhasil ketika handler `queue()` selesai tanpa error, sehingga kegagalan yang tertelan akan menghilangkan event. Jika handler melempar error, seluruh batch diulang.
 - Konfigurasi consumer: `max_retries = 5`, `retry_delay = 30` detik, dan `dead_letter_queue` per queue (`order-events-dlq`, `payment-events-dlq`).
 - Pesan di DLQ ditinjau manual dan diputar ulang dengan `eventId` asal. Tidak dibuat tabel gagal terpisah.
 - Retensi pesan paket gratis 24 jam. Pesan DLQ yang tidak ditinjau dalam 24 jam hilang, tetapi intent tetap ada di outbox producer dan dapat dikirim ulang.
@@ -94,20 +95,28 @@ Jika satu item mengenai 0 baris, seluruh transaksi di-rollback dan Catalog menja
 ### 5. Expiry Pembayaran dan Identitas Transaksi Midtrans
 
 - Payment memakai `orderId` sebagai `order_id` Midtrans. Midtrans menolak `order_id` yang sudah dipakai setelah pembeli memilih metode pembayaran, sehingga satu order tidak dapat dibayar dua kali.
-- Payment mengirim parameter `expiry` Snap sehingga batas pembayaran sama dengan `expiresAt` order (15 menit). Tidak ada Virtual Account yang tetap aktif setelah reservasi stok dilepas.
+- Payment mengirim objek `expiry` Snap dengan `start_time` = waktu order dibuat (format `YYYY-MM-DD HH:MM:SS +0700`), `unit = minute`, dan `duration` sampai `expiresAt` order (15 menit). `start_time` wajib diisi: tanpa nilai itu hitungan mundur Midtrans baru dimulai saat pembeli memilih metode pembayaran, sehingga Virtual Account dapat tetap aktif setelah reservasi stok dilepas.
+- Payment juga mengirim `page_expiry` dengan batas yang sama, karena token dan halaman Snap berlaku 24 jam secara default.
 - Jika permintaan ke Midtrans timeout, Payment memeriksa Status API untuk `order_id` yang sama sebelum mencoba lagi. Status `404` berarti transaksi belum dibuat dan request dapat diulang dengan `order_id` yang sama.
-- Cron Payment juga memeriksa Status API untuk transaksi `PENDING` yang sudah melewati `expiresAt`, agar webhook yang tidak sampai tetap terdeteksi.
+- Webhook dijawab `200` hanya setelah notifikasi tersimpan. Midtrans mengulang notifikasi yang gagal paling banyak 5 kali dalam sekitar 6 jam, lalu berhenti.
+- Cron Payment juga memeriksa Status API untuk transaksi `PENDING` yang sudah melewati `expiresAt`, agar webhook yang tidak sampai tetap terdeteksi. Midtrans juga menyarankan Status API untuk notifikasi yang datang terlambat atau tidak berurutan.
 - Order menjalankan expiry dari Cron yang sama dengan relay: order `PENDING_PAYMENT` yang melewati `expiresAt` diproses dengan jalur release pada butir 1.
 
 ### 6. Anggaran Paket Gratis
 
 | Sumber daya | Batas paket gratis | Pemakaian rancangan |
 |---|---|---|
-| Queues | 10.000 operasi per hari; setiap pesan memakai operasi tulis, baca dan hapus | Sekitar 9 operasi per checkout (3 event), cukup untuk sekitar 1.000 checkout per hari |
+| Queues | 10.000 operasi per hari; satu pesan memakai 3 operasi (tulis, baca, hapus) dan setiap retry menambah 1 operasi baca | Minimal 9 operasi per checkout (3 event), cukup untuk sekitar 1.000 checkout per hari tanpa retry |
 | Cron Triggers | 5 per akun; CPU 10 ms per eksekusi | 2 Cron: Order (relay, expiry, penyelesaian otomatis) dan Payment (relay, rekonsiliasi). Waktu tunggu jaringan dan database tidak dihitung sebagai CPU |
 | Retensi pesan | 24 jam | Outbox menyimpan intent lebih lama dari retensi queue |
 
 Angka ini diukur ulang sebelum code freeze. Jika uji beban Kelompok E melampaui batas, kelompok memutuskan paket berbayar lewat ADR baru.
+
+## Sumber yang Diperiksa (2026-10-30)
+
+- Cloudflare: [Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/), [Queues limits](https://developers.cloudflare.com/queues/platform/limits/), [Queues JavaScript API](https://developers.cloudflare.com/queues/configuration/javascript-apis/), [delivery guarantees](https://developers.cloudflare.com/queues/reference/delivery-guarantees/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
+- Midtrans: [Snap advanced feature (expiry, order_id)](https://docs.midtrans.com/docs/snap-advanced-feature), [HTTP notification](https://docs.midtrans.com/docs/https-notification-webhooks), [Get Transaction Status](https://docs.midtrans.com/reference/get-transaction-status).
+- Dokumentasi Queues tidak menjamin urutan pesan. Aturan `aggregateVersion` dan transisi status monoton tetap diperlukan.
 
 ## Konsekuensi
 
