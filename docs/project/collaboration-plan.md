@@ -8,14 +8,31 @@ Fondasi [sesi 08](sesi-08-implementation.md) sudah tersedia. Fokus sesi 09 adala
 
 ## Paket Kerja
 
-| Paket | Lingkup dan keluaran utama | Ketergantungan kontrak | Owner | Reviewer |
-|---|---|---|---|---|
-| Auth + Gateway | OAuth2/PKCE, JWT/JWKS, role/scope, route publik dan protected, rate limit, correlation ID, rancangan gateway sesi 09 | Semua service menyepakati klaim token, route, serta format error | Belum ditetapkan | Belum ditetapkan |
-| Catalog | Toko, kategori dan SDL GraphQL, produk, ownership, reservasi stok atomik, API partner, migrasi data Catalog | Order menyepakati harga, ID reservasi, pelepasan/konfirmasi stok dan idempotensi | Belum ditetapkan | Belum ditetapkan |
-| Order | API order, snapshot harga, idempotency key, state machine, expiry, penerbit dan consumer event | Catalog untuk reservasi; Payment untuk event dan informasi pembayaran | Belum ditetapkan | Belum ditetapkan |
-| Payment | Integrasi Midtrans Sandbox, pengambilan payment URL, verifikasi webhook, penerbit dan consumer event idempoten | Order menyepakati payload dan transisi event; gateway menyepakati route webhook | Belum ditetapkan | Belum ditetapkan |
+**Usulan pembagian (2026-10-30, menunggu persetujuan anggota lewat review PR).** Setiap anggota memiliki satu komponen untuk UAS individual (C-11) dan mereview satu komponen lain.
 
-Owner bertanggung jawab atas kode, migrasi, kontrak API, dokumentasi, dan pengujian otomatis paketnya. Reviewer merupakan anggota lain dan memeriksa kontrak serta skenario penerimaan. Integrasi, CI, pengelolaan environment, deployment, monitoring, dan laporan dikerjakan bersama; tentukan penanggung jawab per tugas melalui issue agar tidak menjadi pekerjaan yang terlewat.
+| Paket | Lingkup sisa pekerjaan | Ketergantungan kontrak | Owner | Reviewer |
+|---|---|---|---|---|
+| Auth + Gateway | Database pengguna, pengajuan seller dan endpoint admin ([ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md)), scope Client Credentials `reserve:stock`/`commit:stock`/`release:stock`, route gateway Order/Payment/webhook, deployment gateway dan penutupan ingress service internal | Semua service menyepakati klaim token, route, serta format error | Bambang Herlambang | Benedictus Erlangga |
+| Catalog | `createShop`, create/delete produk, API reservasi internal dengan TTL dan transisi atomik (FR-CAT-06), endpoint admin API key partner (FR-PTR-03) | Order menyepakati harga, ID reservasi, pelepasan/konfirmasi stok dan idempotensi | Benedictus Erlangga | Bambang Herlambang |
+| Order | API order, idempotency key, orkestrasi reserve/commit/release, snapshot harga, state machine termasuk `SHIPPED`/`COMPLETED`, outbox dan relay ke Queues, consumer event payment dengan inbox, Cron expiry dan penyelesaian otomatis | Catalog untuk reservasi; Payment untuk event | Efraim Melvyn Rafelino Lahai | Benaya Nathanael Yeroham |
+| Payment | Midtrans Sandbox (Snap, Status API), verifikasi webhook, consumer `order.created` dengan inbox, outbox event payment, pekerjaan provider yang dapat diulang, rekonsiliasi pembayaran terlambat | Order menyepakati payload dan transisi event; gateway menyepakati route webhook | Benaya Nathanael Yeroham | Efraim Melvyn Rafelino Lahai |
+
+Alasan pembagian:
+
+- Bambang sudah membangun fondasi Auth, Catalog, gateway dan frontend. Ia tetap memegang Auth + Gateway yang paling ia kuasai. Sisa pekerjaannya (database pengguna, admin, deployment terpadu) setara dengan paket lain.
+- Catalog diserahkan ke anggota lain agar pengetahuan tidak terkumpul pada satu orang. Bagian tersulitnya, reservasi stok atomik, belum dibuat.
+- Order dan Payment belum dimulai. Keduanya memuat bagian paling teknis: idempotensi, outbox/inbox, state machine, dan integrasi provider eksternal.
+- Reviewer adalah pasangan kontrak terdekat: Auth ↔ Catalog dan Order ↔ Payment.
+
+| Tugas lintas paket | Penanggung jawab | Cadangan |
+|---|---|---|
+| Halaman frontend | Owner fitur terkait membuat halamannya sendiri | Bambang (struktur frontend) |
+| CI dan deployment | Bambang | Efraim Melvyn |
+| Akun Cloudflare, Google OAuth dan secret kelompok (Q-13) | Bambang | Efraim Melvyn |
+| Laporan gabungan bagian 4.x dan 6.1 | Setiap owner menulis bagian komponennya | Penyunting bergilir per sesi |
+| Pengujian sistem Kelompok C (Software Testing) | Fungsional: Benedictus Erlangga · Performa: Benaya · Keamanan: Bambang · Test plan dan koordinasi bug report: Efraim Melvyn | — |
+
+Owner bertanggung jawab atas kode, migrasi, kontrak API, dokumentasi, dan pengujian otomatis paketnya. Reviewer merupakan anggota lain dan memeriksa kontrak serta skenario penerimaan. Tugas lain yang belum tercantum dibuat sebagai issue dengan penanggung jawab.
 
 ## Urutan Sebelum Coding Bersama
 

@@ -16,7 +16,7 @@ Usulan pembatasan agar empat anggota dapat menyelesaikan satu alur utuh terlebih
 - Login memakai satu provider yang disepakati Q-04. Role admin/seller dan akun uji boleh diprovisi operator; role tidak dipilih lewat request login.
 - Midtrans hanya Sandbox; satu transaksi pembayaran per order pada tahap awal. Retry pembuatan harus merujuk identitas transaksi yang sama.
 - Keranjang persisten (`FR-ORD-01`, Should), notifikasi (`FR-NOT-01`, Could), HATEOAS (`FR-ORD-07`, Could), serta demo mTLS (`NFR-SEC-09`, Could) dikerjakan setelah alur utama stabil. Prioritas di SRS tidak diubah.
-- Logistik, refund otomatis, aplikasi mobile native, dan UI frontend tidak menjadi deliverable MVP backend ini. Frontend demo bisa dibahas terpisah tanpa mengubah kontrak API.
+- Logistik, refund otomatis, dan aplikasi mobile native di luar lingkup. Frontend web masuk lingkup (FR-UI-01 sampai 06) sebagai klien API yang sama; frontend tidak mengubah kontrak API.
 
 ## 2. Kriteria Selesai yang Dapat Diuji
 
@@ -33,6 +33,8 @@ Kriteria berikut adalah acuan penulisan test case, bukan hasil pengujian yang su
 | FR-PAY-01/04, AR-02, NFR-REL-05 | Payment dimatikan saat checkout: order dan outbox tetap tersimpan. Setelah Payment pulih, event menghasilkan tepat satu transaksi bisnis. Redelivery tidak menggandakan transaksi | Test gangguan consumer, outbox/inbox, deduplikasi |
 | FR-PAY-03, NFR-SEC-05 | Webhook palsu tidak mengubah status. Webhook valid dikonfirmasi ke provider sebelum menerbitkan event; webhook duplikat tidak menggandakan efek | Payload sandbox/simulasi, hasil validasi dan state sebelum/sesudah |
 | FR-ORD-04/06, NFR-REL-03/04 | Cancel/expire melepas reservasi tepat sekali. Event terlambat tidak menurunkan `PAID`. Pembayaran setelah order terminal masuk rekonsiliasi; tidak menghidupkan ulang order atau mengurangi stok tanpa reservasi valid | Test event duplikat, terbalik urutan, dan late payment sesuai ADR-0006 usulan |
+| FR-AUTH-06 sampai 09, FR-CAT-01 | Login pertama membuat `buyer`. Pengajuan seller kedua saat masih `PENDING` ditolak `409`. Buyer yang memanggil endpoint admin ditolak `403`. Setelah admin menyetujui, token berikutnya berisi `seller` dan `createShop` berhasil satu kali; `createShop` kedua ditolak. Pengguna yang ditangguhkan tidak mendapat token baru | Test alur pengajuan, penolakan role, dan constraint satu toko |
+| FR-ORD-04/09/10 | Seller pemilik menandai `PAID` menjadi `SHIPPED`; seller lain dan buyer ditolak. Buyer pemilik menandai `SHIPPED` menjadi `COMPLETED`; seller ditolak. Order `SHIPPED` lebih dari 3 hari selesai otomatis. Konfirmasi bersamaan dengan cron menghasilkan satu transisi | Test transisi status, otorisasi per peran, dan cron |
 | FR-PTR-01/02/03, NFR-SEC-04 | Key salah, expired atau dicabut ditolak; key toko A tidak mengubah toko B. Partner hanya mengubah `onHand`; nilai di bawah `reserved` ditolak dan tidak mengubah harga/owner | Test key, expiry/revoke, ownership, stock invariant |
 | NFR-PERF-01, NFR-SEC-07, NFR-API-02 | Rate limit terlampaui memberi `429`. Query terlalu dalam/mahal ditolak sebelum resolver mengakses data berlebihan. URL tidak dikenal mendapat `404` JSON. Body, pagination dan timeout dibatasi | Konfigurasi batas final dan test batas/negatif |
 | NFR-REL-01/02/05, NFR-OBS-01/02 | Gangguan tujuan menghasilkan error terkendali dan correlation ID tanpa secret. Event ditangani dengan retry/backoff, gagal permanen dapat ditinjau dari antrean gagal | Health check, log tersanitasi dan test timeout/retry |

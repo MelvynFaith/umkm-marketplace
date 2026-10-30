@@ -84,11 +84,14 @@ stateDiagram-v2
     PENDING_PAYMENT --> PAID: payment.succeeded dan stok COMMITTED
     PENDING_PAYMENT --> CANCELLED: dibatalkan pembeli / payment.failed
     PENDING_PAYMENT --> EXPIRED: payment.expired
-    PAID --> COMPLETED: pesanan selesai
+    PAID --> SHIPPED: seller menandai dikirim
+    SHIPPED --> COMPLETED: pembeli mengonfirmasi / otomatis 3 hari
     CANCELLED --> [*]: reservasi stok dilepas
     EXPIRED --> [*]: reservasi stok dilepas
     COMPLETED --> [*]
 ```
+
+Transisi `SHIPPED` dan `COMPLETED` tidak menerbitkan event untuk Payment. Usulan ini ada di [ADR-0009](adr/0009-seller-onboarding-and-order-completion.md).
 
 State diagram menggambarkan jalur normal. Order memverifikasi orderId, amount dan currency terhadap snapshot, lalu melakukan commit stok idempoten sebelum mengonfirmasi PAID. Jika commit gagal akibat expiry/pelepasan atau status terminal, tandai `requiresReconciliation`; jangan menghidupkan order secara otomatis. `payment.failed` atau `payment.expired` tidak boleh menurunkan PAID/COMPLETED. Pembayaran sukses setelah CANCELLED/EXPIRED disimpan untuk tindak lanjut operator, refund otomatis tetap di luar scope. Lihat aturan race/kompensasi [ADR-0006](adr/0006-checkout-and-event-reliability.md).
 
