@@ -1,0 +1,423 @@
+openapi: 3.0.3
+info:
+  title: Marketplace UMKM - Order Service
+  version: 0.1.0
+  description: >-
+    Kontrak REST Order Service (contract-first, NFR-API-03). Endpoint belum diimplementasikan.
+    Order tidak memanggil Payment secara sinkron (AR-02); status pembayaran berubah lewat event.
+    Harga, toko dan pembeli selalu diambil dari Catalog dan JWT, bukan dari body klien.
+    Siklus status mengikuti ADR-0009, keandalan checkout mengikuti ADR-0006.
+servers:
+  - url: http://127.0.0.1:3000
+    description: Gateway lokal; satu-satunya pintu publik
+  - url: http://127.0.0.1:3003
+    description: Order lokal langsung, hanya untuk development
+tags:
+  - name: Health
+    description: Liveness proses
+  - name: Orders
+    description: Checkout dan siklus status order
+security:
+  - bearerAuth: []
+paths:
+  /orders/health:
+    get:
+      operationId: orderHealth
+      tags: [Health]
+      summary: Memeriksa proses Order
+      description: Gateway memetakan path ini ke `/health` Order. Liveness proses saja; bukan bukti koneksi Neon, Catalog atau Queues.
+      security: []
+      responses:
+        '200':
+          description: Proses Order merespons
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service, status]
+                properties:
+                  service: { type: string, enum: [order] }
+                  status: { type: string, enum: [ok] }
+  /orders:
+    post:
+      operationId: createOrder
+      tags: [Orders]
+      summary: Membuat order dan mereservasi stok
+      description: >-
+        Hanya role `buyer`. Semua item harus dari satu toko (FR-ORD-08). Order mereservasi stok di Catalog
+        secara atomik, menyimpan snapshot harga dan event `order.created` dalam satu transaksi, lalu menjawab
+        tanpa menunggu Payment. URL pembayaran dibaca kemudian lewat `GET /payments?orderId=`.
+        Request ulang dengan `Idempotency-Key` dan body yang sama mengembalikan order yang sama dengan status
+        `201` dan header `Idempotent-Replayed: true`, tanpa reservasi atau event kedua.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrderRequest' }
+            example:
+              items:
+                - { productId: p-1, quantity: 2 }
+      responses:
+        '201':
+          description: Order dibuat, atau replay order yang sama untuk key dan body yang sama
+          headers:
+            Location:
+              description: Path order, misalnya `/orders/{orderId}`
+              schema: { type: string }
+            Idempotent-Replayed:
+              description: Bernilai `true` jika respons berasal dari request sebelumnya
+              schema: { type: string, enum: ['true'] }
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+              example:
+                id: 7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10
+                status: PENDING_PAYMENT
+                buyerId: 'google:1234567890'
+                shopId: shop-d
+                items:
+                  - { productId: p-1, name: Kopi UMKM, unitPrice: 35000, quantity: 2, subtotal: 70000 }
+                totalAmount: 70000
+                currency: IDR
+                expiresAt: '2026-10-30T10:15:00Z'
+                createdAt: '2026-10-30T10:00:00Z'
+                updatedAt: '2026-10-30T10:00:00Z'
+                requiresReconciliation: false
+                _links:
+                  self: { href: /orders/7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10, method: GET }
+                  pay: { href: /payments?orderId=7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10, method: GET }
+                  cancel: { href: /orders/7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10/cancel, method: POST }
+        '400':
+          description: >-
+            Body tidak valid (`BAD_REQUEST`), header `Idempotency-Key` tidak ada atau bukan UUID
+            (`IDEMPOTENCY_KEY_REQUIRED`), produk tidak ditemukan (`PRODUCT_NOT_FOUND`), atau item
+            berasal dari lebih dari satu toko (`MULTIPLE_SHOPS`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >-
+            Stok tidak cukup (`STOCK_CONFLICT`), key sama dengan body berbeda (`IDEMPOTENCY_CONFLICT`),
+            atau request dengan key yang sama masih diproses (`REQUEST_IN_PROGRESS`, boleh diulang)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503':
+          description: Catalog tidak dapat dihubungi atau melewati timeout (`CATALOG_UNAVAILABLE`); tidak ada order atau reservasi yang dibuat
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    get:
+      operationId: listOrders
+      tags: [Orders]
+      summary: Daftar order milik pemanggil
+      description: >-
+        `buyer` melihat order miliknya; `seller` melihat order untuk tokonya (FR-ORD-05). Filter kepemilikan
+        diterapkan sebelum paginasi. Urutan terbaru lebih dulu.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/OrderStatus' }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - in: query
+          name: cursor
+          description: Nilai `pageInfo.nextCursor` dari halaman sebelumnya; opaque
+          schema: { type: string, maxLength: 512 }
+      responses:
+        '200':
+          description: Satu halaman order
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      operationId: getOrder
+      tags: [Orders]
+      summary: Detail order
+      description: Hanya buyer pemilik atau seller toko order. Order milik orang lain mendapat `404`, sama dengan order yang tidak ada.
+      responses:
+        '200':
+          description: Detail order dengan `_links` aksi yang tersedia untuk pemanggil
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /orders/{orderId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+      - $ref: '#/components/parameters/CorrelationId'
+    post:
+      operationId: cancelOrder
+      tags: [Orders]
+      summary: Membatalkan order yang belum dibayar
+      description: >-
+        Hanya buyer pemilik, hanya dari `PENDING_PAYMENT`. Order melepas reservasi di Catalog lebih dulu dan
+        baru menjadi `CANCELLED` jika pelepasan berhasil. Jika stok sudah di-commit karena pembayaran sukses,
+        pembatalan ditolak `409`. Pembatalan ulang pada order yang sudah `CANCELLED` mengembalikan `200`.
+      responses:
+        '200':
+          description: Order berstatus `CANCELLED`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+  /orders/{orderId}/ship:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+      - $ref: '#/components/parameters/CorrelationId'
+    post:
+      operationId: shipOrder
+      tags: [Orders]
+      summary: Menandai order sudah dikirim
+      description: Hanya seller pemilik toko order, hanya dari `PAID` (FR-ORD-09). Pengulangan pada order yang sudah `SHIPPED` mengembalikan `200`.
+      responses:
+        '200':
+          description: Order berstatus `SHIPPED`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /orders/{orderId}/complete:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+      - $ref: '#/components/parameters/CorrelationId'
+    post:
+      operationId: completeOrder
+      tags: [Orders]
+      summary: Mengonfirmasi pesanan diterima
+      description: >-
+        Hanya buyer pemilik, hanya dari `SHIPPED` (FR-ORD-10). Order yang tidak dikonfirmasi selesai otomatis
+        3 hari setelah `SHIPPED`. Pengulangan pada order yang sudah `COMPLETED` mengembalikan `200`.
+      responses:
+        '200':
+          description: Order berstatus `COMPLETED`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT RS256 dari Auth Service, berlaku 15 menit. Role dan ID pengguna diambil dari klaim token.
+  parameters:
+    OrderId:
+      in: path
+      name: orderId
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: UUID buatan klien, unik per percobaan checkout. Disimpan per buyer bersama hash body.
+      schema: { type: string, format: uuid }
+    CorrelationId:
+      in: header
+      name: X-Correlation-ID
+      required: false
+      description: UUID dari gateway. Nilai yang tidak valid diganti dengan nilai baru.
+      schema: { type: string, format: uuid }
+  headers:
+    CorrelationId:
+      description: Correlation ID request, juga dibawa ke envelope event
+      schema: { type: string, format: uuid }
+  schemas:
+    OrderStatus:
+      type: string
+      enum: [PENDING_PAYMENT, PAID, SHIPPED, COMPLETED, CANCELLED, EXPIRED]
+    CreateOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Setiap productId muncul paling banyak satu kali
+          items: { $ref: '#/components/schemas/CreateOrderItem' }
+    CreateOrderItem:
+      type: object
+      additionalProperties: false
+      required: [productId, quantity]
+      properties:
+        productId: { type: string, minLength: 1, maxLength: 100 }
+        quantity: { type: integer, minimum: 1, maximum: 100 }
+    OrderItem:
+      type: object
+      required: [productId, name, unitPrice, quantity, subtotal]
+      properties:
+        productId: { type: string }
+        name: { type: string, description: Nama produk saat checkout }
+        unitPrice: { type: integer, minimum: 0, description: 'Harga satuan saat checkout, dalam rupiah' }
+        quantity: { type: integer, minimum: 1 }
+        subtotal: { type: integer, minimum: 0, description: unitPrice x quantity }
+    Order:
+      type: object
+      required: [id, status, buyerId, shopId, items, totalAmount, currency, expiresAt, createdAt, updatedAt, requiresReconciliation, _links]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        buyerId: { type: string }
+        shopId: { type: string }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/OrderItem' }
+        totalAmount: { type: integer, minimum: 0, description: 'Jumlah seluruh subtotal, dalam rupiah' }
+        currency: { type: string, enum: [IDR] }
+        expiresAt: { type: string, format: date-time, description: Batas pembayaran; sama dengan expiry reservasi stok }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        paidAt: { type: string, format: date-time, nullable: true }
+        shippedAt: { type: string, format: date-time, nullable: true }
+        completedAt: { type: string, format: date-time, nullable: true }
+        cancelledAt: { type: string, format: date-time, nullable: true }
+        cancellationReason:
+          type: string
+          nullable: true
+          enum: [BUYER_CANCELLED, PAYMENT_FAILED]
+          description: Hanya terisi pada status `CANCELLED`
+        requiresReconciliation:
+          type: boolean
+          description: True jika pembayaran tiba setelah order berakhir atau commit stok gagal; ditangani operator (ADR-0006)
+        _links: { $ref: '#/components/schemas/OrderLinks' }
+    OrderLinks:
+      type: object
+      description: Hanya aksi yang sah untuk status dan peran pemanggil yang muncul (FR-ORD-07)
+      required: [self]
+      properties:
+        self: { $ref: '#/components/schemas/Link' }
+        pay: { $ref: '#/components/schemas/Link' }
+        cancel: { $ref: '#/components/schemas/Link' }
+        ship: { $ref: '#/components/schemas/Link' }
+        complete: { $ref: '#/components/schemas/Link' }
+    Link:
+      type: object
+      required: [href, method]
+      properties:
+        href: { type: string }
+        method: { type: string, enum: [GET, POST] }
+    OrderList:
+      type: object
+      required: [nodes, pageInfo]
+      properties:
+        nodes:
+          type: array
+          items: { $ref: '#/components/schemas/Order' }
+        pageInfo:
+          type: object
+          required: [hasNextPage, nextCursor]
+          properties:
+            hasNextPage: { type: boolean }
+            nextCursor: { type: string, nullable: true }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlationId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            correlationId: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Parameter tidak valid (`BAD_REQUEST`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthenticated:
+      description: Token tidak ada, tidak valid atau kedaluwarsa (`UNAUTHENTICATED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Role tidak diizinkan untuk operasi ini (`FORBIDDEN`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Order tidak ada atau tidak terlihat oleh pemanggil (`NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InvalidTransition:
+      description: Status order saat ini tidak mengizinkan aksi ini (`INVALID_TRANSITION`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    PayloadTooLarge:
+      description: Body melebihi 64 KiB (`BODY_TOO_LARGE`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    UnsupportedMediaType:
+      description: Content-Type bukan `application/json` (`UNSUPPORTED_MEDIA_TYPE`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    RateLimited:
+      description: Kuota gateway habis (`RATE_LIMITED`)
+      headers:
+        Retry-After:
+          description: Detik sebelum boleh mencoba lagi
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    CatalogUnavailable:
+      description: Catalog tidak dapat dihubungi; status order tidak berubah (`CATALOG_UNAVAILABLE`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: Kesalahan internal tanpa stack trace atau secret
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }

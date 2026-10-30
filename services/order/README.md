@@ -1,0 +1,32 @@
+# Order Service
+
+**Status:** Kontrak tersedia, implementasi belum dimulai. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
+
+Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta reservasi stok ke Catalog secara sinkron dan berkomunikasi dengan Payment hanya lewat event (AR-02).
+
+## Kontrak
+
+- REST: [openapi.yaml](openapi.yaml) (OpenAPI 3.0.3). Diperiksa oleh `tests/order-openapi.test.ts`.
+- Event: [katalog event](../../docs/architecture/events.md). Order menerbitkan `order.created` dan `order.cancelled`, serta mengonsumsi `payment.succeeded`, `payment.failed`, dan `payment.expired`.
+- Reservasi stok: operasi internal Catalog pada [kontrak integrasi](../../docs/architecture/contracts.md#6-kontrak-internal-catalog).
+
+| Method dan path | Peran | Kebutuhan |
+|---|---|---|
+| `POST /orders` | buyer, wajib `Idempotency-Key` | FR-ORD-02/03/08, NFR-REL-03 |
+| `GET /orders` | buyer (miliknya), seller (tokonya) | FR-ORD-05 |
+| `GET /orders/{orderId}` | buyer pemilik, seller toko | FR-ORD-05/07 |
+| `POST /orders/{orderId}/cancel` | buyer pemilik, dari `PENDING_PAYMENT` | FR-ORD-06 |
+| `POST /orders/{orderId}/ship` | seller toko, dari `PAID` | FR-ORD-09 |
+| `POST /orders/{orderId}/complete` | buyer pemilik, dari `SHIPPED` | FR-ORD-10 |
+
+## Aturan Utama
+
+- Klien hanya mengirim `productId` dan `quantity`. Harga, toko, dan pembeli berasal dari Catalog dan JWT.
+- Satu order berisi produk dari satu toko, maksimal 20 item, nilai uang integer rupiah.
+- Request ulang dengan key dan body yang sama mengembalikan order yang sama (`Idempotent-Replayed: true`). Key sama dengan body berbeda mendapat `409 IDEMPOTENCY_CONFLICT`.
+- Order milik pengguna lain mendapat `404`, sama seperti order yang tidak ada.
+- Aksi status yang diulang pada status tujuan mengembalikan `200`; aksi dari status lain mendapat `409 INVALID_TRANSITION`.
+- Pembatalan melepas reservasi di Catalog lebih dulu. Jika stok sudah di-commit oleh pembayaran, pembatalan ditolak.
+- Order `SHIPPED` selesai otomatis 3 hari setelah dikirim jika pembeli tidak mengonfirmasi ([ADR-0009](../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md)).
+
+Port lokal yang direncanakan: `3003`, di belakang gateway `3000`.
