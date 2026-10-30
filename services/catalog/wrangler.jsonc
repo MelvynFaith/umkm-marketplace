@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "umkm-catalog",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "dev": { "port": 3002, "ip": "127.0.0.1" },
+  "vars": {
+    "APP_ENV": "development",
+    "CATALOG_STORAGE": "memory",
+    "JWT_ISSUER": "http://127.0.0.1:3001",
+    "JWT_AUDIENCE": "umkm-api"
+  }
+}

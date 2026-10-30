@@ -1,0 +1,9 @@
+APP_ENV="development"
+CATALOG_STORAGE="memory"
+JWT_ISSUER="http://127.0.0.1:3001"
+JWT_AUDIENCE="umkm-api"
+JWT_PUBLIC_JWK='{"kty":"RSA","kid":"replace-with-public-key","n":"replace","e":"AQAB"}'
+CATALOG_DATABASE_URL=
+CATALOG_DIRECT_DATABASE_URL=
+PARTNER_KEYS_JSON=[]
+ALLOWED_ORIGINS=https://studio.apollographql.com

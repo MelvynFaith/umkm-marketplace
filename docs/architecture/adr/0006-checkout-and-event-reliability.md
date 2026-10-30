@@ -7,7 +7,7 @@
 
 ## Konteks
 
-ADR-0004 menetapkan komunikasi Order-Payment lewat event. Detail reservasi, pembayaran terlambat dan kegagalan di antara penyimpanan data/penerbitan event perlu disepakati sebelum masing-masing anggota menulis implementasi. Broker dan hosting tetap belum dipilih; proposal ini tidak mengubah ADR-0002 sampai 0004.
+ADR-0004 menetapkan komunikasi Order-Payment lewat event. Detail reservasi, pembayaran terlambat dan kegagalan di antara penyimpanan data/penerbitan event perlu disepakati sebelum masing-masing anggota menulis implementasi. Baseline Cloudflare Workers/Queues dipilih pada ADR-0005, tetapi implementasi checkout/event menunggu tahap berikutnya; proposal ini tidak mengubah ADR-0002 sampai 0004.
 
 ## Opsi yang Dipertimbangkan
 

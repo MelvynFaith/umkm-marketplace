@@ -1,0 +1,560 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.1cm,headheight=15pt]{geometry}
+\usepackage[indonesian]{babel}
+\usepackage{microtype}
+\usepackage{array,booktabs,longtable,tabularx}
+\usepackage{graphicx,xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{enumitem,fancyhdr}
+\usepackage{xurl}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{17324D}
+\definecolor{soft}{HTML}{F2F5F8}
+\hypersetup{colorlinks=true,linkcolor=ink,urlcolor=ink,citecolor=ink,
+pdftitle={Draf Laporan Gabungan Marketplace UMKM Lokal},pdfauthor={Kelompok D}}
+\urlstyle{same}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{5pt}
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Marketplace UMKM Lokal -- Kelompok D}
+\fancyhead[R]{\small Draf pengembangan sesi 08}
+\fancyfoot[L]{\footnotesize Web Service $\times$ Software Testing}
+\fancyfoot[R]{\footnotesize \thepage}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\penulis}[1]{{\small\textit{Penulis bagian: #1.}}\par}
+\newcommand{\belum}[1]{\begingroup\setlength{\fboxsep}{8pt}\noindent
+\colorbox{soft}{\parbox{\dimexpr\linewidth-16pt\relax}{\small\textbf{Status pengisian.} #1}}\par\endgroup}
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\thispagestyle{empty}
+\fontfamily{ptm}\selectfont
+\begin{tikzpicture}[remember picture,overlay]
+\node[anchor=north,align=center,font=\bfseries\fontsize{12}{16}\selectfont]
+  at ([yshift=-3.1cm]current page.north) {LAPORAN GABUNGAN};
+\node[anchor=north,align=center,text width=17cm,
+  font=\bfseries\fontsize{12}{17}\selectfont]
+  at ([yshift=-4.6cm]current page.north)
+  {PENGEMBANGAN DAN PENGUJIAN\\
+   MARKETPLACE UMKM LOKAL BERBASIS WEB SERVICE};
+\node[anchor=north,inner sep=0pt]
+  at ([yshift=-6.4cm]current page.north)
+  {\includegraphics[width=8.5cm]{images/logo-ukwms.png}};
+\node[anchor=north,align=center,font=\bfseries\fontsize{12}{16}\selectfont]
+  at ([yshift=-17.0cm]current page.north) {ANGGOTA TIM};
+\node[anchor=north,align=center,font=\fontsize{11}{14}\selectfont]
+  at ([yshift=-17.8cm]current page.north) {
+  \renewcommand{\arraystretch}{1.05}
+  \begin{tabular}{@{}l@{\hspace{1.4cm}}l@{}}
+  Benaya Nathanael Yeroham & 5803024008\\
+  Efraim Melvyn Rafelino Lahai & 5803024009\\
+  Benedictus Erlangga & 5803024011\\
+  Bambang Herlambang & 5803024019
+  \end{tabular}};
+\node[anchor=north,align=center,font=\bfseries\fontsize{12}{19}\selectfont]
+  at ([yshift=-23.0cm]current page.north)
+  {PROGRAM STUDI INFORMATIKA\\
+   FAKULTAS TEKNIK\\
+   UNIVERSITAS KATOLIK WIDYA MANDALA\\
+   SURABAYA\\
+   2026};
+\end{tikzpicture}
+\null
+\end{titlepage}
+\setcounter{page}{1}
+\hypersetup{pageanchor=true}
+{\small\textit{Draf laporan gabungan per 26 Oktober 2026 -- Kelompok D.}\par}
+\belum{Dokumen ini disusun dari pekerjaan sampai sesi 08. Hasil pengujian
+pengembang dicatat sebagai bukti awal. Test plan dan hasil pengujian independen
+Kelompok E belum tersedia. Auth dan Catalog telah dipublikasikan bertahap
+pada 26 Oktober 2026; hal ini belum menyatakan integrasi proyek akhir lengkap.}
+
+\section{Abstrak}
+\penulis{draf Kelompok D; finalisasi bersama Kelompok E}
+Marketplace UMKM Lokal dirancang untuk mendukung katalog produk, pemesanan,
+dan pembayaran melalui service dengan tanggung jawab terpisah. Draf ini
+menyajikan rancangan sistem dan verifikasi awal keamanan Auth dan Catalog.
+Baseline implementasi menggunakan TypeScript, Hono, GraphQL Yoga, Google
+OpenID Connect dengan Authorization Code dan PKCE, JWT RS256, serta PostgreSQL
+di Neon. Pengujian pengembang mencakup 28 unit test dan koleksi Postman otomatis
+dengan 17 request serta 33 assertion. Semua pemeriksaan tersebut lulus pada
+konfigurasi yang digunakan. Akses tulis buyer dan akses lintas toko ditolak,
+sedangkan operasi yang diizinkan berhasil. Login Google asli dan penggunaan JWT
+buyer/seller pada Catalog diperiksa secara lokal. Auth dan Catalog telah
+di-deploy pada Cloudflare Workers dengan 17 pemeriksaan online yang lulus.
+Antarmuka browser digunakan sebagai pendukung pengujian; pembahasan desain
+frontend tidak menjadi lingkup rinci laporan ini. Gateway, Order, Payment,
+komunikasi asinkron dan pengujian independen masih merupakan pekerjaan lanjutan. Hasil ini mendukung kelayakan fondasi
+keamanan, bukan kesimpulan kualitas sistem terintegrasi secara keseluruhan.
+
+\textbf{Kata kunci:} web service; marketplace UMKM; GraphQL; OAuth2; JWT; pengujian API.
+
+\section{Pendahuluan}
+\penulis{draf Kelompok D; perlu peninjauan bersama Kelompok E}
+\subsection{Latar Belakang}
+Produk UMKM mempunyai atribut berbeda antar kategori, sementara pengguna
+memerlukan akses katalog yang mudah dan perlindungan terhadap perubahan data
+oleh pihak yang tidak berhak. Pemisahan katalog, pemesanan dan pembayaran juga
+menuntut kontrak API serta tanggung jawab keamanan yang jelas sejak awal.
+
+Proyek lintas mata kuliah menggabungkan pengembangan satu sistem dengan
+pengujian oleh kelompok lain. Kelompok D membangun marketplace dan Kelompok E
+menjadi penguji independen. Secara terpisah, Kelompok D menguji sistem reservasi
+klinik milik Kelompok C. Dokumen ini berfokus pada sistem marketplace Kelompok D
+sesuai ketentuan laporan per sistem dalam materi sesi 08~\cite{kuliah08}.
+
+\subsection{Rumusan Masalah dan Tujuan}
+Rumusan masalah pengembangan adalah bagaimana menetapkan batas service dan
+kontrak data, memilih protokol yang sesuai untuk katalog, serta memastikan
+hanya aktor dengan izin dan kepemilikan yang benar dapat mengubah produk atau
+stok. Pengujian independen nantinya menilai perilaku fungsional, performa dan
+keamanan berdasarkan test plan Kelompok E.
+
+Tujuan fase awal adalah menyediakan fondasi Auth/Catalog yang dapat diverifikasi,
+mencatat keputusan arsitektur dan keterbatasannya, serta menyiapkan bukti yang
+dapat diulang untuk integrasi berikutnya. Tujuan evaluasi proyek akhir belum
+dapat dinyatakan tercapai sebelum integrasi dan pengujian independen selesai.
+
+\subsection{Batas Lingkup Draf}
+\begin{tabularx}{\linewidth}{@{}p{3.3cm}YY@{}}
+\toprule
+Aspek & Baseline dan publikasi pendukung & Tahap lanjutan\\
+\midrule
+Service & Auth dan Catalog lokal serta publik pada Cloudflare Workers & Gateway, Order dan Payment\\
+Data & Produk/toko demo Catalog pada Neon & Isolasi role database dan data service lain\\
+Antarmuka & HTTP, GraphQL, Postman dan antarmuka browser pendukung & Integrasi dengan gateway dan Order/Payment\\
+Evaluasi & Unit test dan verifikasi API pengembang & Pengujian independen Kelompok E\\
+\bottomrule
+\end{tabularx}
+
+\section{Tinjauan Pustaka}
+\penulis{draf Kelompok D; perlu kontribusi Kelompok E}
+\subsection{Web Service dan Batas Komponen}
+Pemisahan service menempatkan satu kelompok tanggung jawab pada komponen dengan
+kontrak yang jelas. Pada rancangan akhir, gateway menjadi pintu masuk HTTP,
+sementara service internal menangani otorisasi domain dan penyimpanannya.
+Cloudflare service bindings mendukung komunikasi antar-Worker tanpa URL publik
+untuk service tujuan dan memungkinkan deployment setiap Worker secara
+terpisah~\cite{bindings}. Ini merupakan baseline rancangan; gateway dan
+validasi ingress terpadu belum menjadi hasil fase ini.
+
+\subsection{REST dan GraphQL}
+REST dipakai pada Auth dan direncanakan untuk Order/Payment. Catalog menggunakan
+GraphQL dengan SDL untuk mendefinisikan operasi dan tipe data. Kontrak
+dipelihara bersama dokumentasi agar konsumen mengetahui request, respons dan
+kegagalan yang diharapkan. GraphQL tidak dengan sendirinya menjamin query murah;
+batas kedalaman/biaya dan pengelolaan pengambilan relasi tetap diperlukan.
+
+\subsection{OAuth2, OpenID Connect dan JWT}
+OAuth2 merupakan kerangka otorisasi. Identitas pengguna pada proyek dibuktikan
+melalui OpenID Connect dengan Google. PKCE mengikat penukaran authorization
+code dengan verifier dari alur login peminta. Penggunaan authorization code
+beserta perlindungannya merujuk RFC 7636 dan praktik keamanan dalam RFC
+9700~\cite{pkce,oauthbcp}. Sesudah identitas provider divalidasi, Auth menerbitkan
+JWT aplikasi dengan izin dari konfigurasi server. Token aplikasi tersebut
+berbeda dari token provider dan diverifikasi oleh Catalog.
+
+\subsection{Pengujian Pengembang dan Independen}
+Unit test memeriksa aturan komponen melalui skenario terkontrol. Pengujian API
+mengamati perilaku HTTP, termasuk penolakan akses dan validasi input. Newman
+menjalankan koleksi Postman yang disimpan sebagai JSON secara lokal~\cite{newman}.
+Hasil kedua pemeriksaan ini adalah bukti pengembang. Evaluasi Kelompok E tetap
+diperlukan untuk melihat sistem dari pihak di luar kelompok pembangun.
+
+\section{Metode Pengembangan}
+\penulis{Kelompok D}
+\subsection{Arsitektur Sistem}
+Pada sesi 08, Auth dan Catalog diakses melalui dua port lokal yang terpisah.
+Auth menangani Google login dan token, sedangkan Catalog menyediakan GraphQL
+serta endpoint partner. Catalog telah terhubung ke Neon melalui adapter
+serverless~\cite{neon}. Gambar~\ref{fig:local} menunjukkan susunan pengujian
+lokal. Publikasi Auth dan Catalog mempertahankan pemisahan service ini pada
+Cloudflare Workers; rincian deployment dan pemeriksaannya ada pada
+Bagian~\ref{subsec:deployment}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>=Latex,every node/.style={font=\small},
+box/.style={draw=ink,rounded corners,align=center,minimum width=4.2cm,minimum height=1cm,fill=soft},
+ext/.style={draw=ink,align=center,minimum width=4.2cm,minimum height=0.9cm}]
+\node[box] (client) at (0,0) {Browser / Postman / partner};
+\node[box] (auth) at (-3.6,-2.1) {Auth Worker lokal\\\texttt{127.0.0.1:3001}};
+\node[box] (catalog) at (3.6,-2.1) {Catalog Worker lokal\\\texttt{127.0.0.1:3002}};
+\node[ext] (google) at (-3.6,-4.1) {Google OpenID Connect};
+\node[ext] (db) at (3.6,-4.1) {Neon PostgreSQL\\data Catalog};
+\draw[<->] (client) -- node[left,align=center,font=\scriptsize] {login /\\JWT aplikasi} (auth);
+\draw[<->] (client) -- node[right,align=center,font=\scriptsize] {query publik /\\Bearer / API key} (catalog);
+\draw[<->] (auth) -- node[left,font=\scriptsize] {OIDC + PKCE} (google);
+\draw[<->] (catalog) -- node[right,font=\scriptsize] {koneksi terenkripsi} (db);
+\end{tikzpicture}
+\caption{Komponen lokal sesi 08. Relasi login bersifat logis: browser
+menyelesaikan redirect Google, lalu klien memakai JWT aplikasi pada Catalog.}
+\label{fig:local}
+\end{figure}
+
+Rancangan akhir menambahkan gateway publik, Order, Payment, Cloudflare Queues,
+dan penyimpanan yang diisolasi per service. Hanya gateway direncanakan menjadi
+pintu HTTP publik; Worker internal memakai service bindings.
+Gambar~\ref{fig:target} adalah target, bukan bukti implementasi lengkap.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>=Latex,every node/.style={font=\small},
+planned/.style={draw=ink,dashed,rounded corners,align=center,minimum width=2.6cm,minimum height=0.85cm},
+current/.style={draw=ink,rounded corners,align=center,minimum width=2.6cm,minimum height=0.85cm,fill=soft}]
+\node[current] (client) at (0,0) {Klien pendukung};
+\node[planned] (gateway) at (0,-1.4) {API Gateway};
+\node[current] (auth) at (-5.1,-3.2) {Auth};
+\node[current] (catalog) at (-1.7,-3.2) {Catalog};
+\node[planned] (order) at (1.7,-3.2) {Order};
+\node[planned] (payment) at (5.1,-3.2) {Payment};
+\node[planned] (queue) at (3.4,-5.0) {Cloudflare Queues};
+\draw[dashed,->] (client) -- (gateway);
+\foreach \target in {auth,catalog,order,payment}
+ \draw[dashed,->] (gateway) -- (\target);
+\draw[dashed,<->] (order) -- (queue);
+\draw[dashed,<->] (payment) -- (queue);
+\draw[dashed,->] (order.south) -- (1.7,-4.15)
+ -- node[below,font=\scriptsize] {reservasi (rencana)} (-1.7,-4.15) -- (catalog.south);
+\end{tikzpicture}
+\caption{Target integrasi. Kotak solid menandai service dan klien pendukung yang tersedia.
+Garis dan kotak putus-putus menandai komponen/hubungan yang belum dibuat.
+Data service lain dan Midtrans tidak digambar.}
+\label{fig:target}
+\end{figure}
+
+\subsection{Teknologi yang Digunakan}
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}Y@{}}
+\toprule
+Lapisan & Pilihan dan kedudukan pada fase ini\\
+\midrule
+Bahasa/tooling & TypeScript ESM; Node.js 24 untuk tooling dan pengujian\\
+HTTP/GraphQL & Hono, GraphQL Yoga, SDL dan DataLoader per request\\
+Autentikasi & Google OIDC, \texttt{openid-client} dan JWT RS256 melalui \texttt{jose}\\
+Penyimpanan & Neon PostgreSQL; \texttt{@neondatabase/serverless}; koneksi direct untuk migrasi\\
+Runtime/hosting & Wrangler lokal dan deployment HTTPS Auth/Catalog pada Cloudflare Workers\\
+Broker & Cloudflare Queues untuk tahap integrasi berikutnya; belum diimplementasikan\\
+Verifikasi & Node test runner, TypeScript, Postman/Newman dan build Workers \texttt{--dry-run}\\
+\bottomrule
+\end{tabularx}
+
+\subsection{Justifikasi Pilihan Protokol}
+GraphQL dipilih untuk Catalog berdasarkan empat pertimbangan. Konsumen
+utamanya adalah browser dan aplikasi partner melalui HTTP/JSON. Variasi data
+antar kategori, seperti tanggal kedaluwarsa makanan dan ukuran pakaian,
+dimodelkan dengan interface \texttt{Product} dan tipe turunannya agar konsumen
+meminta field yang relevan. Relasi produk dan toko dapat diminta melalui satu
+operasi; DataLoader mengelompokkan pengambilan relasi, sedangkan depth/cost
+limit membatasi query. Manfaat performa dibanding protokol lain belum diukur
+pada draf ini. Terakhir, tidak ada kebutuhan integrasi legacy yang telah
+ditetapkan. REST dipakai pada Auth. REST untuk Order/Payment dan komunikasi
+asinkron melalui queue masih perlu dituntaskan bersama kontraknya.
+
+\subsection{Implementasi Keamanan}
+Tabel~\ref{tab:security} membedakan mekanisme teruji dan rancangan lanjutan.
+Izin ditetapkan server dan owner toko dibaca dari penyimpanan; header identitas
+buatan klien tidak menjadi otoritas.
+{\small
+\begin{longtable}{@{}P{2.9cm}P{7.1cm}P{5.7cm}@{}}
+\caption{Komponen, mekanisme keamanan dan status.}\label{tab:security}\\
+\toprule Komponen & Mekanisme dan alasan & Status\\\midrule
+\endfirsthead
+\toprule Komponen & Mekanisme dan alasan & Status\\\midrule
+\endhead
+\bottomrule\endfoot
+Pengguna ke Auth &
+Authorization Code + PKCE S256, state, nonce, validasi ID token Google.
+State login berada pada cookie terenkripsi lima menit. &
+Login Google asli dan penerbitan JWT teruji lokal.\\
+Klien ke Catalog &
+JWT RS256 maksimal 15 menit; signature, issuer, audience dan klaim diperiksa.
+Query publik tersedia; token invalid yang disertakan ditolak. &
+JWT buyer/seller dari Google login dan token demo teruji.\\
+Mutation Catalog &
+Role seller, scope \texttt{write:catalog} dan owner toko wajib sesuai.
+SQL UPDATE memeriksa owner kembali. &
+Update produk sendiri berhasil; buyer, anonim dan toko lain ditolak.\\
+Query GraphQL &
+Introspection aktif; batas depth/cost, body maksimal 64 KiB,
+serta DataLoader untuk relasi toko. &
+Query publik, introspection dan penolakan query/input tertentu teruji.\\
+Partner UMKM &
+API key di \texttt{X-API-Key}, hash, terikat toko, scope \texttt{write:stock},
+expiry serta pencabutan melalui registry. &
+Update stok toko terkait dan penolakan lintas toko teruji di Neon.\\
+Antarservice &
+Client Credentials menyediakan \texttt{read:catalog}.
+Scope reservasi dan mTLS opsional merupakan rancangan. &
+Token baca teruji; reservasi dan demonstrasi mTLS belum tersedia.\\
+Data/secret &
+Koneksi Neon terenkripsi; URL memakai \texttt{sslmode=verify-full}.
+Kredensial lokal diabaikan Git. &
+Baca/tulis Catalog teruji dengan role awal owner;
+isolasi role database belum diuji.\\
+Gateway, queue, Payment &
+Rencana routing/rate limit, service bindings, handler event idempoten,
+dan verifikasi webhook Midtrans. &
+Belum diimplementasikan atau diuji pada sesi 08.\\
+\end{longtable}
+}
+
+\subsection{Tahapan Pengembangan}
+Tahapan proyek meliputi fondasi keamanan sesi 08, gateway sesi 09, service inti
+dan komunikasi antarkomponen, lalu dokumentasi lengkap dan deployment stabil
+pada code freeze sesi 12~\cite{kuliah08}. Empat paket pekerjaan adalah Auth +
+Gateway, Catalog, Order dan Payment. Nama owner/reviewer masih perlu ditentukan
+kelompok; draf ini tidak menugaskan anggota secara sepihak.
+
+\section{Metode Pengujian}
+\penulis{Kelompok E -- penguji independen; menunggu kontribusi}
+\belum{Bagian ini disediakan untuk test plan Kelompok E. Uraian berikut adalah
+struktur pengisian, bukan rencana yang telah disetujui atau pengujian yang
+telah dilaksanakan.}
+\subsection{Strategi dan Test Plan}
+Kelompok E perlu menentukan ruang lingkup, prioritas risiko, lingkungan dan
+versi sistem, akun/data uji, kriteria mulai/selesai, jadwal, alat serta
+penanggung jawab. Target beban, latency dan kriteria penerimaan performa belum
+diisi karena belum ada kesepakatan atau pengukuran independen yang tersedia.
+
+\begin{tabularx}{\linewidth}{@{}p{3.1cm}YY@{}}
+\toprule
+Jenis & Elemen untuk dilengkapi Kelompok E & Status\\
+\midrule
+Fungsional & Skenario positif/negatif dan requirement terkait & Belum tersedia\\
+Performa & Endpoint, beban, durasi, metrik dan target penerimaan & Belum tersedia\\
+Keamanan & Autentikasi, otorisasi, ownership dan validasi input & Belum tersedia\\
+Retest & Versi perbaikan, langkah pengulangan dan penutupan bug & Belum tersedia\\
+\bottomrule
+\end{tabularx}
+
+\subsection{Test Case Design}
+Setiap test case perlu berisi ID, requirement, tujuan, prasyarat, role,
+data, langkah, expected/actual result, status dan bukti. Bug report perlu
+memuat reproduksi, severity, versi dan status retest. Daftar test case serta
+bug report independen belum dilampirkan pada draf ini.
+
+\section{Hasil dan Pembahasan}
+\subsection{Hasil Implementasi dan Verifikasi Pengembang}
+\penulis{Kelompok D}
+Hasil yang tersedia sampai 26 Oktober 2026 mencakup Auth/Catalog lokal dan
+publikasi bertahap pada Cloudflare Workers.
+Auth menyediakan health, JWKS, awal login, callback dan Client Credentials.
+Catalog menyediakan query produk/toko, introspection, update produk serta API
+partner untuk stok. Kategori makanan dan pakaian mempunyai atribut berbeda.
+CRUD toko/produk lengkap, checkout dan Order/Payment belum tersedia.
+Antarmuka browser untuk katalog dan pengelolaan seller tersedia sebagai
+pendukung percobaan API, bukan bukti kelengkapan alur marketplace.
+
+Migrasi membuat \texttt{catalog\_shops} dan \texttt{catalog\_products} dengan dua
+produk demo. Catalog membaca data dari Neon; koneksi direct terpisah
+mengonfirmasi nilainya dan data tetap terbaca setelah Catalog dimulai ulang.
+Update pengujian memakai harga/stok yang sama dengan snapshot agar nilai demo
+tetap sama. Ini menguji operasi dan izin, bukan membuktikan bahwa suatu nilai
+yang sengaja diubah bertahan melewati restart.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}Yp{3.6cm}@{}}
+\toprule
+Pemeriksaan & Cakupan & Hasil\\
+\midrule
+Unit test & Auth, JWT, Catalog, API key, input dan regresi runner & 28 test lulus\\
+Postman otomatis & Token demo; query, Client Credentials, buyer, seller dan partner & 17 request; 33 assertion; 0 gagal\\
+Google login asli & Callback dan JWT buyer/seller pada Catalog Neon & Berhasil secara lokal\\
+Regresi tanggal & Tahun \texttt{0000} ditolak sebagai \texttt{BAD\_USER\_INPUT} sebelum penulisan & Unit test dan Catalog/Neon lulus\\
+Regresi runner & Gagal konfigurasi/preflight mengganti hasil sukses lama & Simulasi dan tes regresi lulus\\
+TypeScript/build & Typecheck dan bundle Workers \texttt{--dry-run} & Lulus; deployment diverifikasi terpisah\\
+Dokumentasi & Pemeriksaan Markdown & Lulus\\
+\bottomrule
+\end{tabularx}
+\caption{Verifikasi pengembang; bukan hasil independen Kelompok E atau benchmark performa.}
+\label{tab:dev-results}
+\end{table}
+
+Review internal menemukan dua masalah yang telah diperbaiki. Validasi tanggal
+awalnya menerima tahun \texttt{0000} pada mode memory, sementara PostgreSQL
+menolaknya. Validator kini menolak input tersebut sebelum penulisan dan
+memiliki tes tanggal batas. Selain itu, ringkasan Postman sebelumnya dapat
+mempertahankan hasil sukses lama jika pemeriksaan awal gagal. Pencatatan kini
+mencakup kegagalan konfigurasi dan preflight dengan status serta kode error
+yang aman.
+
+Token demo otomatis dipakai untuk koleksi lokal dan tidak diklaim sebagai
+token hasil login Google. Pengujian Google asli memakai respons callback
+nyata secara terpisah. Pemetaan sementara pada pengujian awal telah
+dipulihkan; enrollment seller lokal dan production kemudian dikonfigurasi
+secara eksplisit oleh pengelola. Perubahan registry maupun logout pada
+antarmuka tidak langsung mencabut JWT yang telah diterbitkan; token
+mengikuti expiry maksimal 15 menit.
+
+\clearpage
+\subsection{Deployment Backend dan Verifikasi Online}
+\label{subsec:deployment}
+\penulis{Kelompok D}
+Pada 26 Oktober 2026, Auth dan Catalog di-deploy sebagai dua Worker terpisah
+pada Cloudflare Workers. Publikasi ini mendukung pengujian fondasi sesi 08
+secara online dan belum merupakan deployment sistem marketplace terintegrasi
+secara penuh. Catalog tetap menggunakan PostgreSQL Neon yang sama dengan
+lingkungan lokal, tanpa menjalankan migrasi ulang atau mereset data.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{2.6cm}Y@{}}
+\toprule
+Layanan & Alamat publik\\
+\midrule
+Auth & \url{https://umkm-d-auth-sesi08.bambangh31-umkm-d.workers.dev}\\
+Catalog & \url{https://umkm-d-catalog-sesi08.bambangh31-umkm-d.workers.dev}\\
+GraphQL & \url{https://umkm-d-catalog-sesi08.bambangh31-umkm-d.workers.dev/graphql}\\
+\bottomrule
+\end{tabularx}
+\caption{URL deployment backend. GraphQL menggunakan POST; health kedua
+layanan berada pada path \texttt{/health}.}
+\label{tab:deployment-urls}
+\end{table}
+
+JWT menggunakan pasangan key production yang terpisah dari key development.
+Google Client Secret, session secret, private signing key, URL database dan
+registry akses dikirim melalui secret Cloudflare. Credential tersebut tidak
+dimasukkan ke repository, bundle browser atau laporan. Konfigurasi production
+mengaktifkan HTTPS, mode \texttt{production}, penyimpanan \texttt{postgres},
+issuer JWT production, serta origin CORS yang dibatasi ke antarmuka pendukung.
+Callback Google memakai path \texttt{/auth/callback} pada URL Auth di
+Tabel~\ref{tab:deployment-urls}; callback lokal tetap dipertahankan.
+
+Sebanyak 17 pemeriksaan online lulus setelah deployment. Pemeriksaan ini
+berbeda dari 17 request dan 33 assertion koleksi Postman lokal yang sudah
+dicatat pada Tabel~\ref{tab:dev-results}. Ringkasannya adalah sebagai berikut.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}Yp{1.5cm}p{1.7cm}@{}}
+\toprule
+Kelompok pemeriksaan online & Jumlah & Hasil\\
+\midrule
+HTTPS antarmuka, health Auth/Catalog dan JWKS tanpa private key & 4 & Lulus\\
+Katalog publik membaca Neon dan mengenali produk uji & 2 & Lulus\\
+Penolakan bearer invalid, penerbitan token layanan dan validasi JWT di Catalog & 3 & Lulus\\
+Penolakan mutation anonim dan token layanan baca-saja & 2 & Lulus\\
+API key partner: tanpa key ditolak, lintas toko ditolak, stok toko sendiri berhasil & 3 & Lulus\\
+Harga dan stok publik tetap sesuai snapshot setelah uji & 1 & Lulus\\
+CORS mengizinkan origin antarmuka production & 1 & Lulus\\
+Redirect login Google memakai callback HTTPS production & 1 & Lulus\\
+\midrule
+Total & 17 & Lulus\\
+\bottomrule
+\end{tabularx}
+\caption{Pemeriksaan online oleh pengembang; bukan pengujian independen atau
+pengukuran performa.}
+\label{tab:online-results}
+\end{table}
+
+Uji tulis partner menggunakan nilai stok yang sama dengan snapshot agar tidak
+mengubah data katalog. Pemeriksaan health saja tidak dijadikan bukti koneksi
+Neon; keberhasilan query dan operasi stok terproteksi diperiksa secara
+terpisah. Database lokal dan online belum diisolasi, sehingga perubahan
+produk pada salah satu lingkungan dapat terlihat pada lingkungan lainnya.
+
+Antarmuka browser pendukung tersedia di
+\url{https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev}.
+Pemeriksaan browser menampilkan dua produk tanpa error JavaScript dan tanpa
+pelebaran horizontal pada viewport mobile yang diuji. Hasil ini hanya
+mendukung akses percobaan API; desain dan implementasi rinci frontend tidak
+dibahas pada laporan backend ini. Callback HTTPS telah ditambahkan pada
+Google Auth Platform, tetapi penyelesaian login Google asli pada domain
+online belum dinyatakan terverifikasi. Login asli yang sudah terbukti tetap
+merujuk pada pengujian lokal sebelumnya.
+
+\subsection{Hasil Pengujian Independen}
+\penulis{Kelompok E -- menunggu kontribusi}
+\belum{Belum tersedia hasil eksekusi, pengukuran performa, temuan keamanan atau
+bug report Kelompok E. Jumlah test case, persentase kelulusan, severity bug dan
+hasil retest belum dapat dilaporkan.}
+Bagian ini nantinya menyajikan keterlacakan test case, ringkasan hasil, bukti
+kegagalan, pengukuran yang dapat diulang dan keterbatasan lingkungan.
+Hasil internal pada Tabel~\ref{tab:dev-results} tetap dipisahkan dari evaluasi independen.
+
+\subsection{Pembahasan Bersama}
+\penulis{Kelompok D dan E; menunggu data independen}
+Pembahasan perlu menghubungkan temuan penguji dengan penyebab teknis, perubahan
+pembangun dan hasil retest pada versi yang jelas. Dua regresi internal dapat
+menjadi bahan awal pembahasan validasi dan bukti uji, tetapi belum merupakan
+temuan atau retest Kelompok E.
+
+\subsection{Keterbatasan dan Pekerjaan Lanjutan}
+\penulis{Kelompok D; perlu peninjauan bersama Kelompok E}
+\begin{itemize}
+\item Deployment Auth/Catalog sudah tersedia, tetapi belum ada benchmark
+CPU/latency, throughput, atau ketahanan beban di cloud. Kelulusan pemeriksaan
+fungsional tidak menjamin paket gratis mencukupi untuk seluruh workload. Batas CPU HTTP Workers
+Free adalah 10 ms per request dan perlu diuji pada workload aktual~\cite{workerlimits}.
+\item Gateway, rate limit terpadu, service bindings, queue, reservasi,
+Order/Payment dan Midtrans belum diimplementasikan. Antarmuka pendukung
+belum mencakup alur marketplace terintegrasi.
+\item Isolasi role database belum diuji terpisah dari role owner. Refresh
+token, revocation JWT di server dan administrasi akun/API key lengkap belum tersedia.
+\item Audit produksi terakhir tidak menunjukkan temuan, tetapi dependency
+tooling development masih memiliki advisory. Ini tidak menyatakan seluruh
+tooling aman untuk semua input.
+\item Belum ada hasil independen untuk menyimpulkan throughput, ketahanan beban
+atau kelulusan seluruh requirement proyek akhir.
+\end{itemize}
+
+\clearpage
+\section{Kesimpulan}
+\penulis{kesimpulan sementara Kelompok D; finalisasi bersama Kelompok E}
+Fondasi Auth/Catalog telah tersedia secara lokal dan telah di-deploy pada
+Cloudflare Workers dengan penyimpanan Neon. Pengujian lokal mencakup login Google, JWT,
+query publik, pembatasan mutation berdasarkan role/scope/owner, API key partner,
+dan penyimpanan Catalog pada Neon. Unit test serta koleksi API otomatis lulus
+pada skenario yang dicatat; 17 pemeriksaan online juga lulus pada deployment
+bertahap ini. Perbaikan validasi tanggal dan pencatatan
+kegagalan memperjelas penolakan input serta keandalan bukti pengujian.
+
+Kesimpulan akhir masih menunggu integrasi sistem lengkap, dokumentasi
+code freeze, pengujian independen dan pembahasan hasil perbaikan bersama.
+Draf ini menjadi dasar yang diperbarui bertahap, bukan laporan final yang
+menyatakan seluruh pekerjaan sudah selesai.
+
+\renewcommand{\refname}{8.\quad Daftar Pustaka}
+\begin{thebibliography}{9}
+\bibitem{kuliah08}
+P. S. Subandoro, \emph{Sesi 08 -- Keamanan Lanjutan \& Kick-off Proyek},
+materi Web Service dan ketentuan proyek lintas mata kuliah.
+\url{https://webservice.philipus.my.id/kuliah/sesi-08}.
+\bibitem{pkce}
+N. Sakimura, J. Bradley, dan N. Agarwal,
+\emph{Proof Key for Code Exchange by OAuth Public Clients}, RFC 7636, 2015.
+\url{https://www.rfc-editor.org/rfc/rfc7636}.
+\bibitem{oauthbcp}
+T. Lodderstedt, J. Bradley, A. Labunets, dan D. Fett,
+\emph{Best Current Practice for OAuth 2.0 Security}, RFC 9700, 2025.
+\url{https://www.rfc-editor.org/rfc/rfc9700}.
+\bibitem{bindings}
+Cloudflare, \emph{Service bindings}, Workers Documentation.
+\url{https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/}.
+\bibitem{neon}
+Neon, \emph{Neon serverless driver}, Neon Documentation.
+\url{https://neon.com/docs/serverless/serverless-driver}.
+\bibitem{newman}
+Postman, \emph{Newman CLI overview}, Postman Documentation.
+\url{https://learning.postman.com/docs/reference/newman-cli/command-line-integration-with-newman/}.
+\bibitem{workerlimits}
+Cloudflare, \emph{Limits}, Workers Documentation.
+\url{https://developers.cloudflare.com/workers/platform/limits/}.
+\end{thebibliography}
+{\footnotesize\raggedright Dokumentasi daring diperiksa pada 26 Oktober 2026. Bukti
+implementasi dan verifikasi dirangkum pada
+\path{docs/project/sesi-08-implementation.md}; kontrak pada
+\path{services/auth/openapi.yaml} dan \path{services/catalog/schema.graphql};
+panduan koleksi pada \path{postman/README.md}.\par}
+\end{document}

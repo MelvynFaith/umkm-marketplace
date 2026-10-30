@@ -1,0 +1,76 @@
+# Auth Service - Fondasi Sesi 08
+
+Stack: TypeScript, Hono, `openid-client` dan `jose` pada Cloudflare Workers. Kontrak endpoint yang sudah diimplementasikan ada di [openapi.yaml](openapi.yaml).
+
+## Menjalankan Lokal
+
+Dari root repository:
+
+```powershell
+npm ci
+npm run setup
+npm run dev:auth
+```
+
+`setup` membuat key dan credential acak pada `.dev.vars` yang diabaikan Git. Auth lokal menggunakan `http://127.0.0.1:3001`. Health dan public JWKS dapat dibuka tanpa Google credential. Untuk menjalankan Auth dan Catalog bersamaan, gunakan `npm run dev` dari root.
+
+## Login Google
+
+1. Buat OAuth Client bertipe Web application di Google Auth Platform.
+2. Daftarkan redirect URI persis `http://127.0.0.1:3001/auth/callback`.
+3. Isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` di `services/auth/.dev.vars`, lalu restart dev server.
+4. Buka `http://127.0.0.1:3001/auth/login` di browser.
+5. Setelah login, callback memberi JSON `access_token` aplikasi untuk percobaan API. Token tidak ditempatkan di URL dan respons menggunakan `Cache-Control: no-store`.
+
+Alamat callback ini milik implementasi kelompok sesi 08. Callback prototipe lama pada port 3100 berbeda; sesuaikan OAuth Client atau tambahkan redirect URI kelompok ini. Jangan menyalin credential ke `.dev.vars.example`, commit, screenshot, atau laporan.
+
+Untuk memeriksa token hasil login pada Catalog lokal yang terhubung ke Neon, simpan JSON respons callback pada `.local/google-login.json` yang diabaikan Git, lalu jalankan `npm run verify:google -- buyer` dari root repository. Script memverifikasi JWT, pembacaan katalog, serta penolakan mutation buyer tanpa menampilkan token. Jika token kedaluwarsa, lakukan login baru dan ganti isi file lokal tersebut. Perintah `npm run verify:google -- seller` membutuhkan token hasil login akun yang telah diprovisi sebagai pemilik toko demo `shop-d`; perintah verifikasi tidak mengubah role akun. Uji seller menggunakan harga produk semula agar data demo tetap sama.
+
+Scope Google hanya `openid email profile`. Kode memeriksa PKCE S256, state, nonce, signature ID token, issuer/audience dan email terverifikasi. State/verifier/nonce disimpan pada cookie JWE terenkripsi A256GCM selama lima menit, `HttpOnly`, `SameSite=Lax`, dan `Secure` pada HTTPS. Auth tidak memakai MemoryStore. Browser menghapus cookie pada callback; provider juga wajib menolak authorization code yang sudah digunakan. Konfigurasi produksi menolak callback HTTP.
+
+## Role dan Scope
+
+Google membuktikan identitas, sedangkan aplikasi menentukan izin. Akun Google yang belum diprovisi mendapat role `buyer` dengan sub `google:<Google-sub>`. Nilai role, userId atau shopId pada query/request login tidak dipercaya.
+
+Operator dapat memprovisi akun pada `ACCOUNTS_JSON`, dengan format berikut; contoh memakai identitas sintetis:
+
+```json
+{
+  "GOOGLE_SUB_PEMILIK": { "userId": "demo:seller-d", "role": "seller" }
+}
+```
+
+UserId tersebut harus sesuai pemilik toko pada data Catalog. Registry environment ini adalah fondasi provisioning, bukan fitur manajemen akun/database Auth lengkap. Role yang tersedia adalah `buyer`, `seller`, dan `admin`. Admin tidak otomatis memperoleh kepemilikan toko lain; Catalog tetap memeriksa owner pada mutation.
+
+JWT aplikasi ditandatangani RS256, mempunyai issuer dan audience yang dikonfigurasi, serta masa berlaku 15 menit. Private key hanya tersedia pada Auth. Catalog mendapat public JWK dan tetap memverifikasi JWT secara mandiri. Endpoint JWKS tersedia untuk integrasi/rotasi key tahap berikutnya; tahap ini menggunakan satu signing key.
+
+## Client Credentials
+
+`POST /auth/token` menerima `application/x-www-form-urlencoded`:
+
+```text
+grant_type=client_credentials
+client_id=order-service
+client_secret=<nilai lokal dari setup>
+scope=read:catalog
+```
+
+Registry `SERVICE_CLIENTS_JSON` berisi array objek `clientId`, `secretHash` SHA-256, dan `scopes`. Secret asli tidak disimpan pada registry; setup menyimpannya sebagai credential demo lokal yang diabaikan Git. Pada sesi 08 hanya `read:catalog` yang dapat diterbitkan. Permintaan scope mutation atau stok ditolak; Order Service dan operasi reservasi belum diimplementasikan.
+
+## Batas Tahap Ini dan Verifikasi
+
+Test pada `tests/auth.test.ts` menggunakan library OIDC asli dengan provider HTTP simulasi dan key provider yang berbeda dari key aplikasi. Cakupannya mencakup PKCE, state/nonce, signature, role dari server, replay authorization code, credential client, eskalasi scope dan keamanan cookie.
+
+Pada 2026-10-26, login Google asli melalui browser berhasil pada Auth Wrangler lokal dengan konfigurasi Google yang sesuai. Permintaan `GET /auth/callback` menghasilkan HTTP 200; endpoint hanya memberi respons sukses setelah validasi OAuth/PKCE, state, nonce, ID token dan penerbitan JWT aplikasi berhasil.
+
+`npm run verify:google -- buyer` dan `npm run verify:google -- seller` berhasil menggunakan respons login Google asli yang disimpan lokal. Signature, issuer, audience dan expiry JWT aplikasi valid: buyer memiliki scope `read:catalog`, sedangkan seller memiliki `read:catalog write:catalog`. Catalog Neon menerima token untuk membaca produk; mutation buyer serta mutation seller terhadap produk toko lain ditolak `FORBIDDEN`, sementara seller berhasil memperbarui harga produk miliknya ke nilai semula. Mutation anonim ditolak `UNAUTHENTICATED` dan token rusak ditolak HTTP 401. Harga kedua produk tetap sama, serta pembacaan publik tanpa login tetap berhasil.
+
+Uji seller memakai provisioning sementara pada registry Auth lokal. Setelah pengujian, registry awal dipulihkan tanpa akun yang diprovisi, backup sementara dihapus, dan Auth dimulai ulang. Pemulihan registry tidak langsung mencabut JWT yang sudah terbit; token tersebut mengikuti expiry maksimal 15 menit. Pengujian ini tidak membuktikan nilai harga yang diubah bertahan melewati restart karena mutation sengaja menggunakan harga semula.
+
+Belum ada refresh token, logout/revocation, manajemen akun permanen, frontend, gateway publik, rate limit terdistribusi atau deployment cloud. Pembatasan laju dan kebijakan ingress dibangun bersama gateway pada sesi berikutnya. Jangan menganggap flag `.dev.vars` development sebagai konfigurasi produksi siap pakai.
+
+## Provisioning Seller dan Mode Browser
+
+Registry `ACCOUNTS_JSON` memetakan Google subject ke ID pengguna internal dan role. Untuk enrollment Gmail yang diketahui operator, `GOOGLE_SELLERS_JSON` dapat memetakan alamat Gmail terverifikasi ke ID pengguna internal pemilik toko. Pemetaan subject lebih diprioritaskan. Alias Gmail hanya diperiksa setelah validasi ID token Google dan `email_verified`; email dari query/body pengguna tidak digunakan. Alamat pihak ketiga tidak mendapat akses melalui alias ini. Konfigurasi akun nyata disimpan pada secret/config lokal, bukan di repository.
+
+Mode `/auth/login?ui=1` menyimpan origin frontend yang dikonfigurasi server dalam state terenkripsi. Callback mengirim JWT aplikasi melalui `postMessage` ke origin tersebut dengan CSP nonce; token tidak dimasukkan ke URL. `FRONTEND_ORIGIN` harus berupa origin HTTPS saat production; development/test memiliki default `http://127.0.0.1:5173`. Mode login tanpa `ui=1` tetap memberikan JSON seperti kontrak API awal. Logout/login baru diperlukan setelah perubahan provisioning agar JWT baru memuat role yang sesuai.

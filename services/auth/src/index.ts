@@ -1,0 +1,187 @@
+import { Hono, type Context } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { bodyLimit } from 'hono/body-limit';
+import { secureHeaders } from 'hono/secure-headers';
+import { EncryptJWT, jwtDecrypt } from 'jose';
+import * as oidc from 'openid-client';
+import { issueToken, matchesSecret, publicJwks, type Identity, type Role } from '../../../packages/security/src/index.js';
+import type { AuthEnv } from './types.js';
+
+type AuthContext = Context<{ Bindings: AuthEnv; Variables: { correlationId: string } }>;
+export interface AuthDependencies {
+  discover?: (env: AuthEnv) => Promise<oidc.Configuration>;
+}
+const cookieName = 'umkm.oauth';
+const encoder = new TextEncoder();
+const roleScopes: Record<Exclude<Role, 'service'>, string> = {
+  buyer: 'read:catalog', seller: 'read:catalog write:catalog', admin: 'read:catalog write:catalog manage:accounts',
+};
+
+function fail(c: AuthContext, status: 400 | 401 | 404 | 413 | 415 | 500 | 503, code: string, message: string) {
+  return c.json({ error: { code, message, correlationId: c.get('correlationId') } }, status);
+}
+function callbackUrl(env: AuthEnv): URL {
+  const url = new URL(env.OAUTH_CALLBACK_URL);
+  if (url.pathname !== '/auth/callback' || url.search || url.hash || url.username || url.password) throw new Error('Callback URI tidak valid');
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(['development', 'test'].includes(env.APP_ENV) && loopback && url.protocol === 'http:')) throw new Error('Callback wajib HTTPS; HTTP hanya untuk loopback lokal');
+  return url;
+}
+async function stateKey(env: AuthEnv): Promise<Uint8Array> {
+  if (typeof env.SESSION_SECRET !== 'string' || env.SESSION_SECRET.length < 32) throw new Error('SESSION_SECRET minimal 32 karakter');
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(env.SESSION_SECRET)));
+}
+function cookieOptions(env: AuthEnv) {
+  return { httpOnly: true, sameSite: 'Lax' as const, secure: callbackUrl(env).protocol === 'https:', path: '/auth', maxAge: 300 };
+}
+function accountIdentity(subject: string, email: unknown, env: AuthEnv): Identity {
+  const registry: unknown = JSON.parse(env.ACCOUNTS_JSON || '{}');
+  if (!registry || typeof registry !== 'object' || Array.isArray(registry)) throw new Error('Registry akun tidak valid');
+  if (!Object.hasOwn(registry, subject)) {
+    // Only Gmail addresses from an already verified Google ID token are eligible.
+    // Subject provisioning takes precedence; email is a server-side enrollment alias,
+    // never the application's user ID or a value taken from the login request.
+    const sellers: unknown = JSON.parse(env.GOOGLE_SELLERS_JSON || '{}');
+    if (!sellers || typeof sellers !== 'object' || Array.isArray(sellers)) throw new Error('Registry seller tidak valid');
+    const address = typeof email === 'string' ? email.toLowerCase() : '';
+    if (/^[^\s@]+@gmail\.com$/.test(address) && Object.hasOwn(sellers, address)) {
+      const userId = (sellers as Record<string, unknown>)[address];
+      if (typeof userId !== 'string' || !userId.trim()) throw new Error('Provisioning seller tidak valid');
+      return { sub: userId, role: 'seller', scope: roleScopes.seller };
+    }
+    return { sub: `google:${subject}`, role: 'buyer', scope: roleScopes.buyer };
+  }
+  const entry = (registry as Record<string, { userId?: unknown; role?: unknown }>)[subject];
+  if (!entry || typeof entry.userId !== 'string' || !entry.userId || !['buyer', 'seller', 'admin'].includes(String(entry.role))) throw new Error('Provisioning akun tidak valid');
+  const role = entry.role as Exclude<Role, 'service'>;
+  return { sub: entry.userId, role, scope: roleScopes[role] };
+}
+
+function frontendOrigin(env: AuthEnv): string {
+  const value = env.FRONTEND_ORIGIN || (['development', 'test'].includes(env.APP_ENV) ? 'http://127.0.0.1:5173' : '');
+  const url = new URL(value);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.href !== `${url.origin}/` || url.username || url.password ||
+    (url.protocol !== 'https:' && !(env.APP_ENV !== 'production' && local && url.protocol === 'http:'))) throw new Error('Origin frontend tidak valid');
+  return url.origin;
+}
+
+function browserReply(c: AuthContext, origin: string, data: object) {
+  const nonce = crypto.randomUUID();
+  c.header('Cross-Origin-Opener-Policy', 'unsafe-none');
+  c.header('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`);
+  c.header('Referrer-Policy', 'no-referrer');
+  const message = JSON.stringify({ type: 'umkm:login', ...data }).replaceAll('<', '\\u003c');
+  return c.html(`<!doctype html><html lang="id"><meta charset="utf-8"><title>Login Pasar UMKM</title><body><p>Proses login selesai. Kembali ke jendela Pasar UMKM.</p><script nonce="${nonce}">if(window.opener){window.opener.postMessage(${message},${JSON.stringify(origin)});window.close();}</script></body></html>`);
+}
+
+export function createAuthApp(dependencies: AuthDependencies = {}) {
+  const app = new Hono<{ Bindings: AuthEnv; Variables: { correlationId: string } }>();
+  app.use('*', secureHeaders({ crossOriginOpenerPolicy: false }));
+  app.use('*', async (c, next) => {
+    const supplied = c.req.header('X-Correlation-ID') || '';
+    const id = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(supplied) ? supplied : crypto.randomUUID();
+    c.set('correlationId', id);
+    c.header('X-Correlation-ID', id);
+    c.header('Cache-Control', 'no-store');
+    c.header('Cross-Origin-Opener-Policy', 'same-origin');
+    await next();
+  });
+  app.onError((_error, c) => fail(c, 500, 'INTERNAL_ERROR', 'Kesalahan internal'));
+  app.notFound(c => fail(c, 404, 'NOT_FOUND', 'Route tidak ditemukan'));
+  app.get('/health', c => c.json({ service: 'auth', status: 'ok', stage: 'sesi-08' }));
+  app.get('/.well-known/jwks.json', c => c.json(publicJwks(c.env)));
+
+  // Cache public provider discovery metadata per client, never user state or tokens.
+  const configurations = new Map<string, Promise<oidc.Configuration>>();
+  async function google(env: AuthEnv) {
+    if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return null;
+    if (dependencies.discover) {
+      const config = await dependencies.discover(env);
+      oidc.enableNonRepudiationChecks(config);
+      return config;
+    }
+    const cacheKey = env.GOOGLE_CLIENT_ID;
+    if (!configurations.has(cacheKey)) configurations.set(cacheKey, oidc.discovery(
+      new URL('https://accounts.google.com'), env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET,
+    ).then(config => { oidc.enableNonRepudiationChecks(config); return config; }).catch(error => { configurations.delete(cacheKey); throw error; }));
+    return configurations.get(cacheKey)!;
+  }
+
+  app.get('/auth/login', async c => {
+    let uiOrigin: string | undefined;
+    if (c.req.query('ui') === '1') {
+      try { uiOrigin = frontendOrigin(c.env); }
+      catch { return fail(c, 503, 'FRONTEND_NOT_CONFIGURED', 'Konfigurasi frontend belum valid'); }
+      c.header('Cross-Origin-Opener-Policy', 'unsafe-none');
+    }
+    const config = await google(c.env);
+    if (!config) return uiOrigin ? browserReply(c, uiOrigin, { error: 'Konfigurasi Google OAuth belum tersedia.' }) : fail(c, 503, 'OAUTH_NOT_CONFIGURED', 'Konfigurasi Google OAuth belum tersedia');
+    let redirect: URL, key: Uint8Array;
+    try { redirect = callbackUrl(c.env); key = await stateKey(c.env); }
+    catch { return uiOrigin ? browserReply(c, uiOrigin, { error: 'Konfigurasi login belum valid.' }) : fail(c, 503, 'AUTH_NOT_CONFIGURED', 'Konfigurasi callback atau session belum valid'); }
+    const verifier = oidc.randomPKCECodeVerifier(), state = oidc.randomState(), nonce = oidc.randomNonce();
+    const pending = await new EncryptJWT({ verifier, state, nonce, redirectUri: redirect.href, ...(uiOrigin ? { uiOrigin } : {}) })
+      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'JWT' }).setIssuedAt().setExpirationTime('5m')
+      .setIssuer(c.env.JWT_ISSUER).setAudience('umkm-oauth-state').encrypt(key);
+    setCookie(c, cookieName, pending, cookieOptions(c.env));
+    return c.redirect(oidc.buildAuthorizationUrl(config, {
+      redirect_uri: redirect.href, scope: 'openid email profile', state, nonce,
+      code_challenge: await oidc.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256',
+    }).href);
+  });
+
+  app.get('/auth/callback', async c => {
+    const cookie = getCookie(c, cookieName);
+    // The authorization server enforces one-use codes. Clearing the browser's encrypted
+    // state cookie additionally prevents a normal callback replay from carrying state.
+    deleteCookie(c, cookieName, { path: '/auth', secure: new URL(c.env.OAUTH_CALLBACK_URL).protocol === 'https:', httpOnly: true, sameSite: 'Lax' });
+    if (!cookie) return fail(c, 400, 'LOGIN_SESSION_REQUIRED', 'Mulai login ulang; cookie sesi tidak tersedia');
+    let uiOrigin: string | undefined;
+    try {
+      const redirect = callbackUrl(c.env);
+      const { payload } = await jwtDecrypt(cookie, await stateKey(c.env), {
+        issuer: c.env.JWT_ISSUER, audience: 'umkm-oauth-state', keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
+        requiredClaims: ['iat', 'exp'], maxTokenAge: '5m',
+      });
+      if (typeof payload.verifier !== 'string' || typeof payload.state !== 'string' || typeof payload.nonce !== 'string' || payload.redirectUri !== redirect.href) throw new Error('State tidak valid');
+      if (typeof payload.uiOrigin === 'string' && payload.uiOrigin === frontendOrigin(c.env)) uiOrigin = payload.uiOrigin;
+      const config = await google(c.env);
+      if (!config) return fail(c, 503, 'OAUTH_NOT_CONFIGURED', 'Konfigurasi Google OAuth belum tersedia');
+      const current = new URL(redirect);
+      current.search = new URL(c.req.url).search;
+      const tokens = await oidc.authorizationCodeGrant(config, current, {
+        pkceCodeVerifier: payload.verifier, expectedState: payload.state, expectedNonce: payload.nonce, idTokenExpected: true,
+      });
+      const claims = tokens.claims();
+      if (!claims?.sub || claims.email_verified !== true) throw new Error('Identitas belum terverifikasi');
+      const identity = accountIdentity(claims.sub, claims.email, c.env);
+      const result = { access_token: await issueToken(identity, c.env), token_type: 'Bearer', expires_in: 900 };
+      return uiOrigin ? browserReply(c, uiOrigin, result) : c.json(result);
+    } catch {
+      if (uiOrigin) return browserReply(c, uiOrigin, { error: 'Login gagal divalidasi. Silakan mulai login ulang.' });
+      return fail(c, 401, 'LOGIN_VALIDATION_FAILED', 'Login gagal divalidasi; mulai login ulang');
+    }
+  });
+
+  app.use('/auth/token', bodyLimit({ maxSize: 4096, onError: c => fail(c, 413, 'BODY_TOO_LARGE', 'Body melebihi batas') }));
+  app.post('/auth/token', async c => {
+    if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/x-www-form-urlencoded') return fail(c, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Gunakan application/x-www-form-urlencoded');
+    const body = new URLSearchParams(await c.req.text());
+    for (const key of ['grant_type', 'client_id', 'client_secret', 'scope']) if (body.getAll(key).length > 1) return fail(c, 400, 'INVALID_REQUEST', 'Parameter tidak boleh berulang');
+    if (body.get('grant_type') !== 'client_credentials') return fail(c, 400, 'UNSUPPORTED_GRANT_TYPE', 'Grant type tidak didukung');
+    const clients: unknown = JSON.parse(c.env.SERVICE_CLIENTS_JSON || '[]');
+    if (!Array.isArray(clients)) throw new Error('Registry client tidak valid');
+    const registered = clients.find((value: unknown) => value && typeof value === 'object' && (value as { clientId?: unknown }).clientId === body.get('client_id')) as { clientId: string; secretHash: string; scopes: unknown } | undefined;
+    if (!registered || !await matchesSecret(body.get('client_secret') || '', registered.secretHash)) return fail(c, 401, 'INVALID_CLIENT', 'Credential client tidak valid');
+    const requested = (body.get('scope') || 'read:catalog').trim().split(/\s+/);
+    const allowedScopes = registered.scopes;
+    if (!Array.isArray(allowedScopes) || !requested.length || requested.some(scope => scope !== 'read:catalog' || !allowedScopes.includes(scope))) return fail(c, 400, 'INVALID_SCOPE', 'Scope tidak diizinkan');
+    const scope = [...new Set(requested)].join(' ');
+    return c.json({ access_token: await issueToken({ sub: `service:${registered.clientId}`, role: 'service', scope }, c.env), token_type: 'Bearer', expires_in: 900, scope });
+  });
+  return app;
+}
+
+const app = createAuthApp();
+export default { fetch: app.fetch };

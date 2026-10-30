@@ -12,6 +12,8 @@ Dokumen ini adalah versi markdown dari tugas sesi 08, ditambah catatan revisi. I
 | 2026-10-21 | Introspection GraphQL **diaktifkan**, bukan dinonaktifkan. Skema SDL tetap disimpan di repository. | Lab 04 mensyaratkan introspection aktif agar dosen dan penguji dapat memakai Apollo Sandbox. Risiko dimitigasi dengan depth/complexity limit dan rate limit gateway. |
 | 2026-10-21 | Item khusus Vercel (Vercel Services, Vercel Queues, Vercel WAF, autentikasi OIDC proyek, service binding) menjadi **tertunda**. | Platform hosting dan broker belum ditetapkan ([ADR-0005](../architecture/adr/0005-platform-hosting.md)). Mekanisme pengganti dipilih saat ADR diputuskan. |
 | 2026-10-21 | Penyedia identitas (Google atau GitHub) menjadi pertanyaan terbuka. | Lab 07 memakai GitHub; rancangan awal memakai Google. |
+| 2026-10-25 | Baseline dipilih: Google OIDC, Hono/GraphQL Yoga pada Workers, Neon, serta Queues untuk tahap berikutnya. Implementasi saat ini hanya fondasi keamanan Auth/Catalog sesi 08. | [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md) dan [catatan implementasi](../project/sesi-08-implementation.md) memisahkan pilihan stack dari status kode dan integrasi asli. |
+| 2026-10-26 | Status keamanan diperbarui berdasarkan pengujian Google asli, JWT buyer/seller pada Catalog, dan Neon. Gateway, reservasi, queue, webhook Payment, mTLS dan isolasi role database tetap ditandai sebagai pekerjaan lanjutan. | Menyamakan status Markdown dengan bukti implementasi; PDF dan diagram asli tetap dipertahankan. |
 
 ## 1. Asumsi Rancangan (Asli)
 
@@ -19,20 +21,22 @@ Service final belum ditetapkan, jadi rancangan ini memakai arsitektur usulan: se
 
 ![Diagram arsitektur sesi 08](../assets/sesi-08/diagram-arsitektur-kelompok-d.png)
 
+Paragraf dan diagram di atas adalah arsip rancangan awal. Baseline aktif memakai Cloudflare Workers dan Cloudflare Queues sesuai [ADR-0005](../architecture/adr/0005-platform-hosting.md). Saat ini Auth dan Catalog berjalan lokal; Google dan Neon telah diuji, sedangkan gateway, queue, Payment dan deployment publik belum diimplementasikan. Status terbaru ditunjukkan pada tabel berikut.
+
 ## 2. Komponen, Mekanisme Keamanan, dan Alasan
 
 Kolom **Status** ditambahkan setelah revisi.
 
 | Komponen | Mekanisme keamanan | Alasan | Status |
 |---|---|---|---|
-| Pengguna ke Auth Service (login) | OAuth2 Authorization Code + PKCE, Google sebagai penyedia identitas (OpenID Connect) | Sistem tidak memegang password pengguna; PKCE mencegah pencurian authorization code | Berlaku; penyedia identitas terbuka |
-| Klien ke API Gateway ke service internal | JWT RS256 dari Auth Service (15 menit, berisi role dan scope), divalidasi di gateway dan tiap service; rate limit per user, API key, atau IP | Hanya gateway yang publik; rate limit menahan brute force dan lonjakan trafik | Berlaku; implementasi rate limit menunggu ADR-0005 (rancangan awal: Vercel WAF) |
-| Catalog Service (GraphQL) | Mutation wajib scope `write:catalog` + cek kepemilikan toko; depth/complexity limit; ~~introspection nonaktif~~ **introspection aktif**; skema SDL di repository | Seller hanya bisa mengubah produk tokonya (mencegah BOLA); limit mencegah query mahal | Direvisi |
-| Order ke Catalog (cek harga, reservasi stok) | OAuth2 Client Credentials, scope `reserve:stock`; mTLS didemonstrasikan di Docker Compose | Antar service tanpa pengguna; harga diambil dari Catalog agar tidak dimanipulasi | Berlaku; mTLS opsional; service binding menunggu ADR-0005 |
-| Order dan Payment lewat broker | Autentikasi broker; consumer tanpa URL publik; handler idempoten | Consumer tidak bisa dipanggil dari internet; pengiriman at-least-once menuntut idempotensi | Berlaku; mekanisme autentikasi menunggu ADR-0005 (rancangan awal: OIDC Vercel Queues) |
-| Midtrans ke webhook Payment Service | Verifikasi `signature_key` (SHA-512), lalu konfirmasi status ke API Midtrans | Mencegah notifikasi pembayaran palsu mengubah status order | Berlaku |
-| Partner UMKM ke Catalog (sinkronisasi stok) | API key di header `X-API-Key`, disimpan sebagai hash, terikat satu toko, scope `write:stock`, berlaku 90 hari | Mengidentifikasi aplikasi partner; key bocor hanya berdampak pada satu toko dan bisa dicabut | Berlaku |
-| Data dan secret | Neon: koneksi TLS (`verify-full`), database dan role per service. Secret di environment variable platform; `.env.example` berisi placeholder | Kebocoran satu service tidak membuka data service lain; secret tidak masuk repository | Berlaku |
+| Pengguna ke Auth Service (login) | OAuth2 Authorization Code + PKCE, Google sebagai penyedia identitas (OpenID Connect) | Sistem tidak memegang password pengguna; PKCE mengikat authorization code ke alur login peminta | Login Google asli, penerbitan JWT, serta akses buyer/seller pada Catalog Neon teruji lokal pada 2026-10-26. Provisioning seller uji telah dipulihkan |
+| Klien ke API Gateway ke service internal | JWT RS256 dari Auth Service (15 menit, berisi role dan scope), divalidasi di gateway dan tiap service; rate limit per user, API key, atau IP | Hanya gateway yang publik; rate limit menahan brute force dan lonjakan trafik | JWT pada fondasi sesi 08; gateway/rate limit terpadu tahap sesi 09. Vercel WAF bukan implementasi yang dipilih |
+| Catalog Service (GraphQL) | Query publik dan introspection aktif; mutation memerlukan role seller, scope `write:catalog` dan kepemilikan toko; depth/complexity limit; SDL di repository | Seller hanya bisa mengubah produk tokonya (mencegah BOLA); limit mencegah query mahal | Pembacaan publik, penolakan token invalid serta batas akses mutation teruji lokal pada memory dan Neon |
+| Order ke Catalog (cek harga, reservasi stok) | OAuth2 Client Credentials; sesi 08 menyediakan scope `read:catalog`. Scope `reserve:stock` dan mTLS opsional merupakan rancangan lanjutan | Antar service tanpa pengguna; harga diambil dari Catalog agar tidak dimanipulasi | Token baca Catalog teruji. Operasi reservasi dan demonstrasi mTLS belum diimplementasikan |
+| Order dan Payment lewat broker | Autentikasi broker; consumer tanpa URL publik; handler idempoten | Consumer tidak bisa dipanggil dari internet; pengiriman at-least-once menuntut idempotensi | Cloudflare Queues dipilih, tetapi producer/consumer dan binding queue belum diimplementasikan |
+| Midtrans ke webhook Payment Service | Rancangan verifikasi `signature_key` (SHA-512), lalu konfirmasi status ke API Midtrans | Mencegah notifikasi pembayaran palsu mengubah status order | Rancangan tahap Payment; endpoint webhook dan integrasi Midtrans belum diimplementasikan |
+| Partner UMKM ke Catalog (sinkronisasi stok) | API key di header `X-API-Key`, disimpan sebagai hash, terikat satu toko, scope `write:stock`, default berlaku 90 hari | Mengidentifikasi aplikasi partner; key bocor hanya berdampak pada satu toko dan bisa dicabut | Update stok toko terkait dan penolakan akses lintas toko teruji pada Neon. Pencabutan lewat registry; endpoint administrasi belum tersedia |
+| Data dan secret | Koneksi Neon terenkripsi melalui TLS/WSS; URL memakai `sslmode=verify-full`. Isolasi database/role per service direncanakan. Secret lokal di `.dev.vars`/`.local` yang diabaikan Git; berkas contoh memakai placeholder | Isolasi membatasi dampak kebocoran; secret tidak masuk repository | Migrasi dan baca/tulis Catalog Neon teruji dengan role awal owner. Isolasi role belum diuji; penyimpanan secret platform disiapkan saat deployment |
 
 ## 3. Justifikasi Protokol Non-REST: GraphQL (Asli)
 

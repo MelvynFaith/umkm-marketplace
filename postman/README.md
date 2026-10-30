@@ -1,0 +1,50 @@
+# Postman - Fondasi Sesi 08
+
+Koleksi ini menguji API Auth dan Catalog yang sudah tersedia, tanpa gateway atau deployment publik. Laporan PDF tidak diubah.
+
+## Jalankan Otomatis
+
+Gunakan Node 24. Dari root repository, jalankan `npm ci` dan `npm run setup` jika environment belum disiapkan, kemudian `npm run dev` untuk menjalankan kedua service. Pada terminal kedua:
+
+```powershell
+npm run postman:test
+```
+
+Perintah tersebut membuat JWT demo buyer/seller baru di memori, mengambil API key serta credential client dari konfigurasi lokal yang sudah ada, lalu menjalankan koleksi dengan Newman. Tidak perlu mengisi token secara manual, login Postman, atau memanggil layanan cloud Postman. Ringkasan yang tidak memuat kredensial disimpan pada `.local/postman-last-run.json`.
+
+Setiap percobaan run memperbarui ringkasan, termasuk jika konfigurasi atau koneksi awal gagal sebelum request koleksi dijalankan. Kegagalan dicatat dengan `passed: false`, `stage`, dan `errorCode` yang tidak memuat detail rahasia; kode keluar proses tetap gagal. Jumlah request/assertion nol pada kegagalan awal menunjukkan koleksi belum dijalankan, bukan pengujian yang lulus.
+
+Mode otomatis menggunakan identitas sintetis `demo:buyer` dan `demo:seller-d`. Ini menguji akses API dan tidak menggantikan pengujian login Google asli. Registry akun Google tidak diubah. Mode otomatis hanya menerima konfigurasi development dan mengirim request ke loopback port 3001/3002.
+
+## Import ke Aplikasi Postman
+
+1. Import [koleksi](sesi-08.postman_collection.json).
+2. Jalankan `npm run postman:prepare` untuk membuat `.local/postman-sesi08.environment.json` yang sudah terisi kredensial demo, lalu import file itu dan pilih environment tersebut di Postman.
+3. Jalankan folder 00 sampai 06 secara berurutan. Folder 01 merekam harga/stok awal untuk request berikutnya.
+
+JWT demo berlaku 15 menit. Jalankan prepare lagi dan import ulang ketika token kedaluwarsa. Environment yang terisi secret berada di `.local/` dan diabaikan Git; [environment contoh](sesi-08.local.example.postman_environment.json) yang dibagikan hanya memuat nilai lokal publik dan kolom credential kosong. Ekspor kredensial demo tidak memakai atau mengekspor Google Client Secret, private RSA key, atau URL/password Neon.
+
+## Login Google Asli
+
+Folder 90 memeriksa redirect Google secara manual dan tidak ikut perintah `postman:test`. Matikan pengikutan redirect pada request itu jika menjalankannya di aplikasi Postman. Untuk menyelesaikan login, buka `http://127.0.0.1:3001/auth/login` di browser. Token aplikasi dari callback dapat dipakai sebagai `buyer_token` atau `seller_token` sesuai role yang diprovisi server. Mengisi variabel seller tidak mengubah role token.
+
+Pada konfigurasi awal, akun Google baru adalah buyer. Seller Google harus diprovisi operator sebagai pemilik toko yang sesuai sebelum login; perintah Postman tidak melakukan provisioning. Pengujian Google asli yang sudah dilakukan dicatat di [status sesi 08](../docs/project/sesi-08-implementation.md).
+
+## Cakupan dan Perubahan Data
+
+- Health Auth/Catalog dan JWKS publik tanpa parameter private RSA.
+- Katalog dan introspection publik, JWT invalid ditolak.
+- Client Credentials menerbitkan scope `read:catalog`; token disimpan otomatis ke variabel runtime `service_token`.
+- Buyer/anonim tidak dapat melakukan mutation; seller hanya dapat memperbarui produk tokonya.
+- API key partner hanya dapat memperbarui stok toko yang terikat; key tidak tersedia ditolak.
+- Harga dan stok awal diperiksa kembali pada akhir pengujian.
+
+Koleksi memerlukan data seed `p-1` pada `shop-d` dan `p-2` pada `shop-other`. Mutation menggunakan harga/stok yang sama dengan nilai saat snapshot, bukan angka tetap. Jalankan pada lingkungan pengujian tanpa proses lain yang mengubah kedua produk bersamaan; mode ini tidak disiapkan untuk database produksi. Untuk Neon yang baru disiapkan, jalankan migrasi sesuai README Catalog.
+
+Koleksi hanya mencakup operasi sesi 08 yang telah dibuat. Tidak ada simulasi gateway, Order/Payment, reserve/commit/release, atau refresh token.
+
+## Hasil Verifikasi dan Batas Tooling
+
+Pada 26 Oktober 2026, `postman:test` berhasil menjalankan 17 request dan 33 assertion pada Auth/Catalog lokal dengan penyimpanan Neon. JSON dan seluruh script koleksi diperiksa, variabel yang dipakai memiliki deklarasi, serta kolom secret pada environment contoh tetap kosong. Folder 90 tidak ikut pengujian otomatis tersebut. Harga dan stok kedua produk demo tetap sesuai snapshot.
+
+Newman adalah dependency development untuk koleksi lokal tepercaya ini. Audit saat pemeriksaan masih melaporkan advisory pada dependency development, termasuk rantai Newman dan tooling lain; `npm audit --omit=dev` melaporkan 0 vulnerability. Override Handlebars 4.7.10 menghindari versi yang ditandai critical. Runner dibatasi konfigurasi development dan koleksi di repository, tidak menerima URL/koleksi eksternal dari argumen. Batas ini tidak menyatakan seluruh dependency tooling bebas masalah keamanan.

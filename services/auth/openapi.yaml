@@ -1,0 +1,204 @@
+openapi: 3.0.3
+info:
+  title: Marketplace UMKM - Auth Service Sesi 08
+  version: 0.1.0
+  description: Fondasi login Google OIDC, JWT RS256 dan client credentials. Kontrak hanya mencakup endpoint yang sudah diimplementasikan.
+servers:
+  - url: http://127.0.0.1:3001
+    description: Auth lokal sesi 08; bukan URL deployment
+tags:
+  - name: Health
+  - name: Identity
+paths:
+  /health:
+    get:
+      operationId: authHealth
+      tags: [Health]
+      summary: Memeriksa proses Auth
+      responses:
+        '200':
+          description: Proses Auth merespons; bukan bukti Google sudah dikonfigurasi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service, status, stage]
+                properties:
+                  service: { type: string, enum: [auth] }
+                  status: { type: string, enum: [ok] }
+                  stage: { type: string, enum: [sesi-08] }
+  /.well-known/jwks.json:
+    get:
+      operationId: getPublicJwks
+      tags: [Identity]
+      summary: Mendapatkan public signing key JWT
+      responses:
+        '200':
+          description: JWKS publik; private RSA parameters tidak pernah dikembalikan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      required: [kty, kid, n, e, alg, use]
+                      properties:
+                        kty: { type: string, enum: [RSA] }
+                        kid: { type: string }
+                        n: { type: string }
+                        e: { type: string }
+                        alg: { type: string, enum: [RS256] }
+                        use: { type: string, enum: [sig] }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /auth/login:
+    get:
+      operationId: beginGoogleLogin
+      tags: [Identity]
+      summary: Memulai login Google Authorization Code dengan PKCE
+      description: Menghasilkan state dan nonce baru, menyimpan state terenkripsi pada cookie HttpOnly selama lima menit, lalu redirect ke Google. Role tidak diterima dari request.
+      parameters:
+        - in: query
+          name: ui
+          schema: { type: string, enum: ['1'] }
+          description: Mode popup frontend. Origin tujuan berasal dari FRONTEND_ORIGIN server dan diikat ke state terenkripsi; tidak menerima URL tujuan bebas dari klien.
+      responses:
+        '302':
+          description: Redirect ke penyedia identitas
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+            Set-Cookie:
+              description: Cookie umkm.oauth terenkripsi, HttpOnly dan SameSite=Lax; Secure pada HTTPS
+              schema: { type: string }
+        '503':
+          description: Google, callback URI atau session secret belum dikonfigurasi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /auth/callback:
+    get:
+      operationId: finishGoogleLogin
+      tags: [Identity]
+      summary: Memvalidasi callback dan menerbitkan JWT aplikasi
+      description: Cookie state, PKCE, state, nonce, signature ID token, issuer/audience dan email terverifikasi harus valid. Authorization code ditukar server-to-server. Respons token memakai Cache-Control no-store. Login mode ui=1 menghasilkan HTML dengan CSP nonce dan postMessage ke origin frontend yang dikonfigurasi; token tidak diletakkan pada URL.
+      parameters:
+        - in: query
+          name: code
+          schema: { type: string }
+          description: Authorization code sekali pakai dari Google
+        - in: query
+          name: state
+          schema: { type: string }
+          description: State yang harus sesuai cookie login
+        - in: query
+          name: error
+          schema: { type: string }
+          description: Error dari penyedia, misalnya pengguna membatalkan login
+      responses:
+        '200':
+          description: JWT aplikasi untuk role yang ditentukan server
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+            text/html:
+              schema: { type: string }
+              description: Khusus login mode popup frontend; mengirim hasil ke origin frontend tetap dan menutup popup.
+        '400':
+          description: Cookie sesi login tidak tersedia
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Callback, credential provider, cookie atau identitas gagal divalidasi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: Google OAuth belum dikonfigurasi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /auth/token:
+    post:
+      operationId: issueClientToken
+      tags: [Identity]
+      summary: Menerbitkan JWT untuk client layanan yang terdaftar
+      description: Fondasi sesi 08 hanya mengizinkan scope read:catalog. Secret diverifikasi terhadap hash di registry server. Tidak mendukung password grant atau scope yang dipilih bebas oleh client.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id, client_secret]
+              properties:
+                grant_type: { type: string, enum: [client_credentials] }
+                client_id: { type: string }
+                client_secret: { type: string, format: password }
+                scope: { type: string, enum: ['read:catalog'], default: 'read:catalog' }
+      responses:
+        '200':
+          description: JWT role service dengan scope terbatas; Cache-Control no-store
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientTokenResponse' }
+        '400':
+          description: Grant, scope atau parameter berulang tidak valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Client atau secret tidak valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413':
+          description: Body melebihi 4096 byte
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '415':
+          description: Content-Type bukan application/x-www-form-urlencoded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+components:
+  schemas:
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: { type: string, description: JWT aplikasi RS256 }
+        token_type: { type: string, enum: [Bearer] }
+        expires_in: { type: integer, enum: [900] }
+    ClientTokenResponse:
+      allOf:
+        - $ref: '#/components/schemas/TokenResponse'
+        - type: object
+          required: [scope]
+          properties:
+            scope: { type: string, enum: ['read:catalog'] }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlationId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            correlationId: { type: string, format: uuid }
+  responses:
+    InternalError:
+      description: Kesalahan internal tanpa stack trace atau secret
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }

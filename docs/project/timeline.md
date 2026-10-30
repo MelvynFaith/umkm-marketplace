@@ -6,7 +6,7 @@ Sumber: [sesi 08](https://webservice.philipus.my.id/kuliah/sesi-08) dan [daftar 
 
 | Sesi | Kuliah Web Service | Lab Web Service | Kami sebagai pembangun | Kami sebagai penguji (sistem Kelompok C) |
 |---|---|---|---|---|
-| 08 | Keamanan lanjutan, kick-off | API Gateway sederhana | Rancangan keamanan; inisialisasi proyek | Teori strategi dan jenis pengujian |
+| 08 | Keamanan lanjutan, kick-off | API Gateway sederhana | Rancangan keamanan; fondasi Auth/Catalog, JWT, scope dan ownership | Teori strategi dan jenis pengujian |
 | 09 | API Gateway & reverse proxy | Memecah aplikasi menjadi microservices | Rancangan gateway dan pembagian service; bahan bagian 4.1 laporan | Teori test plan dan test case design |
 | 10 | Service discovery, load balancing | Komunikasi via message queue | Service inti dan broker | Menyusun rancangan test plan |
 | 11 | Komunikasi asinkron | Dokumentasi API otomatis | Event Order/Payment; OpenAPI | Finalisasi test plan, siapkan tools |
@@ -17,6 +17,8 @@ Sumber: [sesi 08](https://webservice.philipus.my.id/kuliah/sesi-08) dan [daftar 
 | UAS | | Demo sistem terintegrasi | Demo + laporan desain individual | Presentasi hasil pengujian |
 
 Kolom lab adalah pemetaan materi. Pengumpulan praktikum mengikuti ketentuan individu dari dosen; tabel ini tidak menetapkan ulang praktikum sebagai tugas kelompok. Milestone integrasi kelompok dirinci di [rencana kolaborasi](collaboration-plan.md).
+
+Ruang lingkup implementasi yang sedang dikerjakan berhenti pada [sesi 08](sesi-08-implementation.md). Baris sesi berikutnya adalah target proyek, bukan fitur yang sudah dibuat.
 
 ## Deliverable
 

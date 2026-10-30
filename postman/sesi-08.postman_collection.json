@@ -1,0 +1,862 @@
+{
+  "info": {
+    "_postman_id": "42cdeb91-1613-4d40-9623-d73b5153dfc1",
+    "name": "Marketplace UMKM Kelompok D - Sesi 08",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Auth dan Catalog sesi 08. Folder 00-06 untuk pengujian lokal otomatis; folder 90 hanya pemeriksaan redirect Google manual. Kredensial memakai environment, tidak disimpan dalam koleksi. Mutation memakai nilai snapshot semula. Lihat README pada folder postman."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseline_price_own",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "baseline_price_other",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "baseline_stock_own",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "baseline_stock_other",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Kesiapan",
+      "description": "Health hanya memeriksa proses. Query berikutnya membuktikan koneksi data Catalog.",
+      "item": [
+        {
+          "name": "Auth health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth_base_url}}/health",
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('Auth ready',()=>{pm.response.to.have.status(200);const data=pm.response.json();pm.expect(data.service).to.equal('auth');pm.expect(data.status).to.equal('ok');});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalog health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{catalog_base_url}}/health",
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('Catalog ready',()=>{pm.response.to.have.status(200);const data=pm.response.json();pm.expect(data.service).to.equal('catalog');pm.expect(data.status).to.equal('ok');pm.expect(['memory','postgres']).to.include(data.storage);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Public JWKS",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth_base_url}}/.well-known/jwks.json",
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('Public RSA keys only',()=>{pm.expect(data.keys).to.be.an('array').that.is.not.empty;for(const key of data.keys){pm.expect(key.kty).to.equal('RSA');pm.expect(key.alg).to.equal('RS256');for(const field of ['d','p','q','dp','dq','qi','oth'])pm.expect(key).not.to.have.property(field);}});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Catalog Publik",
+      "description": "Jalankan snapshot sebelum mutation; snapshot merekam harga dan stok saat ini agar nilai demo tetap sama.",
+      "item": [
+        {
+          "name": "Public catalog and snapshot",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"{ products(first:10) { nodes { id name price currency onHand reserved available shop { id name } ... on FoodProduct { expiryDate } ... on ClothingProduct { size } } } }\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('GraphQL success',()=>{pm.expect(data.errors).to.be.undefined;pm.expect(data.data.products.nodes).to.be.an('array');});",
+                  "pm.test('Two demo products available',()=>{const ids=data.data.products.nodes.map(p=>p.id);pm.expect(ids).to.include(pm.environment.get('own_product_id'));pm.expect(ids).to.include(pm.environment.get('other_product_id'));});",
+                  "",
+                  "pm.test('Capture current demo values',()=>{const nodes=data.data.products.nodes;for(const [label,idKey,shop] of [['own','own_product_id','shop-d'],['other','other_product_id','shop-other']]){const product=nodes.find(p=>p.id===pm.environment.get(idKey));pm.expect(product.shop.id).to.equal(shop);pm.expect(Number.isInteger(product.price)).to.equal(true);pm.expect(Number.isInteger(product.onHand)).to.equal(true);pm.collectionVariables.set('baseline_price_'+label,String(product.price));pm.collectionVariables.set('baseline_stock_'+label,String(product.onHand));}});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Public introspection",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"{ __schema { queryType { name } mutationType { name } } }\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('Introspection active',()=>{pm.response.to.have.status(200);const data=pm.response.json();pm.expect(data.errors).to.be.undefined;pm.expect(data.data.__schema.queryType.name).to.equal('Query');pm.expect(data.data.__schema.mutationType.name).to.equal('Mutation');});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid bearer token rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid-demo-token"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"{ products(first:10) { nodes { id name price currency onHand reserved available shop { id name } ... on FoodProduct { expiryDate } ... on ClothingProduct { size } } } }\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 401 for invalid token',()=>{pm.response.to.have.status(401);pm.expect(pm.response.json().error.code).to.equal('UNAUTHENTICATED');});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Client Credentials",
+      "description": "JWT service ditangkap otomatis; hanya scope read:catalog yang tersedia pada sesi 08.",
+      "item": [
+        {
+          "name": "Issue service token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "{{auth_base_url}}/auth/token",
+            "description": "",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{service_client_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{service_client_secret}}",
+                  "type": "text"
+                },
+                {
+                  "key": "scope",
+                  "value": "read:catalog",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('Read-only client token',()=>{pm.expect(data.token_type).to.equal('Bearer');pm.expect(data.expires_in).to.equal(900);pm.expect(data.scope).to.equal('read:catalog');pm.expect(typeof data.access_token).to.equal('string');pm.expect(data.access_token.split('.').length).to.equal(3);});",
+                  "if(pm.response.code===200&&typeof data.access_token==='string')pm.environment.set('service_token',data.access_token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Service token reads catalog",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{service_token}}"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"{ products(first:10) { nodes { id name price currency onHand reserved available shop { id name } ... on FoodProduct { expiryDate } ... on ClothingProduct { size } } } }\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('GraphQL success',()=>{pm.expect(data.errors).to.be.undefined;pm.expect(data.data.products.nodes).to.be.an('array');});",
+                  "pm.test('Two demo products available',()=>{const ids=data.data.products.nodes.map(p=>p.id);pm.expect(ids).to.include(pm.environment.get('own_product_id'));pm.expect(ids).to.include(pm.environment.get('other_product_id'));});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Buyer dan Anonim",
+      "description": "",
+      "item": [
+        {
+          "name": "Buyer token reads catalog",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"{ products(first:10) { nodes { id name price currency onHand reserved available shop { id name } ... on FoodProduct { expiryDate } ... on ClothingProduct { size } } } }\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('GraphQL success',()=>{pm.expect(data.errors).to.be.undefined;pm.expect(data.data.products.nodes).to.be.an('array');});",
+                  "pm.test('Two demo products available',()=>{const ids=data.data.products.nodes.map(p=>p.id);pm.expect(ids).to.include(pm.environment.get('own_product_id'));pm.expect(ids).to.include(pm.environment.get('other_product_id'));});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer mutation denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"mutation Update($input:UpdateProductInput!){updateProduct(input:$input){id price}}\",\n  \"variables\": {\n    \"input\": {\n      \"id\": \"{{own_product_id}}\",\n      \"price\": {{baseline_price_own}}\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "for(const key of ['baseline_price_own','baseline_price_other','baseline_stock_own','baseline_stock_other']){if(!/^\\d+$/.test(String(pm.collectionVariables.get(key)||'')))throw new Error('Run folder 01 snapshot first');}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200 GraphQL response',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('FORBIDDEN',()=>{pm.expect((data.errors||[]).some(e=>e.extensions&&e.extensions.code==='FORBIDDEN')).to.equal(true);pm.expect(data.data&&data.data.updateProduct).not.to.be.ok;});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Anonymous mutation denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"mutation Update($input:UpdateProductInput!){updateProduct(input:$input){id price}}\",\n  \"variables\": {\n    \"input\": {\n      \"id\": \"{{own_product_id}}\",\n      \"price\": {{baseline_price_own}}\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "for(const key of ['baseline_price_own','baseline_price_other','baseline_stock_own','baseline_stock_other']){if(!/^\\d+$/.test(String(pm.collectionVariables.get(key)||'')))throw new Error('Run folder 01 snapshot first');}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200 GraphQL response',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('UNAUTHENTICATED',()=>{pm.expect((data.errors||[]).some(e=>e.extensions&&e.extensions.code==='UNAUTHENTICATED')).to.equal(true);pm.expect(data.data&&data.data.updateProduct).not.to.be.ok;});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Seller",
+      "description": "seller_token harus milik pemilik shop-d. Nama variabel bukan penentu role: izin berasal dari JWT dan penyimpanan server.",
+      "item": [
+        {
+          "name": "Seller updates own product - same price",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"mutation Update($input:UpdateProductInput!){updateProduct(input:$input){id price}}\",\n  \"variables\": {\n    \"input\": {\n      \"id\": \"{{own_product_id}}\",\n      \"price\": {{baseline_price_own}}\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "for(const key of ['baseline_price_own','baseline_price_other','baseline_stock_own','baseline_stock_other']){if(!/^\\d+$/.test(String(pm.collectionVariables.get(key)||'')))throw new Error('Run folder 01 snapshot first');}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('Seller update succeeds without changing price',()=>{pm.expect(data.errors).to.be.undefined;pm.expect(data.data.updateProduct.id).to.equal(pm.environment.get('own_product_id'));pm.expect(data.data.updateProduct.price).to.equal(Number(pm.collectionVariables.get('baseline_price_own')));});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller other shop denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"mutation Update($input:UpdateProductInput!){updateProduct(input:$input){id price}}\",\n  \"variables\": {\n    \"input\": {\n      \"id\": \"{{other_product_id}}\",\n      \"price\": {{baseline_price_other}}\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "for(const key of ['baseline_price_own','baseline_price_other','baseline_stock_own','baseline_stock_other']){if(!/^\\d+$/.test(String(pm.collectionVariables.get(key)||'')))throw new Error('Run folder 01 snapshot first');}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200 GraphQL response',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('FORBIDDEN',()=>{pm.expect((data.errors||[]).some(e=>e.extensions&&e.extensions.code==='FORBIDDEN')).to.equal(true);pm.expect(data.data&&data.data.updateProduct).not.to.be.ok;});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Partner API Key",
+      "description": "PATCH memakai stok snapshot agar data demo tetap sama.",
+      "item": [
+        {
+          "name": "Partner updates own stock - same value",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-API-Key",
+                "value": "{{partner_api_key}}"
+              }
+            ],
+            "url": "{{catalog_base_url}}/partner/products/{{own_product_id}}/stock",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"onHand\": {{baseline_stock_own}} }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "for(const key of ['baseline_price_own','baseline_price_other','baseline_stock_own','baseline_stock_other']){if(!/^\\d+$/.test(String(pm.collectionVariables.get(key)||'')))throw new Error('Run folder 01 snapshot first');}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('Own stock update succeeds',()=>{pm.response.to.have.status(200);const data=pm.response.json();pm.expect(data.id).to.equal(pm.environment.get('own_product_id'));pm.expect(data.onHand).to.equal(Number(pm.collectionVariables.get('baseline_stock_own')));pm.expect(data.available).to.equal(data.onHand-data.reserved);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Partner other shop denied",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-API-Key",
+                "value": "{{partner_api_key}}"
+              }
+            ],
+            "url": "{{catalog_base_url}}/partner/products/{{other_product_id}}/stock",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"onHand\": {{baseline_stock_other}} }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "for(const key of ['baseline_price_own','baseline_price_other','baseline_stock_own','baseline_stock_other']){if(!/^\\d+$/.test(String(pm.collectionVariables.get(key)||'')))throw new Error('Run folder 01 snapshot first');}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 403 for other shop',()=>{pm.response.to.have.status(403);pm.expect(pm.response.json().error.code).to.equal('FORBIDDEN');});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing partner key denied",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{catalog_base_url}}/partner/products/{{own_product_id}}/stock",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"onHand\": {{baseline_stock_own}} }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "for(const key of ['baseline_price_own','baseline_price_other','baseline_stock_own','baseline_stock_other']){if(!/^\\d+$/.test(String(pm.collectionVariables.get(key)||'')))throw new Error('Run folder 01 snapshot first');}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 401 without key',()=>{pm.response.to.have.status(401);pm.expect(pm.response.json().error.code).to.equal('UNAUTHENTICATED');});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Pemeriksaan Akhir",
+      "description": "",
+      "item": [
+        {
+          "name": "Public prices and stock unchanged",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"{ products(first:10) { nodes { id name price currency onHand reserved available shop { id name } ... on FoodProduct { expiryDate } ... on ClothingProduct { size } } } }\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "for(const key of ['baseline_price_own','baseline_price_other','baseline_stock_own','baseline_stock_other']){if(!/^\\d+$/.test(String(pm.collectionVariables.get(key)||'')))throw new Error('Run folder 01 snapshot first');}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const data=pm.response.json();",
+                  "pm.test('GraphQL success',()=>{pm.expect(data.errors).to.be.undefined;pm.expect(data.data.products.nodes).to.be.an('array');});",
+                  "pm.test('Two demo products available',()=>{const ids=data.data.products.nodes.map(p=>p.id);pm.expect(ids).to.include(pm.environment.get('own_product_id'));pm.expect(ids).to.include(pm.environment.get('other_product_id'));});",
+                  "",
+                  "pm.test('Both demo products retain original price and stock',()=>{for(const [label,idKey] of [['own','own_product_id'],['other','other_product_id']]){const product=data.data.products.nodes.find(p=>p.id===pm.environment.get(idKey));pm.expect(product.price).to.equal(Number(pm.collectionVariables.get('baseline_price_'+label)));pm.expect(product.onHand).to.equal(Number(pm.collectionVariables.get('baseline_stock_'+label)));}});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "90 Google Redirect - Manual",
+      "description": "Tidak ikut postman:test. Request ini hanya memeriksa awal redirect Google. Selesaikan login asli di browser, bukan dengan memasukkan password Google ke koleksi.",
+      "item": [
+        {
+          "name": "Google login redirect - manual",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth_base_url}}/auth/login",
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "pm.test('HTTP 302 to Google',()=>pm.response.to.have.status(302));",
+                  "pm.test('PKCE redirect configured',()=>{const location=pm.response.headers.get('Location')||'';pm.expect(location.startsWith('https://accounts.google.com/')).to.equal(true);pm.expect(location.includes('code_challenge_method=S256')).to.equal(true);});",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    }
+  ]
+}

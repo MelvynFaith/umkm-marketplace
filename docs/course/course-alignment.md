@@ -48,7 +48,7 @@ Dipakai untuk setiap keputusan protokol:
 
 ## Stack yang Diajarkan
 
-Stack proyek belum ditetapkan (pertanyaan terbuka Q-01 di [SRS](../requirements/srs.md)). Kandidat default dari materi:
+Tabel berikut mencatat teknologi yang diajarkan, bukan daftar dependensi kode saat ini. Baseline proyek dipilih pada [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md): TypeScript, Hono, GraphQL Yoga, Google OIDC dan Neon serverless driver. Hosting/broker mengikuti ADR-0005. Perbedaan framework dijelaskan pada laporan, sementara konsep kontrak, GraphQL, otorisasi dan komunikasi antar-service tetap mengacu materi.
 
 | Lapisan | Teknologi dari lab |
 |---|---|
