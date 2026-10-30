@@ -8,7 +8,7 @@ Setiap service punya satu tanggung jawab, di-deploy secara independen, dan menye
 |---|---|---|---|---|
 | Auth | [services/auth/](auth/README.md) | REST | OpenAPI 3.0.3 tersedia | Google OIDC/PKCE, JWT, JWKS, Client Credentials dasar |
 | Catalog | [services/catalog/](catalog/README.md) | GraphQL | SDL tersedia | Fondasi toko/produk kategori, query publik, update terproteksi dan API partner |
-| Order | `services/order/` | REST | OpenAPI 3.0.3 | Keranjang, pembuatan order, reservasi stok, status order |
+| Order | [services/order/](order/README.md) | REST | OpenAPI 3.0.3 tersedia, implementasi belum | Pembuatan order, reservasi stok, status order; keranjang tahap berikutnya |
 | Payment | `services/payment/` | REST + webhook | OpenAPI 3.0.3 | Transaksi Midtrans, verifikasi webhook, event pembayaran |
 
 Order dan Payment tidak saling memanggil secara sinkron. Keduanya berkomunikasi lewat event, lihat [katalog event](../docs/architecture/events.md) dan [ADR-0004](../docs/architecture/adr/0004-order-payment-event-driven.md).
