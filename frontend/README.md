@@ -38,7 +38,7 @@ Tombol Google membuka `/auth/login?ui=1`. Auth menyimpan origin tujuan tetap dal
 
 Login `/auth/login` tanpa `ui=1` tetap mengembalikan JSON pada callback untuk Postman dan pengujian sebelumnya. Google authorized redirect URI tetap `http://127.0.0.1:3001/auth/callback`; tidak perlu menambahkan port frontend untuk alur lokal ini.
 
-Hak seller ditentukan registry server, bukan form frontend. `myProducts` memfilter kepemilikan tersimpan sebelum pagination; mutation tetap memeriksa role, scope, serta pemilik produk. Akun buyer tidak dapat membuka fitur pengelolaan. Tidak ada akun atau token demo yang disertakan dalam bundle frontend.
+Hak seller ditentukan registry server, bukan form frontend. Usulan [ADR-0009](../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md) menggantinya dengan pengajuan seller dan persetujuan admin. `myProducts` memfilter kepemilikan tersimpan sebelum pagination; mutation tetap memeriksa role, scope, serta pemilik produk. Akun buyer tidak dapat membuka fitur pengelolaan. Tidak ada akun atau token demo yang disertakan dalam bundle frontend.
 
 Untuk enrollment seller Gmail yang diketahui, Auth juga menerima `GOOGLE_SELLERS_JSON` pada konfigurasi server: objek alamat Gmail ke ID pengguna internal pemilik toko. Alias ini hanya diperiksa setelah signature, issuer/audience, nonce, dan `email_verified` pada ID token Google valid. Alamat non-Gmail tidak memperoleh akses melalui alias ini. `ACCOUNTS_JSON` berdasarkan Google subject tetap lebih diprioritaskan; email bukan ID pengguna aplikasi. Setelah konfigurasi berubah, pengguna harus keluar dan login ulang agar JWT baru memuat role seller. Nilai enrollment akun nyata hanya disimpan di `.dev.vars` lokal yang diabaikan Git.
 

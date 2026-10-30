@@ -50,7 +50,7 @@ Fondasi [sesi 08](sesi-08-implementation.md) tersedia. Sesi 09 memiliki [kebutuh
 
 - [ ] Laporan gabungan format jurnal ([kerangka](../report/outline.md))
 - [ ] Demo sistem terintegrasi
-- [ ] Dokumen desain individual per anggota
+- [ ] Dokumen desain individual per anggota, satu komponen per anggota ([pembagian komponen](collaboration-plan.md#paket-kerja))
 
 ## Rubrik
 

@@ -54,10 +54,11 @@ Pada arsitektur akhir, public JWKS Auth tersedia untuk verifikasi JWT gateway da
 | Komponen | Protokol | Tanggung jawab | Data |
 |---|---|---|---|
 | API Gateway | HTTP | Pintu masuk publik tunggal, routing, pemeriksaan JWT yang disertakan, penyaringan credential partner, rate limit | Tidak ada data bisnis |
-| Auth Service | REST | Login OAuth2/OIDC, penerbitan JWT, JWKS, token Client Credentials | Pengguna, role, client |
+| Auth Service | REST | Login OAuth2/OIDC, penerbitan JWT, JWKS, token Client Credentials, pengajuan seller dan administrasi pengguna ([ADR-0009](adr/0009-seller-onboarding-and-order-completion.md)) | Pengguna, role, pengajuan seller, client |
 | Catalog Service | GraphQL | Toko, produk dengan atribut per kategori, stok, reservasi stok | Toko, produk, stok, reservasi, API key partner |
-| Order Service | REST | Order, snapshot harga, status dan orkestrasi stok; keranjang tahap berikutnya | Order, item order, idempotency key, outbox/inbox |
+| Order Service | REST | Order, snapshot harga, status dan orkestrasi stok, pengiriman dan penyelesaian order ([ADR-0009](adr/0009-seller-onboarding-and-order-completion.md)); keranjang tahap berikutnya | Order, item order, idempotency key, outbox/inbox |
 | Payment Service | REST + webhook | Transaksi Midtrans, payment URL, verifikasi webhook | Transaksi pembayaran, proyeksi buyerId, pekerjaan provider, outbox/inbox |
+| Frontend | HTTP | Antarmuka pembeli, seller dan admin; klien API yang sama dengan klien lain (FR-UI-*) | Tidak ada data bisnis |
 | Message broker | Event | Mengantarkan event antara Order dan Payment | Antrean event |
 | Neon Postgres | SQL over TLS | Penyimpanan data; isolasi akses per service | Tabel milik service masing-masing |
 
@@ -126,4 +127,4 @@ Catalog menyelesaikan race stok/expiry dalam transaksi lokal. Tidak ada klaim tr
 
 ## Keputusan yang Sudah Dipilih dan yang Masih Dibutuhkan
 
-TypeScript, Hono, GraphQL Yoga, Google OIDC, Neon, Cloudflare Workers/Queues serta kategori awal makanan/pakaian sudah dipilih sebagai baseline teknis. Frontend React/Vite tetap rencana tahap lanjut. Owner/reviewer anggota, detail checkout pada ADR-0006 dan kontrak seluruh fitur masih perlu review. Kontrak terstruktur sesi 08 mencakup operasi yang disediakan saat ini; kontrak sistem lengkap tetap mengikuti [rencana kolaborasi](../project/collaboration-plan.md).
+TypeScript, Hono, GraphQL Yoga, Google OIDC, Neon, Cloudflare Workers/Queues serta kategori awal makanan/pakaian sudah dipilih sebagai baseline teknis. Frontend React/Vite sudah tersedia dan masuk lingkup (FR-UI-*). Pembagian komponen anggota diusulkan di rencana kolaborasi; detail checkout pada ADR-0006 dan kontrak seluruh fitur masih perlu review. Kontrak terstruktur sesi 08 mencakup operasi yang disediakan saat ini; kontrak sistem lengkap tetap mengikuti [rencana kolaborasi](../project/collaboration-plan.md).

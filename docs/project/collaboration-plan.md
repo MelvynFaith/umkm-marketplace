@@ -43,7 +43,7 @@ Owner bertanggung jawab atas kode, migrasi, kontrak API, dokumentasi, dan penguj
 ## Urutan Sebelum Coding Bersama
 
 1. Review kebutuhan: tulis fitur dan batas MVP menggunakan ID SRS yang sudah ada; keputusan yang masih terbuka tetap draf.
-2. Pilih owner/reviewer dan review baseline stack, Google OIDC serta kategori awal yang sudah dicatat pada ADR-0007. Hosting/broker dipilih melalui [ADR-0005](../architecture/adr/0005-platform-hosting.md), tetapi belum di-deploy. Batas checkout dan detail event tetap proposal [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) untuk tahap Order/Payment.
+2. Setujui pembagian komponen di atas dan review baseline stack, Google OIDC serta kategori awal yang sudah dicatat pada ADR-0007. Hosting/broker dipilih melalui [ADR-0005](../architecture/adr/0005-platform-hosting.md), tetapi belum di-deploy. Batas checkout dan detail event tetap proposal [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) untuk tahap Order/Payment.
 3. Buka **PR kebutuhan dan kontrak dahulu**: SDL/OpenAPI awal, contoh request/respons/event, scope, format error, timeout, serta aturan idempotensi. Gunakan mock sesuai kontrak untuk mengerjakan service secara paralel.
 4. Setelah kontrak terkait direview, buat issue implementasi dengan ID kebutuhan, kriteria penerimaan, dependensi, owner, dan reviewer. Perubahan kontrak lintas service wajib direview pemilik service konsumen.
 5. Implementasikan di branch fitur, jalankan pengujian, lalu ajukan PR dengan bukti skenario sukses dan penolakan. Minimal satu reviewer lain dan CI lulus sebelum merge, sesuai [CONTRIBUTING](../../CONTRIBUTING.md).
@@ -54,7 +54,7 @@ Kesepakatan kebutuhan tidak harus menunggu seluruh dokumen sempurna. Selesaikan 
 
 | Waktu | Hasil yang dituju | Bukti review/integrasi |
 |---|---|---|
-| Sebelum sesi 10 | Rancangan gateway sesi 09 sepanjang 1 sampai 2 halaman; owner/reviewer, kebutuhan inti, route dan kontrak awal disepakati | PR dokumen, diagram gateway, tabel tanggung jawab, risiko single point of failure dan mitigasi |
+| Sebelum sesi 10 | Rancangan gateway sesi 09 sepanjang 1 sampai 2 halaman; pembagian komponen, kebutuhan inti, route dan kontrak awal disepakati | PR dokumen, diagram gateway, tabel tanggung jawab, risiko single point of failure dan mitigasi |
 | Sesi 10 | Alur minimum login → katalog → reservasi → order melalui gateway, dengan penyimpanan terpisah per service | Contoh request yang dapat diulang; akses lintas pemilik dan oversell ditolak |
 | Sesi 11 | Order dan Payment terhubung lewat event; payment URL tersedia; webhook, duplikasi event, cancel dan expiry ditangani | Uji integrasi dengan Midtrans Sandbox; service Payment yang sempat mati dapat melanjutkan event |
 | Sesi 12 | Code freeze: deployment stabil, kontrak API lengkap, README, environment placeholder, akun/data uji; akses diserahkan ke Kelompok E | Kelompok E dapat menjalankan contoh dari dokumentasi; Kelompok D menerima akses sistem C untuk pengujian |

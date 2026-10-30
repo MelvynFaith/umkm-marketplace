@@ -13,7 +13,7 @@ Kebijakan gateway sesi 09 merupakan rincian [kebutuhan GW9](../requirements/sesi
 
 | Pemilik | Data yang dikelola | Dilarang |
 |---|---|---|
-| Auth | Identitas pengguna, role, client aplikasi, material penerbit token | Mengambil role atau shopId yang dikirim klien sebagai otoritas |
+| Auth | Identitas pengguna, role, pengajuan seller, client aplikasi, material penerbit token | Mengambil role atau shopId yang dikirim klien sebagai otoritas |
 | Catalog | Toko, produk, stok, reservasi, API key partner | Membiarkan klien menentukan harga checkout atau toko pemilik sembarang |
 | Order | Order, snapshot item/harga, status, idempotency key pembeli | Membaca tabel Payment atau memanggil Payment sinkron |
 | Payment | Transaksi, buyerId dari event order, webhook, status pembayaran | Membaca tabel Order atau memanggil Order sinkron |
@@ -32,7 +32,7 @@ Setiap service memverifikasi token dan izin operasinya sendiri. Header identitas
 - Gateway menghasilkan `X-Correlation-ID` UUID dan meneruskannya ke service serta envelope event. Nilai dari klien hanya digunakan setelah validasi format/panjang; nilai invalid diganti.
 - Log memakai correlation ID dan tidak mencatat Authorization, API key, session cookie, secret, atau seluruh body webhook.
 - Token Bearer memakai `Authorization: Bearer <token>`. Partner memakai `X-API-Key`; API key tidak dikirim melalui URL.
-- Dokumen ini tidak menetapkan refresh token atau kontrak frontend; keduanya perlu keputusan terpisah.
+- Frontend memakai kontrak yang sama dengan klien lain (FR-UI-*); tidak ada endpoint khusus frontend. Refresh token belum ditetapkan.
 
 ## 3. Route Publik Melalui Gateway
 
@@ -45,7 +45,7 @@ Path berikut relatif terhadap URL gateway. Tidak ada route publik menuju `/inter
 | Gateway `/`, `/health` | Petunjuk/liveness gateway, bukan health Auth atau database |
 | `/auth/health`, `/catalog/health` | Gateway memetakan ke `/health` service terkait |
 | `/auth/*`, `/.well-known/jwks.json`, `/graphql`, `/partner/products/{id}/stock` | Kandidat integrasi awal; hanya pasangan method/path persis pada tabel yang diizinkan, bukan wildcard seluruh service |
-| `/orders*`, `/payments`, `/webhooks/midtrans` | Target berikutnya setelah service dan kontraknya tersedia/direview; pada kandidat awal route ini mendapat `404` |
+| `/orders*`, `/payments`, `/webhooks/midtrans`, `/seller-applications`, `/admin/*` | Target berikutnya setelah service dan kontraknya tersedia/direview; pada kandidat awal route ini mendapat `404` |
 | `/internal/*`, antrean/consumer | Tidak diterbitkan sebagai API publik gateway |
 
 | Method dan path | Tujuan | Kebijakan akses | Hasil utama |
@@ -64,13 +64,19 @@ Path berikut relatif terhadap URL gateway. Tidak ada route publik menuju `/inter
 | `GET /orders` | Order | Buyer hanya order sendiri; seller hanya order tokonya | `200` daftar berpaginasi |
 | `GET /orders/{id}` | Order | Pemilik buyer atau seller toko terkait | `200`; objek tidak terlihat menghasilkan `404` |
 | `POST /orders/{id}/cancel` | Order | Buyer pemilik, status masih dapat dibatalkan | `200`; transisi tidak sah `409` |
+| `POST /orders/{id}/ship` | Order | Seller pemilik toko order; hanya dari `PAID` | `200` status `SHIPPED`; transisi tidak sah `409` |
+| `POST /orders/{id}/complete` | Order | Buyer pemilik order; hanya dari `SHIPPED` | `200` status `COMPLETED`; transisi tidak sah `409` |
+| `POST /seller-applications` | Auth | Buyer JWT; satu pengajuan `PENDING` per pengguna | `201`; pengajuan aktif sudah ada `409` |
+| `GET /admin/seller-applications` | Auth | Admin JWT | `200` daftar berpaginasi |
+| `POST /admin/seller-applications/{id}/approve` atau `/reject` | Auth | Admin JWT; hanya dari `PENDING` | `200`; role berubah pada token berikutnya |
+| `POST /admin/users/{id}/suspend` | Auth | Admin JWT | `200`; pengguna tidak mendapat token baru |
 | `GET /payments?orderId=...` | Payment | Buyer JWT pemilik berdasarkan proyeksi buyerId | `200` status/aksi bayar atau `404` |
 | `POST /webhooks/midtrans` | Payment | Tanpa JWT pengguna; verifikasi notifikasi dilakukan Payment | `2xx` setelah penyimpanan aman; payload invalid ditolak |
 | `PATCH /partner/products/{id}/stock` | Catalog | API key valid, belum kedaluwarsa, scope write:stock, toko sesuai | `200` stok baru |
 
 Gateway memvalidasi JWT yang disertakan, termasuk pada route GraphQL publik. Token yang disertakan tetapi invalid menghasilkan `401`; jangan menurunkannya menjadi akses anonim. Callback login dan webhook mengikuti mekanisme autentikasinya sendiri, bukan dipaksa memakai JWT pengguna.
 
-Catalog memutuskan izin setiap resolver. Query publik tidak membuat mutation menjadi publik: mutation membutuhkan scope `write:catalog` dan kepemilikan toko. Gateway tidak mencoba menentukan seluruh izin hanya dengan membaca teks query.
+Catalog memutuskan izin setiap resolver. Query publik tidak membuat mutation menjadi publik: mutation membutuhkan scope `write:catalog` dan kepemilikan toko. Gateway tidak mencoba menentukan seluruh izin hanya dengan membaca teks query. Mutation `createShop` hanya untuk seller yang belum memiliki toko ([ADR-0009](adr/0009-seller-onboarding-and-order-completion.md)).
 
 Hash, expiry, scope, dan hubungan toko API key partner diverifikasi oleh Catalog sebagai pemilik registrinya. Gateway melakukan penyaringan awal dan rate limit tanpa membaca database Catalog langsung.
 

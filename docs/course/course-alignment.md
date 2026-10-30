@@ -2,7 +2,7 @@
 
 Dokumen ini memetakan materi [Web Service](https://webservice.philipus.my.id/) yang sudah diajarkan ke keputusan proyek. Tujuannya memastikan proyek tetap relevan dengan mata kuliah dan memudahkan penulisan laporan.
 
-**Terakhir ditinjau:** 2026-10-21 (sesi 08 dan lab 08 sudah terbit; lab 09 sampai 14 belum terbit).
+**Terakhir ditinjau:** 2026-10-30 (sesi 09 dan lab 09 sudah terbit; lab 10 sampai 14 belum terbit).
 
 ## Sesi Kuliah
 
@@ -16,6 +16,7 @@ Dokumen ini memetakan materi [Web Service](https://webservice.philipus.my.id/) y
 | [06](https://webservice.philipus.my.id/kuliah/sesi-06) | gRPC & Protocol Buffers | Tidak dipakai; aturan praktis "gRPC hanya internal" menjadi dasar penolakan di justifikasi | [ADR-0003](../architecture/adr/0003-katalog-graphql.md) |
 | [07](https://webservice.philipus.my.id/kuliah/sesi-07) | Perbandingan arsitektur, kerangka 4 pertanyaan | Kerangka wajib untuk justifikasi protokol di laporan 4.3 | C-06, [ADR-0003](../architecture/adr/0003-katalog-graphql.md) |
 | [08](https://webservice.philipus.my.id/kuliah/sesi-08) | OAuth2, API key, mTLS, kick-off proyek | Authorization Code + PKCE, Client Credentials, API key partner, mTLS opsional | NFR-SEC-*, [rancangan keamanan](../security/rancangan-keamanan-awal.md) |
+| [09](https://webservice.philipus.my.id/kuliah/sesi-09) | API gateway & reverse proxy: routing, rate limit, autentikasi di tepi, aggregation, BFF, risiko SPOF | Gateway tipis di depan semua service; service tetap memverifikasi token dan izin per data | [rancangan gateway](../architecture/gateway-design.md), [ADR-0008](../architecture/adr/0008-session-09-gateway.md) |
 
 ### Kerangka 4 Pertanyaan (Sesi 07)
 
@@ -38,7 +39,7 @@ Dipakai untuk setiap keputusan protokol:
 | [06](https://webservice.philipus.my.id/praktikum/lab-06.html) | gRPC & Protocol Buffers | `@grpc/grpc-js`, `@grpc/proto-loader`, Render, Postman gRPC | Tidak dipakai; dapat dipertimbangkan untuk Order ke Catalog jika volume tinggi |
 | [07](https://webservice.philipus.my.id/praktikum/lab-07.html) | OAuth2 | GitHub OAuth App, Authorization Code, `jsonwebtoken`, proteksi di context Apollo | Dasar Auth Service (FR-AUTH-*) |
 | [08](https://webservice.philipus.my.id/praktikum/lab-08.html) | API Gateway sederhana | Express, `http-proxy-middleware` 3.x, `express-rate-limit`, `X-API-Key`; alternatif Cloudflare Workers + Wrangler | Gateway wajib (C-02), rate limit `429` (NFR-PERF-01), struktur folder per service |
-| 09 | Memecah aplikasi menjadi microservices | Belum terbit | Pembagian service final |
+| [09](https://webservice.philipus.my.id/praktikum/lab-09.html) | Memecah aplikasi menjadi microservices | Express, database per service, `POST /products/:id/reserve` dengan timeout 2 detik, snapshot harga, `503` saat service mati | Kepemilikan data per service ([kontrak](../architecture/contracts.md#1-pemilik-data-dan-akses)), reservasi stok FR-CAT-06, snapshot harga FR-ORD-02 |
 | 10 | Komunikasi antar service via message queue | Belum terbit (lab 01 menyebut Cloudflare) | Broker untuk AR-02 ([ADR-0005](../architecture/adr/0005-platform-hosting.md)) |
 | 11 | Dokumentasi API otomatis (OpenAPI/Swagger) | Belum terbit | NFR-DOC-01, NFR-DOC-05 |
 | 12 | Automated testing & monitoring API | Belum terbit | NFR-TEST-01, NFR-OBS-03 |
@@ -49,6 +50,14 @@ Dipakai untuk setiap keputusan protokol:
 ## Stack yang Diajarkan
 
 Tabel berikut mencatat teknologi yang diajarkan, bukan daftar dependensi kode saat ini. Baseline proyek dipilih pada [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md): TypeScript, Hono, GraphQL Yoga, Google OIDC dan Neon serverless driver. Hosting/broker mengikuti ADR-0005. Perbedaan framework dijelaskan pada laporan, sementara konsep kontrak, GraphQL, otorisasi dan komunikasi antar-service tetap mengacu materi.
+
+Hasil pemeriksaan kesesuaian stack (2026-10-30):
+
+- Topik mewajibkan GraphQL sebagai protokol, bukan library tertentu. GraphQL Yoga memenuhi AR-01, dan Apollo Sandbox tetap dapat dipakai karena introspection aktif.
+- Lab 04 mewajibkan Apollo Server dan Render untuk lab itu saja; halaman lab tidak mengaitkannya dengan proyek kelompok.
+- Sesi 08 mengizinkan deployment di Render, Vercel, atau Cloudflare dan tidak mewajibkan protokol tertentu. Lab 08 menyediakan opsi Cloudflare Workers, dan lab 13 mencakup deployment Edge.
+- Cloudflare Queues tersedia pada paket gratis sejak Februari 2026 (10.000 operasi per hari).
+- Konsekuensi: lab 09 sampai 14 memakai Express, sehingga setiap materi lab perlu diterjemahkan ke Workers. Laporan bagian 4.2 menjelaskan alasan pemilihan stack.
 
 | Lapisan | Teknologi dari lab |
 |---|---|
@@ -63,4 +72,5 @@ Tabel berikut mencatat teknologi yang diajarkan, bukan daftar dependensi kode sa
 ## UAS
 
 - **Praktikum (kelompok):** demo sistem terintegrasi dengan minimal 2 service, gateway, dan komunikasi asinkron.
+- **Pembagian komponen:** halaman praktikum menyatakan setiap anggota bertanggung jawab atas satu komponen dan mendokumentasikannya secara individual (C-11). Usulan pembagian ada di [rencana kolaborasi](../project/collaboration-plan.md#paket-kerja).
 - **Kuliah (individual):** setiap mahasiswa memilih satu komponen atau service dari proyek kelompok dan menulis dokumen desain individual: pilihan protokol, strategi keamanan, dan trade-off arsitektur. ADR di repository ini menjadi bahan utamanya.

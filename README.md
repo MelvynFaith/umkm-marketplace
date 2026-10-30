@@ -20,6 +20,7 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 | Catalog Service | GraphQL Yoga | Query publik, introspection dan keamanan update produk tersedia |
 | Order Service | REST | Direncanakan |
 | Payment Service | REST + webhook | Direncanakan |
+| Frontend | React + Vite | Katalog publik, login Google dan pengelolaan produk seller tersedia; checkout dan halaman admin direncanakan |
 | Message broker | Cloudflare Queues | Dipilih untuk tahap berikutnya; belum diimplementasikan |
 | Database | PostgreSQL (Neon) | Migrasi dan query publik Catalog melalui Neon asli terverifikasi lokal pada 2026-10-26 |
 
@@ -112,9 +113,11 @@ Baca [CONTRIBUTING.md](CONTRIBUTING.md) untuk alur branch, format commit, dan pr
 
 ## Anggota Kelompok D
 
-| Nama | NIM |
-|---|---|
-| Benaya Nathanael Yeroham | 5803024008 |
-| Efraim Melvyn Rafelino Lahai | 5803024009 |
-| Benedictus Erlangga | 5803024011 |
-| Bambang Herlambang | 5803024019 |
+| Nama | NIM | Komponen (usulan) |
+|---|---|---|
+| Benaya Nathanael Yeroham | 5803024008 | Payment Service |
+| Efraim Melvyn Rafelino Lahai | 5803024009 | Order Service |
+| Benedictus Erlangga | 5803024011 | Catalog Service |
+| Bambang Herlambang | 5803024019 | Auth Service + API Gateway |
+
+Pembagian komponen menunggu persetujuan anggota; lihat [rencana kolaborasi](docs/project/collaboration-plan.md).
