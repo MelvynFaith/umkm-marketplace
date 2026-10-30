@@ -1,6 +1,6 @@
 # Arsitektur Sistem
 
-> **Status:** Rancangan target sistem lengkap, diimplementasikan bertahap. Baseline Cloudflare Workers/Queues mengikuti [ADR-0005](adr/0005-platform-hosting.md) dan stack mengikuti [ADR-0007](adr/0007-stack-and-session-08-scope.md). Fokus sesi 09 adalah review [kebutuhan gateway](../requirements/sesi-09-gateway.md), [rancangan gateway](gateway-design.md) dan kontrak. Auth/Catalog/frontend sesi 08 tersedia; gateway lokal masih kandidat/prototipe. Order/Payment, queue dan deployment terpadu tetap tahap berikutnya.
+> **Status:** Rancangan target sistem lengkap, diimplementasikan bertahap. Baseline Cloudflare Workers/Queues mengikuti [ADR-0005](adr/0005-platform-hosting.md) dan stack mengikuti [ADR-0007](adr/0007-stack-and-session-08-scope.md). Kebutuhan/parameter tetap draf untuk review kelompok. Gateway Auth/Catalog tersedia lokal dan [online](../project/deployment-cloudflare.md); Order/Payment, queue dan integrasi sistem lengkap mengikuti tahap berikutnya.
 
 **Diperbarui:** 2026-10-30. Diagram menunjukkan target, bukan bukti semua komponen telah tersedia. Acuan: [SRS](../requirements/srs.md), [kriteria penerimaan](../requirements/acceptance-criteria.md), [kontrak](contracts.md), [rancangan gateway sesi 09](gateway-design.md).
 

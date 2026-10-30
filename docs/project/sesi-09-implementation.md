@@ -66,6 +66,10 @@ CI menyiapkan key/credential development acak dengan `npm run setup`, menjalanka
 - Setelah memperbaiki pendaftaran redirect URI port 3000, pengguna mengonfirmasi login Google melalui frontend lokal berhasil. Bukti tahap ini adalah konfirmasi manual pengguna, bukan pemeriksaan JWT atau sesi browser oleh skrip. Role seller, akses toko dan perubahan produk menggunakan JWT hasil login tersebut belum diverifikasi pada tahap ini; tes ownership otomatis memakai store memory tetap terpisah.
 - Metadata tanpa token tersimpan lokal pada `.local/gateway-week09-verification.json` dan `.local/gateway-week09-browser-verification.json`. Hasil ini tidak membuktikan batas CPU/biaya, redundansi atau deployment cloud sesi 09.
 
+### Hasil Online 2026-10-30
+
+Gateway berhasil di-deploy dan website tetap pada alamat semula. Verifikasi browser online lulus untuk katalog, Swagger health Auth, dan introspection Apollo melalui gateway. Postman publik/layanan lulus 8 request dan 15 assertion. API Cloudflare mengonfirmasi ingress dan preview Auth/Catalog dinonaktifkan, tanpa custom domain langsung. Redirect login memakai callback gateway yang sudah didaftarkan; penyelesaian Google login online belum diuji manual. Metadata lokal ada di `.local/cloudflare-production/gateway-browser-verification.json` dan `gateway-ingress-verification.json`.
+
 ## Batas dan Tahap Berikutnya
 
 - Order, Payment, reservasi, webhook Midtrans, queue dan load balancing tingkat aplikasi belum diimplementasikan.
@@ -73,5 +77,5 @@ CI menyiapkan key/credential development acak dengan `npm run setup`, menjalanka
 - Health gateway hanya membuktikan prosesnya merespons. Health upstream juga bukan bukti login Google/database berhasil.
 - Kuota 20 request per 10 detik perlu dievaluasi terhadap beban kelompok. Ada batas fixed window dan kuota NAT; target performa belum dinyatakan tercapai.
 - Login Google melalui gateway telah dikonfirmasi berhasil secara manual oleh pengguna. Akun/role lain serta alur seller dengan token login asli masih perlu diperiksa. Pada lingkungan baru, callback tetap harus didaftarkan persis; kode tidak mengubah konfigurasi provider.
-- URL, kredensial dan deployment online sesi 08 tetap memakai konfigurasi yang sudah ada; mode lokal tidak memigrasikan website online.
-- Deployment terpadu perlu memigrasikan callback/endpoint dan menutup seluruh ingress publik service internal. Gangguan platform dan rollback produksi belum diuji.
+- Gateway Auth/Catalog sudah dipublikasikan online; frontend/Swagger/Apollo memakai gateway dan URL langsung service lama ditutup. Website, signing key dan data Neon dipertahankan. Panduan dan batasnya ada di [deployment Cloudflare](deployment-cloudflare.md).
+- Pendaftaran callback gateway online telah dikonfirmasi pengguna; penyelesaian login Google pada gateway online masih memerlukan uji browser asli. Gangguan platform dan rollback produksi belum diuji.

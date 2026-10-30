@@ -1,6 +1,6 @@
 # Postman - Fondasi Sesi 08
 
-Koleksi ini menguji API Auth dan Catalog yang sudah tersedia, tanpa gateway. Tersedia environment lokal dan deployment online sesi 08. Laporan PDF tidak diubah.
+Koleksi ini menguji API Auth dan Catalog yang sudah tersedia. Environment lokal sesi 08 mengakses service langsung, sedangkan environment online memakai gateway sesi 09. Variabel collection `auth_health_path`/`catalog_health_path` default ke `/health` untuk lokal; environment online menggantinya dengan `/auth/health` dan `/catalog/health`. Laporan PDF tidak diubah.
 
 ## Jalankan Otomatis
 
@@ -27,7 +27,7 @@ JWT demo berlaku 15 menit. Jalankan prepare lagi dan import ulang ketika token k
 ## Environment Deployment Online
 
 1. Import [koleksi](sesi-08.postman_collection.json) dan [environment online](sesi-08.online.postman_environment.json).
-2. Pilih environment **UMKM Sesi 08 - Deployment Online** di Postman.
+2. Pilih environment **UMKM Auth Catalog - Gateway Online Sesi 09** di Postman.
 3. Jalankan folder **00 Kesiapan** dan **01 Catalog Publik** terlebih dahulu. Keduanya tidak memerlukan kredensial.
 
 `auth_base_url` dan `catalog_base_url` sudah menunjuk deployment Cloudflare Workers, tanpa garis miring di akhir. URL Catalog tidak memakai akhiran `/graphql` karena koleksi menambahkannya pada request GraphQL.
@@ -95,7 +95,7 @@ Pada konfigurasi awal, akun Google baru adalah buyer. Seller Google harus diprov
 
 Koleksi memerlukan data seed `p-1` pada `shop-d` dan `p-2` pada `shop-other`. Mutation menggunakan harga/stok yang sama dengan nilai saat snapshot, bukan angka tetap. Jalankan pada lingkungan pengujian tanpa proses lain yang mengubah kedua produk bersamaan; mode ini tidak disiapkan untuk database produksi. Untuk Neon yang baru disiapkan, jalankan migrasi sesuai README Catalog.
 
-Koleksi hanya mencakup operasi sesi 08 yang telah dibuat. Tidak ada simulasi gateway, Order/Payment, reserve/commit/release, atau refresh token.
+Koleksi mencakup operasi Auth/Catalog sesi 08 yang kini juga dapat dijalankan melalui gateway online sesi 09. Tidak ada simulasi Order/Payment, reserve/commit/release atau refresh token. Penghitung kuota gateway aktif; jika beberapa percobaan berdekatan mendapat `429`, ikuti `Retry-After` sebelum mengulang.
 
 ## Hasil Verifikasi dan Batas Tooling
 

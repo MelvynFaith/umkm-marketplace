@@ -234,14 +234,14 @@ test('seller form rejects negative prices and confirms discarding changes', asyn
   await expect(page.getByRole('status')).toHaveCount(0);
 });
 
-test('API docs publish actual OpenAPI and SDL contracts with production and local endpoints', async ({ page }) => {
+test('API docs publish actual local-service OpenAPI and SDL contracts', async ({ page }) => {
   const response = await page.request.get('/api-docs/generated/openapi.json');
   expect(response.status()).toBe(200);
   const contract = await response.json();
   expect(contract.openapi).toBe('3.0.3');
   expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/token', '/health'].sort());
-  expect(contract.servers[0].url).toBe('https://umkm-d-auth-sesi08.bambangh31-umkm-d.workers.dev');
-  expect(contract.servers[1].url).toBe('http://127.0.0.1:3001');
+  expect(contract.servers).toHaveLength(1);
+  expect(contract.servers[0].url).toBe('http://127.0.0.1:3001');
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');
   expect(await sdl.text()).toContain('myProducts(first: Int = 20');
   await page.goto('/api-docs/');

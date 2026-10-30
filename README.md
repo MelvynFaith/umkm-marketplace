@@ -2,7 +2,7 @@
 
 Proyek kelompok **Kelompok D** untuk mata kuliah **Web Service** (pembangun sistem) dan **Software Testing** (penguji sistem Kelompok C: reservasi klinik/layanan kesehatan). Sistem marketplace Kelompok D diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
-> **Status:** Auth, Catalog dan frontend sesi 08 tersedia. Kode gateway sesi 09 tersedia untuk pengembangan lokal, dengan [kebutuhan](docs/requirements/sesi-09-gateway.md), [rancangan](docs/architecture/gateway-design.md), kontrak dan [catatan verifikasi](docs/project/sesi-09-implementation.md). Requirements/parameter tetap draf untuk review kelompok. Reservasi, Order/Payment, queue dan deployment gateway terpadu mengikuti tahap berikutnya.
+> **Status:** Gateway sesi 09 tersedia lokal dan online di depan Auth/Catalog, dengan [kebutuhan](docs/requirements/sesi-09-gateway.md), [rancangan](docs/architecture/gateway-design.md), kontrak serta [panduan deployment](docs/project/deployment-cloudflare.md). Requirements/parameter tetap draf untuk review kelompok. Reservasi, Order/Payment dan queue mengikuti tahap berikutnya.
 
 ## Ringkasan Sistem
 
@@ -105,7 +105,7 @@ Pada 2026-10-26, migrasi melalui koneksi direct Neon berhasil membuat `catalog_s
 
 Login Google asli melalui browser juga berhasil: Auth menerima callback HTTP 200 setelah validasi OAuth/PKCE dan menerbitkan JWT aplikasi. `npm run verify:google -- buyer` dan `npm run verify:google -- seller` memvalidasi JWT hasil login asli lalu memeriksa akses pada Catalog Neon. Buyer dapat membaca tetapi mutation ditolak; seller dapat memperbarui harga produk miliknya ke nilai semula, sedangkan produk toko lain ditolak. Mutation anonim ditolak `UNAUTHENTICATED`, akses tulis tanpa izin ditolak `FORBIDDEN`, dan token rusak ditolak HTTP 401. Harga kedua produk tetap sama dan query publik tetap tersedia. Pemetaan seller sementara sudah dipulihkan ke registry awal dan Auth dimulai ulang; token yang terbit tetap mengikuti expiry maksimal 15 menit. Isolasi akses database per role belum diuji.
 
-Gateway sesi 09 ditambahkan secara lokal. Order/Payment, reserve/commit/release, queue dan deployment publik terpadu melalui gateway belum dibuat. Sistem lengkap ditargetkan siap saat **code freeze sesi 12**.
+Gateway sesi 09 tersedia lokal dan online untuk Auth/Catalog. Order/Payment, reserve/commit/release dan queue belum dibuat. Sistem lengkap ditargetkan siap saat **code freeze sesi 12**.
 
 ## Kontribusi
 

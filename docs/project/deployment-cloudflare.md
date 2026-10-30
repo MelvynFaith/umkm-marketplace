@@ -1,18 +1,19 @@
-# Deployment Cloudflare Sesi 08
+# Deployment Cloudflare - Gateway Sesi 09
 
-Status: Auth, Catalog dan frontend berhasil di-deploy pada 26 Oktober 2026 dari checkout branch frontend, tanpa mengubah `main`. Sebanyak 17 pemeriksaan API production lulus. Pemeriksaan browser membaca dua produk dari Neon tanpa error JavaScript dan tanpa overflow horizontal pada viewport mobile. Callback HTTPS sudah ditambahkan ke Google OAuth oleh pengguna; penyelesaian login Google asli pada domain online belum diverifikasi.
+Status: fondasi sesi 08 yang dipublikasikan pada 26 Oktober 2026 dimigrasikan ke gateway pada 30 Oktober 2026. Gateway menjadi pintu API publik; Auth/Catalog tetap memakai nama Worker lama tetapi akses publik langsung dan preview dinonaktifkan. Alamat website, data Neon, signing key, registry akun dan credential partner/layanan dipertahankan. Pengguna telah mengonfirmasi callback gateway online ditambahkan ke Google; login Google online melalui gateway tetap memerlukan uji browser asli.
 
 ## URL Aktif
 
-> **Pemeriksaan 2026-10-30:** URL Auth dan Catalog di bawah mengembalikan `404` dengan `error code: 1042`. Hanya halaman frontend yang terbuka, sehingga katalog online tidak dapat memuat data. Deployment perlu diperiksa ulang oleh pemilik akun Cloudflare.
+> **Verifikasi setelah migrasi 2026-10-30:** katalog frontend memuat data melalui gateway; Swagger menjalankan health Auth dan Apollo berhasil introspection. Postman online publik/layanan lulus 8 request dan 15 assertion tanpa kegagalan. API Cloudflare mengonfirmasi ingress dan preview Auth/Catalog nonaktif serta tidak ada custom domain langsung untuk kedua backend. Respons `404` pada URL service lama kini disengaja. Login Google online sampai selesai masih menunggu uji manual.
 
 | Komponen | URL |
 |---|---|
 | Website | [Pasar UMKM](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev) |
-| Auth | [Health Auth](https://umkm-d-auth-sesi08.bambangh31-umkm-d.workers.dev/health) |
-| Catalog | [Health Catalog](https://umkm-d-catalog-sesi08.bambangh31-umkm-d.workers.dev/health) |
+| Gateway | [Health gateway](https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/health) |
+| Auth melalui gateway | [Health Auth](https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/auth/health) |
+| Catalog melalui gateway | [Health Catalog](https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/catalog/health) |
 
-Endpoint GraphQL adalah `https://umkm-d-catalog-sesi08.bambangh31-umkm-d.workers.dev/graphql`, memakai POST. Hasil verifikasi dan waktu deployment disimpan di `.local/cloudflare-production/`. Pemeriksaan production mencakup read publik, JWT layanan, penolakan mutation anonim/layanan, API key partner lintas toko, CORS, dan callback produksi. Uji tulis partner memakai stok semula; harga dan stok publik dipastikan tetap sama.
+Endpoint GraphQL adalah `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/graphql`, memakai POST. Frontend, Swagger dan Apollo memakai gateway yang sama. URL publik langsung Auth/Catalog sesi 08 sudah ditutup dan menghasilkan `404`; ini bukan tanda service internal mati. Metadata deployment disimpan di `.local/cloudflare-production/`. Hasil 17 pemeriksaan sebelumnya adalah verifikasi sesi 08; hasil gateway dicatat terpisah dan tidak dinyatakan sebagai login Google atau uji tulis yang belum dilakukan.
 
 ## Login dan Persiapan
 
@@ -21,11 +22,14 @@ Gunakan Node.js 24, lalu dari root repository:
 ```powershell
 npx wrangler login
 npm run deploy:prepare
+npm run deploy:gateway:prepare
 ```
 
 Login harus menggunakan metode yang terhubung ke akun Cloudflare tujuan. Login GitHub untuk Cloudflare tidak mengubah author commit Git, dan deployment manual tidak memerlukan integrasi GitHub pada repo kelompok. Jika ada beberapa akun Cloudflare yang dapat diakses, tetapkan `CLOUDFLARE_ACCOUNT_ID` secara eksplisit sebelum prepare. Akun perlu memiliki subdomain Workers yang sudah disiapkan.
 
 Prepare membaca daftar akun dan subdomain melalui API resmi Cloudflare. Kredensial OAuth hanya dipakai dalam proses, tidak dicetak. Konfigurasi terisi, key JWT production baru, session secret, credential client layanan, API key partner, dan salinan credential Google/Neon disimpan di `.local/cloudflare-production/` yang diabaikan Git. Signing key dan session secret lokal tidak dipakai untuk production. Menjalankan prepare kembali mempertahankan key production yang sudah dibuat.
+
+`deploy:gateway:prepare` memigrasikan konfigurasi deployment sesi 08 yang sudah disiapkan, menyimpan backup metadata/konfigurasi lama di `session08-backup/`, lalu membuat konfigurasi gateway serta menutup ingress Auth/Catalog. Signing key dan secret production tidak diganti. Setelah mode gateway tercatat, `deploy:prepare` juga mempertahankan mode itu agar redeploy biasa tidak membuka kembali ingress service internal. Mesin baru tetap membutuhkan konfigurasi privat pengelola; clone repository saja tidak menyediakan secret.
 
 Template yang dibagikan tidak berisi credential:
 
@@ -41,21 +45,22 @@ Catalog production memakai Neon yang sudah digunakan pada pengujian lokal. Ini b
 npm run deploy:cloudflare
 ```
 
-Script membangun frontend dengan URL HTTPS Auth dan Catalog hasil prepare, memvalidasi bundle ketiga Worker dengan dry-run, lalu deploy Auth, Catalog, dan frontend. Secret dikirim melalui `--secrets-file`, terpisah dari source dan bundle browser. Template development tidak diubah. Tidak ada commit, push, merge, atau perubahan plan berbayar yang dijalankan oleh script.
+Script membangun frontend/dokumentasi dengan URL gateway, memvalidasi empat bundle dengan dry-run, lalu deploy gateway, Auth, Catalog dan frontend. Secret dikirim melalui `--secrets-file`, terpisah dari bundle browser. Gateway memakai Durable Object SQLite untuk counter kuota dan service bindings untuk backend. Tidak ada migrasi ulang/reset Neon, rotasi signing key, commit, push, merge atau perubahan plan berbayar melalui script.
 
 Nama Worker:
 
 | Komponen | Nama |
 |---|---|
+| Gateway publik | `umkm-d-gateway-sesi09` |
 | Auth | `umkm-d-auth-sesi08` |
 | Catalog | `umkm-d-catalog-sesi08` |
 | Frontend static assets | `umkm-d-frontend-sesi08` |
 
-Prepare menampilkan URL callback HTTPS yang harus ditambahkan ke Google Auth Platform, Clients, Authorized redirect URIs. Pertahankan callback lokal yang sudah ada. Callback production tetap memakai path `/auth/callback` di Worker Auth. `FRONTEND_ORIGIN` dan origin CORS Catalog dibatasi ke frontend production.
+Callback production adalah `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/auth/callback`; gateway meneruskannya ke Auth. Pengguna telah mengonfirmasi URI ini ditambahkan dan disimpan. Issuer JWT tetap memakai identifier Auth sesi 08 agar identitas token konsisten; identifier issuer tidak berarti URL tersebut masih merupakan ingress publik. JWKS diakses melalui gateway/binding. `FRONTEND_ORIGIN` tetap website yang sama; CORS gateway mengizinkan website dan Apollo Sandbox.
 
 Setelah deploy, periksa halaman katalog, health Auth/Catalog, public JWKS, GraphQL publik, penolakan token invalid, dan login Google melalui frontend. Health saja bukan bukti koneksi database atau alur login sudah berhasil. Pengujian akses seller tetap memerlukan login baru dengan akun yang diprovisi server.
 
-Gateway lengkap, reservasi, Order/Payment dan queue belum termasuk deployment ini. Ini adalah publikasi fondasi Auth/Catalog dan antarmuka frontend yang sudah tersedia.
+Reservasi, Order/Payment dan queue belum termasuk deployment ini. Bukti health, query publik, penolakan token dan client credentials tidak menggantikan pengujian Google asli, seller/partner, performa dan failover produksi. Pengguna yang masih membuka bundle website lama perlu refresh agar endpoint API berubah ke gateway.
 
 ## Referensi
 

@@ -4,7 +4,7 @@
 
 Dokumen ini membagi pekerjaan berdasarkan batas service. Nama owner dan reviewer ditentukan bersama, bukan dianggap sudah disepakati. Dasarnya adalah [SRS](../requirements/srs.md), [kriteria penerimaan](../requirements/acceptance-criteria.md), [arsitektur](../architecture/overview.md), dan [kontrak antar-service](../architecture/contracts.md).
 
-Fondasi [sesi 08](sesi-08-implementation.md) sudah tersedia. Fokus sesi 09 adalah review [kebutuhan gateway](../requirements/sesi-09-gateway.md), [rancangan](../architecture/gateway-design.md) dan kontrak; gateway lokal tetap kandidat/prototipe. Stack/provider/platform mengikuti baseline [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md); ini tidak menyelesaikan kontrak seluruh sistem atau penugasan anggota.
+Fondasi [sesi 08](sesi-08-implementation.md) sudah tersedia. Fokus sesi 09 adalah review [kebutuhan gateway](../requirements/sesi-09-gateway.md), [rancangan](../architecture/gateway-design.md) dan kontrak; gateway Auth/Catalog sudah tersedia lokal dan online; ini tidak menandakan seluruh rancangan disetujui. Stack/provider/platform mengikuti baseline [ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md); ini tidak menyelesaikan kontrak seluruh sistem atau penugasan anggota.
 
 ## Paket Kerja
 
@@ -12,7 +12,7 @@ Fondasi [sesi 08](sesi-08-implementation.md) sudah tersedia. Fokus sesi 09 adala
 
 | Paket | Lingkup sisa pekerjaan | Ketergantungan kontrak | Owner |
 |---|---|---|---|
-| Auth + Gateway | Database pengguna, pengajuan seller dan endpoint admin ([ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md)), scope Client Credentials `reserve:stock`/`commit:stock`/`release:stock`, route gateway Order/Payment/webhook, deployment gateway dan penutupan ingress service internal | Semua service menyepakati klaim token, route, serta format error | Bambang Herlambang |
+| Auth + Gateway | Database pengguna, pengajuan seller dan endpoint admin ([ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md)), scope Client Credentials `reserve:stock`/`commit:stock`/`release:stock`, route gateway Order/Payment/webhook, pemeliharaan deployment gateway dan ingress service internal (Auth/Catalog sudah ditutup) | Semua service menyepakati klaim token, route, serta format error | Bambang Herlambang |
 | Catalog | `createShop`, create/delete produk, API reservasi internal dengan TTL dan transisi atomik (FR-CAT-06), endpoint admin API key partner (FR-PTR-03) | Order menyepakati harga, ID reservasi, pelepasan/konfirmasi stok dan idempotensi | Benedictus Erlangga |
 | Order | API order, idempotency key, orkestrasi reserve/commit/release, snapshot harga, state machine termasuk `SHIPPED`/`COMPLETED`, outbox dan relay ke Queues, consumer event payment dengan inbox, Cron expiry dan penyelesaian otomatis | Catalog untuk reservasi; Payment untuk event | Efraim Melvyn Rafelino Lahai |
 | Payment | Midtrans Sandbox (Snap, Status API), verifikasi webhook, consumer `order.created` dengan inbox, outbox event payment, pekerjaan provider yang dapat diulang, rekonsiliasi pembayaran terlambat | Order menyepakati payload dan transisi event; gateway menyepakati route webhook | Benaya Nathanael Yeroham |
@@ -43,7 +43,7 @@ Owner bertanggung jawab atas kode, migrasi, kontrak API, dokumentasi, dan penguj
 ## Urutan Sebelum Coding Bersama
 
 1. Review kebutuhan: tulis fitur dan batas MVP menggunakan ID SRS yang sudah ada; keputusan yang masih terbuka tetap draf.
-2. Setujui pembagian komponen di atas dan review baseline stack, Google OIDC serta kategori awal yang sudah dicatat pada ADR-0007. Hosting/broker dipilih melalui [ADR-0005](../architecture/adr/0005-platform-hosting.md), tetapi belum di-deploy. Batas checkout dan detail event tetap proposal [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) untuk tahap Order/Payment.
+2. Setujui pembagian komponen di atas dan review baseline stack, Google OIDC serta kategori awal yang sudah dicatat pada ADR-0007. Hosting/broker dipilih melalui [ADR-0005](../architecture/adr/0005-platform-hosting.md), gateway Auth/Catalog sudah di-deploy, sedangkan broker belum. Batas checkout dan detail event tetap proposal [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) untuk tahap Order/Payment.
 3. Buka **PR kebutuhan dan kontrak dahulu**: SDL/OpenAPI awal, contoh request/respons/event, scope, format error, timeout, serta aturan idempotensi. Gunakan mock sesuai kontrak untuk mengerjakan service secara paralel.
 4. Setelah kontrak terkait direview, buat issue implementasi dengan ID kebutuhan, kriteria penerimaan, dependensi, owner, dan reviewer. Perubahan kontrak lintas service wajib direview pemilik service konsumen.
 5. Implementasikan di branch fitur, jalankan pengujian, lalu ajukan PR dengan bukti skenario sukses dan penolakan. Minimal satu reviewer lain dan CI lulus sebelum merge, sesuai [CONTRIBUTING](../../CONTRIBUTING.md).

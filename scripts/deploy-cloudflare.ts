@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
@@ -26,9 +26,53 @@ async function run(script: string, args: string[], env: NodeJS.ProcessEnv = comm
 const wrangler = (...args: string[]) => run('node_modules/wrangler/bin/wrangler.js', args);
 async function save(name: string, value: unknown) { await writeFile(resolve(directory, name), JSON.stringify(value, null, 2) + '\n'); }
 async function json<T>(name: string): Promise<T> { return JSON.parse(await readFile(resolve(directory, name), 'utf8')) as T; }
-interface State { accountId: string; authUrl: string; catalogUrl: string; frontendUrl: string }
+interface State { accountId: string; authUrl: string; catalogUrl: string; frontendUrl: string; gatewayUrl?: string; issuer?: string }
+
+async function prepareGateway() {
+  required(existsSync(resolve(directory, 'state.json')), 'SESSION08_DEPLOYMENT_REQUIRED');
+  const old = await json<State>('state.json');
+  const oldAuth = await json<any>('auth.wrangler.json');
+  const issuer = old.issuer || oldAuth.vars.JWT_ISSUER;
+  required(issuer && old.accountId && old.frontendUrl, 'PRODUCTION_METADATA_REQUIRED');
+  const frontend = new URL(old.frontendUrl);
+  required(frontend.protocol === 'https:' && frontend.hostname.startsWith('umkm-d-frontend-sesi08.'), 'PRODUCTION_FRONTEND_MISMATCH');
+  const gatewayUrl = `https://${frontend.hostname.replace('umkm-d-frontend-sesi08.', 'umkm-d-gateway-sesi09.')}`;
+  const authSecrets = await json<any>('auth.secrets.json');
+  const catalogSecrets = await json<any>('catalog.secrets.json');
+  required(authSecrets.JWT_PUBLIC_JWK === catalogSecrets.JWT_PUBLIC_JWK, 'PRODUCTION_KEYS_MISMATCH');
+  const backup = resolve(directory, 'session08-backup');
+  if (!existsSync(backup)) {
+    await mkdir(backup, { recursive: true });
+    for (const file of ['state.json', 'auth.wrangler.json', 'catalog.wrangler.json', 'frontend.wrangler.json'])
+      await copyFile(resolve(directory, file), resolve(backup, file));
+  }
+  const state: State = { ...old, gatewayUrl, issuer, authUrl: gatewayUrl, catalogUrl: gatewayUrl };
+  for (const service of ['auth', 'catalog']) {
+    const config = JSON.parse(await readFile(resolve(root, `services/${service}/wrangler.production.jsonc`), 'utf8'));
+    config.main = resolve(root, `services/${service}/src/index.ts`);
+    config.account_id = state.accountId;
+    config.workers_dev = false;
+    config.preview_urls = false;
+    config.vars.JWT_ISSUER = issuer;
+    config.vars.ALLOWED_ORIGINS = state.frontendUrl;
+    if (service === 'auth') { config.vars.OAUTH_CALLBACK_URL = gatewayUrl + '/auth/callback'; config.vars.FRONTEND_ORIGIN = state.frontendUrl; }
+    await save(`${service}.wrangler.json`, config);
+  }
+  const gateway = JSON.parse(await readFile(resolve(root, 'gateway/wrangler.jsonc'), 'utf8'));
+  gateway.name = 'umkm-d-gateway-sesi09';
+  gateway.main = resolve(root, 'gateway/src/index.ts');
+  gateway.account_id = state.accountId;
+  gateway.workers_dev = true;
+  delete gateway.dev;
+  gateway.vars = { ...gateway.vars, APP_ENV: 'production', JWT_ISSUER: issuer, ALLOWED_ORIGINS: state.frontendUrl + ',https://studio.apollographql.com' };
+  gateway.services = [{ binding: 'AUTH', service: 'umkm-d-auth-sesi08' }, { binding: 'CATALOG', service: 'umkm-d-catalog-sesi08' }];
+  await save('gateway.wrangler.json', gateway);
+  await save('state.json', state);
+  console.log(JSON.stringify({ prepared: true, gatewayUrl, frontendUrl: state.frontendUrl, googleRedirectUriToAdd: gatewayUrl + '/auth/callback' }));
+}
 
 async function prepare() {
+  if (existsSync(resolve(directory, 'state.json')) && (await json<State>('state.json')).gatewayUrl) return prepareGateway();
   let user: { loggedIn: boolean; accounts: Array<{ id: string; name: string }> };
   try { user = JSON.parse(await wrangler('whoami', '--json')); }
   catch { throw new DeploymentError('CLOUDFLARE_LOGIN_REQUIRED'); }
@@ -96,14 +140,19 @@ async function prepare() {
 async function deploy() {
   required(existsSync(resolve(directory, 'state.json')), 'RUN_DEPLOY_PREPARE_FIRST');
   const state = await json<State>('state.json');
-  const frontendEnv = { ...commonEnv, VITE_AUTH_URL: state.authUrl, VITE_CATALOG_URL: state.catalogUrl + '/graphql' };
+  const frontendEnv = { ...commonEnv, VITE_AUTH_URL: state.authUrl, VITE_CATALOG_URL: state.catalogUrl + '/graphql', ...(state.gatewayUrl ? { VITE_GATEWAY_URL: state.gatewayUrl } : {}) };
   await run('scripts/build-api-docs.mjs', [], frontendEnv);
   await run('node_modules/typescript/bin/tsc', ['-p', 'frontend/tsconfig.json']);
   await run('node_modules/vite/bin/vite.js', ['build', '--config', 'frontend/vite.config.ts'], frontendEnv);
-  for (const service of ['auth', 'catalog', 'frontend']) {
+  for (const service of [...(state.gatewayUrl ? ['gateway'] : []), 'auth', 'catalog', 'frontend']) {
     await wrangler('deploy', '--dry-run', '--config', resolve(directory, `${service}.wrangler.json`), '--outdir', resolve(directory, `build-${service}`));
   }
   console.log('All production bundles validated');
+  if (state.gatewayUrl) {
+    console.log('Deploying gateway…');
+    await wrangler('deploy', '--config', resolve(directory, 'gateway.wrangler.json'));
+    console.log('gateway deployed');
+  }
   for (const service of ['auth', 'catalog']) {
     console.log(`Deploying ${service}…`);
     await wrangler('deploy', '--config', resolve(directory, `${service}.wrangler.json`), '--secrets-file', resolve(directory, `${service}.secrets.json`));
@@ -112,12 +161,13 @@ async function deploy() {
   console.log('Deploying frontend…');
   await wrangler('deploy', '--config', resolve(directory, 'frontend.wrangler.json'));
   await save('last-deployment.json', { deployedAt: new Date().toISOString(), ...state });
-  console.log(JSON.stringify({ deployed: true, authUrl: state.authUrl, catalogUrl: state.catalogUrl, frontendUrl: state.frontendUrl }));
+  console.log(JSON.stringify({ deployed: true, authUrl: state.authUrl, catalogUrl: state.catalogUrl, frontendUrl: state.frontendUrl, gatewayUrl: state.gatewayUrl }));
 }
 
 try {
   const mode = process.argv[2];
-  if (mode === 'prepare') await prepare();
+  if (mode === 'prepare-gateway') await prepareGateway();
+  else if (mode === 'prepare') await prepare();
   else if (mode === 'deploy') await deploy();
   else throw new DeploymentError('USAGE_PREPARE_OR_DEPLOY');
 } catch (error) {

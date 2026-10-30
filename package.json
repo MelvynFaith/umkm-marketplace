@@ -31,6 +31,7 @@
     "preview:frontend": "vite preview --config frontend/vite.config.ts",
     "test:frontend": "playwright test --config frontend/playwright.config.ts",
     "deploy:prepare": "tsx scripts/deploy-cloudflare.ts prepare",
+    "deploy:gateway:prepare": "tsx scripts/deploy-cloudflare.ts prepare-gateway",
     "deploy:cloudflare": "tsx scripts/deploy-cloudflare.ts deploy",
     "docs:build": "node scripts/build-api-docs.mjs",
     "predev:frontend": "npm run docs:build",

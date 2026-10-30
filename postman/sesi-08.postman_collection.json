@@ -9,6 +9,8 @@
     "type": "noauth"
   },
   "variable": [
+    { "key": "auth_health_path", "value": "/health", "type": "string" },
+    { "key": "catalog_health_path", "value": "/health", "type": "string" },
     {
       "key": "baseline_price_own",
       "value": "",
@@ -40,7 +42,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{auth_base_url}}/health",
+            "url": "{{auth_base_url}}{{auth_health_path}}",
             "description": ""
           },
           "response": [],
@@ -63,7 +65,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{catalog_base_url}}/health",
+            "url": "{{catalog_base_url}}{{catalog_health_path}}",
             "description": ""
           },
           "response": [],

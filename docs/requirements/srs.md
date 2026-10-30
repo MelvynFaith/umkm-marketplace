@@ -57,7 +57,7 @@ Kolom Implementasi diperiksa terhadap kode `main` pada 2026-10-30. Prioritas mem
 
 ### 1.5 Fokus Sesi 09
 
-Pengumpulan sebelum sesi 10 adalah rancangan gateway 1-2 halaman berisi diagram, pembagian tanggung jawab dan risiko single point of failure/mitigasinya. Requirements, arsitektur dan kontrak gateway dipersiapkan sebagai acuan integrasi berikutnya. Implementasi Order/Payment, broker dan migrasi deployment terpadu tetap berada pada tahap lanjut; praktikum mengikuti ketentuannya sendiri.
+Pengumpulan sebelum sesi 10 adalah rancangan gateway 1-2 halaman berisi diagram, pembagian tanggung jawab dan risiko single point of failure/mitigasinya. Requirements, arsitektur dan kontrak gateway dipersiapkan sebagai acuan integrasi berikutnya. Gateway Auth/Catalog sudah di-deploy; integrasi Order/Payment dan broker tetap berada pada tahap lanjut; praktikum mengikuti ketentuannya sendiri.
 
 ### 1.6 Gambaran Sistem
 
@@ -259,7 +259,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-SEC-01 | Hanya API Gateway yang dapat diakses publik; service lain hanya menerima trafik dari gateway atau jaringan internal | M | Draft | Prototipe (deployment sesi 08 masih membuka Auth/Catalog langsung) |
+| NFR-SEC-01 | Hanya API Gateway yang dapat diakses publik; service lain hanya menerima trafik dari gateway atau jaringan internal | M | Draft | Ada untuk Auth/Catalog (gateway online; ingress dan preview backend ditutup) |
 | NFR-SEC-02 | JWT ditandatangani RS256, masa berlaku pendek (draf: 15 menit), divalidasi di gateway dan di tiap service | M | Draft | Ada |
 | NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Draft | Sebagian (Catalog) |
 | NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Draft | Sebagian (rotasi dan pencabutan lewat konfigurasi) |
@@ -275,7 +275,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-PERF-01 | Gateway menerapkan rate limiting dan mengembalikan `429` saat batas terlampaui | M | Draft | Prototipe |
+| NFR-PERF-01 | Gateway menerapkan rate limiting dan mengembalikan `429` saat batas terlampaui | M | Draft | Ada; counter Durable Object diuji lokal, profil beban produksi belum diuji |
 | NFR-PERF-02 | Resolver relasi GraphQL memakai batching (DataLoader), bukan satu query per item | M | Draft | Ada |
 | NFR-PERF-03 | Target awal: p95 waktu respons query katalog di bawah 500 ms pada beban normal (angka akan divalidasi saat pengujian) | S | Draft | Belum diukur |
 
@@ -468,7 +468,7 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 |---|---|---|
 | Q-01 | Terjawab untuk baseline: TypeScript, Hono, GraphQL Yoga dan Neon serverless driver ([ADR-0007](../architecture/adr/0007-stack-and-session-08-scope.md)). Perlu persetujuan seluruh anggota | Review PR SRS v0.5 |
 | Q-02 | Usulan pembagian komponen per anggota ada di [rencana kolaborasi](../project/collaboration-plan.md); menunggu persetujuan anggota | Sebelum sesi 10 |
-| Q-03 | Terjawab untuk baseline: Cloudflare Workers dan Cloudflare Queues ([ADR-0005](../architecture/adr/0005-platform-hosting.md)); deployment dan queue belum dilaksanakan | Ukur limit sebelum code freeze |
+| Q-03 | Terjawab untuk baseline: Cloudflare Workers dan Cloudflare Queues ([ADR-0005](../architecture/adr/0005-platform-hosting.md)); gateway Auth/Catalog sudah di-deploy; queue belum dilaksanakan | Ukur limit sebelum code freeze |
 | Q-04 | Terjawab untuk baseline: Google OIDC Authorization Code + PKCE | Integrasi asli sudah diuji lokal |
 | Q-05 | mTLS dicatat sebagai rancangan opsional; tidak diimplementasikan pada sesi 08 | Ditinjau kembali bila diperlukan pada lab 13 |
 | Q-06 | Terjawab untuk data awal: makanan dengan expiryDate dan pakaian dengan size | Baseline SDL sesi 08 |

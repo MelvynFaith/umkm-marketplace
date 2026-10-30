@@ -29,8 +29,9 @@ async function configuration() {
   const auth = new URL(state.authUrl), catalog = new URL(state.catalogUrl);
   check(auth.protocol === 'https:' && catalog.protocol === 'https:' && auth.origin === state.authUrl && catalog.origin === state.catalogUrl, 'HTTPS_DEPLOYMENT_REQUIRED');
   const config = await json('.local/cloudflare-production/auth.wrangler.json');
-  check(config.vars.JWT_ISSUER === state.authUrl && config.vars.JWT_AUDIENCE, 'DEPLOYMENT_JWT_CONFIG_REQUIRED');
-  return { template, state, audience: config.vars.JWT_AUDIENCE };
+  const issuer = state.issuer || state.authUrl;
+  check(config.vars.JWT_ISSUER === issuer && config.vars.JWT_AUDIENCE, 'DEPLOYMENT_JWT_CONFIG_REQUIRED');
+  return { template, state, issuer, audience: config.vars.JWT_AUDIENCE };
 }
 async function prepare(config) {
   const credentials = await json('.local/cloudflare-production/client-credentials.json');
@@ -86,7 +87,7 @@ async function login(config, environment, role) {
     check(response.ok(), 'GOOGLE_LOGIN_FAILED_RESTART_LOGIN');
     const body = await response.json();
     await page.goto('about:blank');
-    await validateLoginToken(body.access_token, keys, config.state.authUrl, config.audience, role);
+    await validateLoginToken(body.access_token, keys, config.issuer, config.audience, role);
     setValues(environment, { [role + '_token']: body.access_token });
     await save(environmentPath, environment);
     console.log(`Token ${role} tersimpan otomatis di file privat; tidak ditampilkan di terminal.`);
@@ -99,7 +100,7 @@ async function run(config, environment, publicOnly) {
       const v = values(environment), keys = await publicKeys(config);
       for (const role of ['buyer', 'seller']) {
         check(v[role + '_token'], 'RUN_ONLINE_LOGIN_BUYER_AND_SELLER_FIRST');
-        await validateLoginToken(v[role + '_token'], keys, config.state.authUrl, config.audience, role);
+        await validateLoginToken(v[role + '_token'], keys, config.issuer, config.audience, role);
       }
     }
     const collection = await json('postman/sesi-08.postman_collection.json');

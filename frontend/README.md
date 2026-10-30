@@ -19,6 +19,8 @@ npm run dev:frontend
 
 Buka [Pasar UMKM lokal](http://127.0.0.1:5173/). Auth memakai port 3001 dan Catalog 3002. Proxy Vite `/api/catalog/graphql` meneruskan request ke Catalog lokal tanpa membuka CORS ke origin sembarang. `npm run dev` menggunakan konfigurasi lokal yang sudah ada; jangan menjalankan setup ulang untuk sekadar membuka frontend.
 
+Untuk gateway sesi 09 gunakan `npm run dev:session09` lalu `npm run dev:frontend:gateway`. Frontend tetap di port 5173, tetapi login dan GraphQL melalui gateway port 3000; callback Google lokal menjadi `http://127.0.0.1:3000/auth/callback`.
+
 ## Halaman dan data
 
 - `#/`: katalog publik, pencarian nama produk/toko, kategori, urutan harga, dan muat lebih banyak.
@@ -55,8 +57,8 @@ npm run test:frontend
 
 Build berada di `frontend/dist/` dan diabaikan Git. Pengujian browser memakai Microsoft Edge headless pada Windows; pada platform lain instal Chromium Playwright dengan `npx playwright install chromium`. Pengujian browser memakai Catalog asli dengan penyimpanan memory terisolasi dan simulasi pengiriman hasil OAuth. Pengujian tersebut tidak mengubah Neon dan bukan bukti login Google asli melalui frontend.
 
-## Deployment nanti
+## Deployment
 
-Belum ada deployment. Salin `.env.example` menjadi `.env.local` di folder ini jika perlu mengganti URL publik. Vite hanya boleh menerima konfigurasi publik melalui `VITE_*`; jangan memasukkan database URL, private key, Google client secret, atau API key partner.
+Frontend tersedia online pada alamat yang tercatat di [panduan deployment](../docs/project/deployment-cloudflare.md), dengan API melalui gateway sesi 09. Vite hanya boleh menerima konfigurasi publik melalui `VITE_*`; jangan memasukkan database URL, private key, Google client secret, atau API key partner. `VITE_AUTH_URL`/`VITE_CATALOG_URL` menunjuk gateway; `VITE_GATEWAY_URL` membuat build dokumentasi menyesuaikan route health Auth.
 
 Untuk hosting statis, tetapkan `VITE_CATALOG_URL` menjadi URL GraphQL HTTPS, `VITE_AUTH_URL` menjadi origin Auth HTTPS, izinkan origin frontend di `ALLOWED_ORIGINS` Catalog, dan tetapkan `FRONTEND_ORIGIN` Auth. Proxy lokal Vite tidak ikut menjadi backend pada hosting statis. Hash routing memungkinkan refresh halaman tanpa aturan rewrite khusus.

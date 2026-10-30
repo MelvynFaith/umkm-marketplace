@@ -1,6 +1,6 @@
 # Dokumentasi API Online
 
-Dokumentasi mencakup endpoint yang sudah diimplementasikan pada fondasi sesi 08. Auth memakai REST/OpenAPI 3.0.3; Catalog memakai GraphQL SDL. Backend Catalog tetap GraphQL Yoga, sedangkan Apollo Sandbox adalah antarmuka untuk menjelajahi schema dan menjalankan operasi.
+Dokumentasi online memakai gateway sesi 09 di depan fondasi Auth/Catalog sesi 08. Auth memakai REST/OpenAPI 3.0.3; Catalog memakai GraphQL SDL. Backend Catalog tetap GraphQL Yoga, sedangkan Apollo Sandbox adalah antarmuka untuk menjelajahi schema dan menjalankan operasi.
 
 ## Alamat
 
@@ -13,10 +13,10 @@ Dokumentasi mencakup endpoint yang sudah diimplementasikan pada fondasi sesi 08.
 
 ## Mencoba Swagger
 
-Alamat dasar Auth dan Catalog menyediakan halaman petunjuk publik saat dibuka di browser. `GET /graphql` pada Catalog juga menampilkan petunjuk dan tautan Apollo; eksekusi query/mutation tetap menggunakan `POST /graphql`. Halaman petunjuk tidak melakukan query database atau membuktikan login berhasil. Route yang tidak dikenal tetap merespons 404.
+Alamat API online adalah `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev`. Root gateway memberi petunjuk JSON; `GET /graphql` memberi panduan Catalog dan `POST /graphql` menjalankan query/mutation. Health gateway adalah `/health`; health Auth melalui gateway adalah `/auth/health`, dan Catalog `/catalog/health`. URL langsung service lama telah ditutup. Health tidak membuktikan login Google atau koneksi Neon berhasil.
 
 1. Buka Swagger UI dan periksa server yang dipilih.
-2. Buka `GET /health` atau `GET /.well-known/jwks.json`.
+2. Buka `GET /auth/health` atau `GET /.well-known/jwks.json` pada dokumentasi online. Mode lokal langsung sesi 08 tetap memakai `/health`.
 3. Klik **Try it out**, lalu **Execute**. Keduanya dapat dipanggil tanpa credential.
 4. `POST /auth/token` memerlukan credential client layanan yang diberikan pengelola. Tidak ada credential yang diisi otomatis oleh dokumentasi.
 
@@ -36,6 +36,8 @@ Sandbox memakai iframe Apollo dan membutuhkan akses jaringan ke layanan Apollo. 
 ## Sumber dan Build
 
 Sumber kontrak tetap `services/auth/openapi.yaml` dan `services/catalog/schema.graphql`. Jalankan:
+
+OpenAPI sumber mendeskripsikan service Auth lokal langsung. Build gateway dengan `VITE_GATEWAY_URL` memetakan health ke `/auth/health`, menghapus halaman root service, dan memilih server gateway. Berkas unduhan pada website adalah kontrak gateway hasil build tersebut.
 
 ```powershell
 npm run docs:build
