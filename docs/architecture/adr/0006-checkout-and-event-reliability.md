@@ -30,7 +30,7 @@ Opsi 2 dipilih. Opsi 1 kehilangan event jika proses mati di antara penyimpanan o
 - `reserve(orderId, items)` atomik untuk semua item satu order; replay request sama mengembalikan reservasi sama. Payload berbeda untuk identitas sama ditolak.
 - Reservasi menyimpan `reservationId`, `orderId`, items, `expiresAt` absolut dan status `ACTIVE`, `COMMITTED`, `RELEASED` atau `EXPIRED`.
 - `commit` mengurangi `onHand` dan `reserved`; `release/expire` hanya mengurangi `reserved`. Replay tidak mengulangi efek. Transisi menggunakan pemeriksaan status/transaksi database, bukan read-then-write tanpa lock.
-- Catalog menolak commit baru ketika reservasi masih `ACTIVE` tetapi sudah melewati expiry. Replay reservasi yang sudah `COMMITTED` selalu mengembalikan hasil sukses terdahulu meskipun waktu retry sudah lewat expiry. Perubahan stok partner di bawah jumlah yang direservasi ditolak. Race commit/expiry diselesaikan atomik di Catalog.
+- Catalog menolak commit baru ketika reservasi masih `ACTIVE` tetapi sudah melewati `commitDeadline` (`expiresAt` + 10 menit, lihat butir 5). Replay reservasi yang sudah `COMMITTED` selalu mengembalikan hasil sukses terdahulu meskipun waktu retry sudah lewat expiry. Perubahan stok partner di bawah jumlah yang direservasi ditolak. Race commit/expiry diselesaikan atomik di Catalog.
 - `release` terhadap reservasi `COMMITTED` menghasilkan konflik/no-op tanpa membalik stok. Order harus menyerialkan proses cancel dan sukses bayar atau menggunakan transisi bersyarat yang setara. Jika commit stok sudah berhasil tetapi Order belum sempat menjadi `PAID`, cancel tidak boleh mengakui `CANCELLED` hanya karena status lokal masih `PENDING_PAYMENT`; lanjutkan `PAID` atau tandai rekonsiliasi.
 - Jika reservasi berhasil tetapi order gagal disimpan, Order mencoba release memakai identitas reservasi yang sama. TTL dan pekerjaan rekonsiliasi membersihkan orphan jika proses mati sebelum kompensasi.
 - Order menyimpan `expiresAt` yang sama; pekerjaan expiry melepas reservasi secara idempoten dan menerbitkan `order.cancelled` dengan alasan expiry. Payment menyelaraskan batas pembayaran dengan expiry dan tidak membuka pembayaran baru setelahnya.
@@ -97,21 +97,25 @@ Jika satu item mengenai 0 baris, seluruh transaksi di-rollback dan Catalog menja
 - Payment mengirim parameter `expiry` Snap sehingga batas pembayaran sama dengan `expiresAt` order (15 menit). Tidak ada Virtual Account yang tetap aktif setelah reservasi stok dilepas.
 - Jika permintaan ke Midtrans timeout, Payment memeriksa Status API untuk `order_id` yang sama sebelum mencoba lagi. Status `404` berarti transaksi belum dibuat dan request dapat diulang dengan `order_id` yang sama.
 - Cron Payment juga memeriksa Status API untuk transaksi `PENDING` yang sudah melewati `expiresAt`, agar webhook yang tidak sampai tetap terdeteksi.
-- Order menjalankan expiry dari Cron yang sama dengan relay: order `PENDING_PAYMENT` yang melewati `expiresAt` diproses dengan jalur release pada butir 1.
+- **Masa tenggang 10 menit.** Pembeli dapat membayar pada menit ke-14, tetapi webhook dan event dapat tiba setelah `expiresAt`. Karena itu Catalog menerima `commit` sampai `commitDeadline` = `expiresAt` + 10 menit. Midtrans sudah menutup pembayaran pada `expiresAt`, jadi tidak ada pembayaran baru selama masa tenggang.
+- Order menjalankan expiry dari Cron yang sama dengan relay: order `PENDING_PAYMENT` yang melewati `commitDeadline` tanpa event pembayaran diproses dengan jalur release pada butir 1. Event `payment.expired` langsung diproses dengan jalur release, karena Midtrans tidak mengirim expire untuk transaksi yang sudah dibayar.
+- Catalog menjalankan Cron sendiri sebagai jaring pengaman: reservasi `ACTIVE` yang melewati `commitDeadline` menjadi `EXPIRED` dan stoknya dilepas. Ini menangani reservasi yatim jika Order mati sebelum menyimpan order atau melepas reservasi.
+- Pembayaran yang tiba setelah `commitDeadline` ditandai `requiresReconciliation`.
 
 ### 6. Anggaran Paket Gratis
 
 | Sumber daya | Batas paket gratis | Pemakaian rancangan |
 |---|---|---|
 | Queues | 10.000 operasi per hari; setiap pesan memakai operasi tulis, baca dan hapus | Sekitar 9 operasi per checkout (3 event), cukup untuk sekitar 1.000 checkout per hari |
-| Cron Triggers | 5 per akun; CPU 10 ms per eksekusi | 2 Cron: Order (relay, expiry, penyelesaian otomatis) dan Payment (relay, rekonsiliasi). Waktu tunggu jaringan dan database tidak dihitung sebagai CPU |
+| Cron Triggers | 5 per akun; CPU 10 ms per eksekusi | 3 Cron: Order (relay, expiry, penyelesaian otomatis), Payment (relay, rekonsiliasi) dan Catalog (reservasi kedaluwarsa). Waktu tunggu jaringan dan database tidak dihitung sebagai CPU |
 | Retensi pesan | 24 jam | Outbox menyimpan intent lebih lama dari retensi queue |
 
 Angka ini diukur ulang sebelum code freeze. Jika uji beban Kelompok E melampaui batas, kelompok memutuskan paket berbayar lewat ADR baru.
 
 ## Konsekuensi
 
-- Memerlukan tabel outbox/inbox, satu Cron per service untuk relay, expiry dan rekonsiliasi, serta konfigurasi DLQ.
+- Memerlukan tabel outbox/inbox, satu Cron untuk Order, Payment dan Catalog, serta konfigurasi DLQ.
+- Kontrak mesin reservasi ada di [internal-openapi.yaml Catalog](../../../services/catalog/internal-openapi.yaml).
 - Order tetap dapat dibuat saat Payment/broker sementara tidak tersedia karena intent ada pada outbox; respons tidak menjanjikan payment URL sudah tersedia.
 - Catalog wajib menyediakan transisi reservasi atomik sebelum Order dapat diuji end-to-end. Sampai itu tersedia, Order memakai mock Catalog yang mengikuti kontrak.
 - Otorisasi service memakai Client Credentials dengan scope `reserve:stock`, `commit:stock` dan `release:stock` ([kontrak](../contracts.md#6-kontrak-internal-catalog)).

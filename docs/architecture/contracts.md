@@ -150,15 +150,17 @@ Kebutuhan terkait: AR-02, FR-PAY-01 sampai FR-PAY-04.
 
 Route internal tidak dipublikasikan gateway. Jalur jaringan dan autentikasi broker bergantung platform; jangan mengandalkan nama path `/internal` sebagai kontrol keamanan.
 
-| Operasi usulan | Pemanggil dan izin | Invariant / hasil |
+Kontrak mesin: [services/catalog/internal-openapi.yaml](../../services/catalog/internal-openapi.yaml).
+
+| Operasi | Pemanggil dan izin | Invariant / hasil |
 |---|---|---|
-| `POST /internal/reservations` | Order, Client Credentials, reserve:stock | orderId + items; reserve atomik seluruh item satu toko atau gagal seluruhnya |
-| `POST /internal/reservations/{id}/commit` | Order, Client Credentials, commit:stock | Menyelesaikan reservasi setelah pembayaran yang sah; idempoten |
-| `POST /internal/reservations/{id}/release` | Order, Client Credentials, release:stock | Melepas reservasi akibat batal/expiry; idempoten |
+| `POST /internal/reservations` | Order, Client Credentials, reserve:stock | orderId + items; reserve atomik seluruh item satu toko atau gagal seluruhnya. `201` baru, `200` replay, `409 STOCK_CONFLICT` atau `RESERVATION_CONFLICT` |
+| `POST /internal/reservations/{id}/commit` | Order, Client Credentials, commit:stock | Diterima sampai `commitDeadline` (`expiresAt` + 10 menit); idempoten; `409 RESERVATION_RELEASED` atau `RESERVATION_EXPIRED` |
+| `POST /internal/reservations/{id}/release` | Order, Client Credentials, release:stock | Idempoten; `409 RESERVATION_COMMITTED` jika pembayaran sudah menang |
 
 Auth hanya memberi scope yang terdaftar bagi client; pemanggil tidak dapat meminta scope sembarang. Catalog memverifikasi issuer, audience, signature, expiry serta scope token layanan, lalu memeriksa hubungan reservationId dengan orderId. JWT buyer tidak menggantikan token layanan pada operasi ini.
 
-Detail pemisahan scope dan audience masih usulan yang harus dikunci pemilik Auth dan Catalog sebelum implementasi.
+Ketiga scope perlu ditambahkan ke registry client Auth untuk client `order-service`. Audience tetap `umkm-api`.
 
 ### 6.1 Invariant Stok dan Kompensasi
 
@@ -168,7 +170,7 @@ Detail pemisahan scope dan audience masih usulan yang harus dikunci pemilik Auth
 - Replay reservasi yang sudah COMMITTED mengembalikan hasil sukses lama walaupun clock sudah melewati expiry; hanya commit baru untuk ACTIVE yang expired ditolak. Release tidak membalik stok COMMITTED. Order menyerialkan cancel dan sukses bayar agar commit yang sudah berhasil tidak diikuti pengakuan CANCELLED dari status lokal yang tertinggal.
 - Partner memperbarui **onHand**, bukan available. Nilai baru di bawah reserved ditolak `409 STOCK_CONFLICT`.
 - Reserve idempoten per orderId dan body; perbedaan item pada orderId sama menghasilkan `409`.
-- TTL, tugas rekonsiliasi dan transisi reservasi perlu menangani order gagal disimpan serta event pembayaran terlambat. Jangan melepas reservasi lalu menerima commit tanpa aturan konflik.
+- Reservasi berlaku 15 menit. Cron Catalog mengubah reservasi `ACTIVE` yang melewati `commitDeadline` menjadi `EXPIRED` dan melepas stoknya, untuk reservasi yatim jika Order gagal menyimpan order.
 - Proposal outbox/inbox, kompensasi, lifecycle reservasi dan resolusi balapan bayar/batal ada di [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Catalog menjadi penentu pemenang antara cancel dan pembayaran: hanya satu dari `commit` dan `release` yang berhasil untuk satu reservasi.
 
 ## 7. Error, Status dan Korelasi

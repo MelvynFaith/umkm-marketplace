@@ -1,0 +1,277 @@
+openapi: 3.0.3
+info:
+  title: Marketplace UMKM - Catalog Internal Reservation API
+  version: 0.1.0
+  description: >-
+    Kontrak internal reservasi stok (FR-CAT-06, NFR-REL-04). Endpoint belum diimplementasikan.
+    Hanya dipanggil Order Service lewat service binding; gateway tidak menerbitkan route ini.
+    Catalog menjadi penentu pemenang antara pembayaran (commit) dan pembatalan (release): untuk satu
+    reservasi hanya satu dari keduanya yang berhasil (ADR-0006). Path `/internal` bukan kontrol keamanan;
+    setiap request wajib membawa token layanan dengan scope yang sesuai.
+servers:
+  - url: http://127.0.0.1:3002
+    description: Catalog lokal. Di Cloudflare, Order memanggilnya lewat service binding tanpa URL publik.
+tags:
+  - name: Reservations
+    description: Siklus reservasi stok untuk satu order
+paths:
+  /internal/reservations:
+    post:
+      operationId: reserveStock
+      tags: [Reservations]
+      summary: Mereservasi stok seluruh item satu order secara atomik
+      description: >-
+        Catalog mengambil harga dan toko dari datanya sendiri, lalu menaikkan `reserved` setiap produk dengan
+        update bersyarat dalam satu transaksi. Jika satu item gagal, seluruh reservasi dibatalkan.
+        Reservasi berlaku 15 menit (`expiresAt`). Request ulang dengan `orderId` dan item yang sama
+        mengembalikan reservasi yang sudah ada dengan status `200`, apa pun statusnya, tanpa mengubah stok lagi.
+      security:
+        - serviceToken: ['reserve:stock']
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReserveRequest' }
+            example:
+              orderId: 7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10
+              items:
+                - { productId: p-1, quantity: 2 }
+      responses:
+        '201':
+          description: Reservasi baru dibuat dengan status `ACTIVE`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+              example:
+                reservationId: 3f2a1c9e-8d7b-4e6f-a5b4-1c2d3e4f5a6b
+                orderId: 7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10
+                shopId: shop-d
+                status: ACTIVE
+                items:
+                  - { productId: p-1, name: Kopi UMKM, unitPrice: 35000, quantity: 2, subtotal: 70000 }
+                totalAmount: 70000
+                currency: IDR
+                createdAt: '2026-10-30T10:00:00Z'
+                expiresAt: '2026-10-30T10:15:00Z'
+                commitDeadline: '2026-10-30T10:25:00Z'
+        '200':
+          description: Replay; reservasi untuk `orderId` ini sudah ada dengan item yang sama
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '400':
+          description: >-
+            Body tidak valid atau productId ganda (`BAD_REQUEST`), produk tidak ada (`PRODUCT_NOT_FOUND`),
+            atau produk berasal dari lebih dari satu toko (`MULTIPLE_SHOPS`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >-
+            Stok salah satu item tidak cukup (`STOCK_CONFLICT`), atau `orderId` sudah memiliki reservasi
+            dengan item berbeda (`RESERVATION_CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /internal/reservations/{reservationId}/commit:
+    parameters:
+      - $ref: '#/components/parameters/ReservationId'
+      - $ref: '#/components/parameters/CorrelationId'
+    post:
+      operationId: commitReservation
+      tags: [Reservations]
+      summary: Menyelesaikan reservasi setelah pembayaran sah
+      description: >-
+        Mengubah status `ACTIVE` menjadi `COMMITTED` dan mengurangi `onHand` serta `reserved` dalam satu
+        transaksi. Diterima sampai `commitDeadline` (`expiresAt` + 10 menit masa tenggang), agar pembayaran
+        yang selesai sebelum `expiresAt` tetap dapat di-commit walaupun event datang terlambat.
+        Commit ulang pada reservasi `COMMITTED` mengembalikan `200` kapan pun.
+      security:
+        - serviceToken: ['commit:stock']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservationActionRequest' }
+      responses:
+        '200':
+          description: Reservasi berstatus `COMMITTED`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            Reservasi sudah dilepas (`RESERVATION_RELEASED`) atau sudah kedaluwarsa, termasuk `ACTIVE` yang
+            melewati `commitDeadline` (`RESERVATION_EXPIRED`). Order menandai `requiresReconciliation`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /internal/reservations/{reservationId}/release:
+    parameters:
+      - $ref: '#/components/parameters/ReservationId'
+      - $ref: '#/components/parameters/CorrelationId'
+    post:
+      operationId: releaseReservation
+      tags: [Reservations]
+      summary: Melepas reservasi karena order batal atau kedaluwarsa
+      description: >-
+        Mengubah status `ACTIVE` menjadi `RELEASED` dan mengurangi `reserved` dalam satu transaksi.
+        Release ulang pada reservasi `RELEASED` atau `EXPIRED` mengembalikan `200` dengan status tersebut,
+        karena stok sudah tidak ditahan.
+      security:
+        - serviceToken: ['release:stock']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservationActionRequest' }
+      responses:
+        '200':
+          description: Reservasi berstatus `RELEASED` atau `EXPIRED`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Stok sudah di-commit oleh pembayaran (`RESERVATION_COMMITTED`); pembatalan harus ditolak
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+components:
+  securitySchemes:
+    serviceToken:
+      type: oauth2
+      description: >-
+        JWT RS256 dari Auth lewat Client Credentials, role `service`. Catalog memverifikasi issuer, audience,
+        signature, expiry dan scope. JWT buyer atau seller ditolak `403`.
+      flows:
+        clientCredentials:
+          tokenUrl: /auth/token
+          scopes:
+            'reserve:stock': Membuat reservasi stok
+            'commit:stock': Menyelesaikan reservasi setelah pembayaran
+            'release:stock': Melepas reservasi
+  parameters:
+    ReservationId:
+      in: path
+      name: reservationId
+      required: true
+      schema: { type: string, format: uuid }
+    CorrelationId:
+      in: header
+      name: X-Correlation-ID
+      required: false
+      description: Diteruskan dari request Order atau event yang memicu operasi ini
+      schema: { type: string, format: uuid }
+  schemas:
+    ReservationStatus:
+      type: string
+      enum: [ACTIVE, COMMITTED, RELEASED, EXPIRED]
+      description: >-
+        `EXPIRED` diberikan oleh pekerjaan terjadwal Catalog untuk reservasi `ACTIVE` yang melewati
+        `commitDeadline`. Pekerjaan itu adalah jaring pengaman jika Order gagal melepas reservasinya.
+    ReserveRequest:
+      type: object
+      additionalProperties: false
+      required: [orderId, items]
+      properties:
+        orderId: { type: string, format: uuid, description: Kunci idempotensi reservasi }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Setiap productId muncul paling banyak satu kali
+          items: { $ref: '#/components/schemas/ReserveItem' }
+    ReserveItem:
+      type: object
+      additionalProperties: false
+      required: [productId, quantity]
+      properties:
+        productId: { type: string, minLength: 1, maxLength: 100 }
+        quantity: { type: integer, minimum: 1, maximum: 100 }
+    ReservationActionRequest:
+      type: object
+      additionalProperties: false
+      required: [orderId]
+      properties:
+        orderId:
+          type: string
+          format: uuid
+          description: Harus sama dengan orderId reservasi; jika berbeda, Catalog menjawab `404`
+    ReservationItem:
+      type: object
+      required: [productId, name, unitPrice, quantity, subtotal]
+      properties:
+        productId: { type: string }
+        name: { type: string }
+        unitPrice: { type: integer, minimum: 0, description: 'Harga satuan dari Catalog, dalam rupiah' }
+        quantity: { type: integer, minimum: 1 }
+        subtotal: { type: integer, minimum: 0 }
+    Reservation:
+      type: object
+      required: [reservationId, orderId, shopId, status, items, totalAmount, currency, createdAt, expiresAt, commitDeadline]
+      properties:
+        reservationId: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        shopId: { type: string }
+        status: { $ref: '#/components/schemas/ReservationStatus' }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/ReservationItem' }
+        totalAmount: { type: integer, minimum: 0, description: 'Jumlah seluruh subtotal, dalam rupiah' }
+        currency: { type: string, enum: [IDR] }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: Batas pembayaran; Order dan Payment memakai nilai ini }
+        commitDeadline: { type: string, format: date-time, description: 'expiresAt + 10 menit; batas terakhir commit' }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlationId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            correlationId: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Body tidak valid (`BAD_REQUEST`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthenticated:
+      description: Token layanan tidak ada, tidak valid atau kedaluwarsa (`UNAUTHENTICATED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Token bukan role `service` atau tidak memiliki scope operasi ini (`FORBIDDEN`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Reservasi tidak ada atau orderId tidak cocok (`NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: Kesalahan internal tanpa stack trace atau secret
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
