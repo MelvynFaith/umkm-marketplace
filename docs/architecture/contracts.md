@@ -169,7 +169,7 @@ Detail pemisahan scope dan audience masih usulan yang harus dikunci pemilik Auth
 - Partner memperbarui **onHand**, bukan available. Nilai baru di bawah reserved ditolak `409 STOCK_CONFLICT`.
 - Reserve idempoten per orderId dan body; perbedaan item pada orderId sama menghasilkan `409`.
 - TTL, tugas rekonsiliasi dan transisi reservasi perlu menangani order gagal disimpan serta event pembayaran terlambat. Jangan melepas reservasi lalu menerima commit tanpa aturan konflik.
-- Proposal outbox/inbox, kompensasi, lifecycle reservasi dan resolusi balapan bayar/batal ada di [ADR-0006](adr/0006-checkout-and-event-reliability.md); tetap menunggu kesepakatan kelompok.
+- Proposal outbox/inbox, kompensasi, lifecycle reservasi dan resolusi balapan bayar/batal ada di [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Catalog menjadi penentu pemenang antara cancel dan pembayaran: hanya satu dari `commit` dan `release` yang berhasil untuk satu reservasi.
 
 ## 7. Error, Status dan Korelasi
 
@@ -201,6 +201,6 @@ Error GraphQL mengikuti envelope `errors[]`, dengan code dan correlationId pada 
 
 Envelope dan daftar event dipelihara di [events.md](events.md). Setiap event memiliki eventId unik, version, correlationId, occurredAt dan payload yang tervalidasi. Inbox menduplikasi berdasarkan `(consumer, eventId)`; business key seperti orderId/paymentId dipakai untuk idempotensi operasi, bukan untuk membuang seluruh transisi berikutnya.
 
-Outbox, ACK setelah transaksi consumer, retry, dead-letter dan transisi status monoton mengikuti proposal ADR-0006. `payment.failed` yang tiba terlambat tidak boleh menurunkan order yang sudah PAID. Kebijakan penyelesaian konflik pembayaran setelah CANCELLED/EXPIRED harus disepakati sebelum implementasi worker.
+Outbox, ACK setelah transaksi consumer, retry, dead-letter dan transisi status monoton mengikuti ADR-0006. `payment.failed` yang tiba terlambat tidak boleh menurunkan order yang sudah PAID. Pembayaran setelah CANCELLED/EXPIRED ditandai `requiresReconciliation` dan ditangani operator.
 
 Sebelum coding paralel: sepakati aturan MVP ini, tunjuk pemilik kontrak setiap service, buat OpenAPI/SDL beserta contoh sukses/gagal, lalu review bersama pengguna kontraknya. Setelah disepakati, perubahan breaking memerlukan review kedua pemilik service dan pembaruan versi kontrak; jangan hanya mengubah implementasi satu pihak.
