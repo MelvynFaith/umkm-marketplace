@@ -5,13 +5,20 @@ import { getIntrospectionQuery } from 'graphql';
 // Read-only smoke checks against local Wrangler. No credential files are read,
 // no Google login is automated, and no mutations or partner writes are issued.
 const base = 'http://127.0.0.1:3000';
-const checks: { name: string; status: number }[] = [];
-async function check(name: string, path: string, expected: number, init?: RequestInit) {
+const checks: { name: string; requirements: string[]; status: number }[] = [];
+async function check(name: string, path: string, expected: number, requirements: string[], init?: RequestInit) {
   const response = await fetch(base + path, { ...init, redirect: 'manual', signal: AbortSignal.timeout(15000) });
   assert.equal(response.status, expected, `${name}: HTTP ${response.status}, diharapkan ${expected}${response.status === 429 ? '; tunggu Retry-After sebelum mengulang' : ''}`);
-  assert.match(response.headers.get('X-Correlation-ID') || '', /^[a-f\d-]{36}$/i);
+  const correlationId = response.headers.get('X-Correlation-ID') || '';
+  assert.match(correlationId, /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  if (expected === 405) assert.ok(response.headers.get('Allow')?.split(',').map(value => value.trim()).includes('POST'));
   const body = await response.json() as any;
-  checks.push({ name, status: response.status });
+  if (expected >= 400) {
+    assert.equal(body.error?.correlationId, correlationId);
+    assert.equal(body.error?.code, ({ 401: 'UNAUTHENTICATED', 404: 'NOT_FOUND', 405: 'METHOD_NOT_ALLOWED' } as Record<number, string>)[expected]);
+  }
+  checks.push({ name, requirements: [...requirements, 'GW9-10', 'GW9-12'], status: response.status });
   console.log(`PASS ${name} (HTTP ${response.status})`);
   return body;
 }
@@ -20,17 +27,17 @@ let passed = false;
 let phase = 'Health dan route';
 try {
   for (const [path, service] of [['/health', 'gateway'], ['/auth/health', 'auth'], ['/catalog/health', 'catalog']]) {
-    assert.equal((await check(`${service} health`, path, 200)).service, service);
+    assert.equal((await check(`${service} health`, path, 200, ['GW9-11', 'NFR-OBS-01'])).service, service);
   }
   phase = 'Katalog publik';
-  const catalog = await check('Public catalog through binding', '/graphql', 200, query('{ products(first: 2) { nodes { id name } } }'));
+  const catalog = await check('Public catalog through binding', '/graphql', 200, ['GW9-03', 'FR-CAT-04'], query('{ products(first: 2) { nodes { id name } } }'));
   assert.ok(Array.isArray(catalog.data?.products?.nodes));
   phase = 'Introspection';
-  assert.ok((await check('Apollo introspection', '/graphql', 200, query(getIntrospectionQuery()))).data?.__schema);
+  assert.ok((await check('Apollo introspection', '/graphql', 200, ['GW9-03', 'AR-01'], query(getIntrospectionQuery()))).data?.__schema);
   phase = 'Penolakan token, route internal dan method';
-  await check('Invalid bearer rejected', '/graphql', 401, { ...query('{ __typename }'), headers: { 'Content-Type': 'application/json', Authorization: 'Bearer invalid' } });
-  await check('Internal route blocked', '/internal/reservations', 404);
-  await check('Wrong method rejected', '/auth/token', 405);
+  await check('Invalid bearer rejected', '/graphql', 401, ['GW9-03/04', 'NFR-SEC-02'], { ...query('{ __typename }'), headers: { 'Content-Type': 'application/json', Authorization: 'Bearer invalid' } });
+  await check('Internal route blocked', '/internal/reservations', 404, ['GW9-02', 'NFR-API-02']);
+  await check('Wrong method rejected', '/auth/token', 405, ['GW9-02', 'NFR-API-02']);
   passed = true;
   console.log('Pemeriksaan gateway lokal lulus. Login Google dan deployment produksi belum termasuk.');
 } catch {

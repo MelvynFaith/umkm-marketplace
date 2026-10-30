@@ -56,7 +56,60 @@ const buyer = () => issueToken({ sub: 'test:buyer', role: 'buyer', scope: 'read:
 const query = '{ products(first: 2) { nodes { id name price available shop { id name } } } }';
 const mutation = (id: string) => `mutation { updateProduct(input: { id: "${id}", price: 35000 }) { id price } }`;
 
-test('gateway routes Auth/Catalog and exposes liveness without inventing future services', async () => {
+test('[GW9-02 NFR-API-02] contracts for future Order, Payment and admin do not publish unimplemented services', async () => {
+  const h = harness();
+  for (const [path, method] of [
+    ['/orders', 'POST'], ['/orders/order-1/ship', 'POST'], ['/orders/order-1/complete', 'POST'],
+    ['/payments?orderId=order-1', 'GET'], ['/webhooks/midtrans', 'POST'],
+    ['/seller-applications', 'POST'], ['/admin/seller-applications', 'GET'],
+  ]) {
+    const response = await h.request(path, { method });
+    assert.equal(response.status, 404);
+    const body = await response.json() as any;
+    assert.equal(body.error.code, 'NOT_FOUND');
+    assert.equal(body.error.correlationId, response.headers.get('X-Correlation-ID'));
+  }
+  assert.equal(h.calls.length, 0);
+});
+
+test('[GW9-07 NFR-PERF-01] identity quota spans IPs and changing partner keys cannot evade the IP quota', async () => {
+  const h = harness({ APP_ENV: 'production', RATE_LIMIT: '2' });
+  const token = await buyer();
+  for (const ip of ['192.0.2.1', '192.0.2.2']) assert.equal((await h.graphql(query, token, { 'CF-Connecting-IP': ip })).status, 200);
+  const blocked = await h.graphql(query, token, { 'CF-Connecting-IP': '192.0.2.3' });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('Retry-After'), '10');
+  const partner = harness({ RATE_LIMIT: '2' });
+  for (let index = 0; index < 3; index++) {
+    const response = await partner.request('/partner/products/p-1/stock', {
+      method: 'PATCH', headers: { 'X-API-Key': `unregistered-partner-key-${index}` }, body: '{"onHand":10}',
+    });
+    assert.equal(response.status, index < 2 ? 401 : 429);
+  }
+  assert.equal(partner.calls.filter(call => call.binding === 'catalog').length, 2);
+});
+
+test('[GW9-06 FR-PTR-01/02 NFR-SEC-04] Catalog rejects expired and revoked partner keys behind gateway without modifying stock', async () => {
+  for (const record of [
+    { expiresAt: '2000-01-01T00:00:00Z', revoked: false },
+    { expiresAt: '2100-01-01T00:00:00Z', revoked: true },
+  ]) {
+    const catalog = createCatalogApp();
+    const env = { ...catalogEnv, PARTNER_KEYS_JSON: JSON.stringify([
+      { hash: await hashSecret(partnerKey), shopId: 'shop-d', scope: 'write:stock', ...record },
+    ]) };
+    const h = harness({ CATALOG: { fetch: async request => catalog.fetch(request, env) } });
+    const stock = async () => (await (await h.graphql('{ product(id: "p-1") { available } }')).json() as any).data.product.available;
+    const before = await stock();
+    const response = await h.request('/partner/products/p-1/stock', {
+      method: 'PATCH', headers: { 'X-API-Key': partnerKey, 'Content-Type': 'application/json' }, body: '{"onHand":999}',
+    });
+    assert.equal(response.status, 401);
+    assert.equal(await stock(), before);
+  }
+});
+
+test('[GW9-02/11 NFR-API-02 NFR-OBS-01] gateway routes Auth/Catalog and exposes liveness without inventing future services', async () => {
   const h = harness();
   assert.equal((await (await h.request('/health')).json() as any).stage, 'sesi-09');
   assert.equal(h.calls.length, 0);
@@ -74,7 +127,7 @@ test('gateway routes Auth/Catalog and exposes liveness without inventing future 
   assert.equal(method.headers.get('Allow'), 'POST, OPTIONS');
 });
 
-test('anonymous catalog and complete Apollo introspection work through gateway', async () => {
+test('[GW9-03 AR-01 FR-CAT-04/05] anonymous catalog and complete Apollo introspection work through gateway', async () => {
   const h = harness();
   const response = await h.graphql(query);
   assert.equal(response.status, 200);
@@ -84,7 +137,7 @@ test('anonymous catalog and complete Apollo introspection work through gateway',
   assert.ok((await introspection.json() as any).data.__schema);
 });
 
-test('gateway verifies seller JWT through Auth JWKS; Catalog still enforces scope and ownership', async () => {
+test('[GW9-04/12 NFR-SEC-02/03] gateway verifies seller JWT through Auth JWKS; Catalog still enforces scope and ownership', async () => {
   const h = harness();
   const token = await seller();
   assert.equal((await (await h.graphql(mutation('p-1'), token)).json() as any).data.updateProduct.price, 35000);
@@ -96,14 +149,14 @@ test('gateway verifies seller JWT through Auth JWKS; Catalog still enforces scop
   assert.equal(h.calls.filter(call => new URL(call.request.url).pathname === '/.well-known/jwks.json').length, 2);
 });
 
-test('JWT cache shares in-flight JWKS fetch without sharing identities between users', async () => {
+test('[GW9-04/12 NFR-SEC-02/03] JWT cache shares in-flight JWKS fetch without sharing identities between users', async () => {
   const h = harness();
   const responses = await Promise.all([seller(), buyer()].map(async token => h.graphql(query, await token)));
   assert.ok(responses.every(response => response.status === 200));
   assert.equal(h.calls.filter(call => new URL(call.request.url).pathname === '/.well-known/jwks.json').length, 1);
 });
 
-test('invalid supplied token is rejected even for public catalog and never forwarded', async () => {
+test('[GW9-03/04 NFR-SEC-02] invalid supplied token is rejected even for public catalog and never forwarded', async () => {
   const h = harness();
   const signed = await seller();
   const parts = signed.split('.');
@@ -119,7 +172,7 @@ test('invalid supplied token is rejected even for public catalog and never forwa
   assert.equal((await h.graphql(query, undefined, { Authorization: 'Basic fake' })).status, 401);
 });
 
-test('caller cannot forge role/shop headers or proxy headers to gain permission', async () => {
+test('[GW9-08 NFR-SEC-03] caller cannot forge role/shop headers or proxy headers to gain permission', async () => {
   const h = harness();
   const response = await h.graphql(mutation('p-1'), undefined, {
     'X-User-ID': 'demo:seller-d', 'X-Role': 'seller', 'X-Shop-ID': 'shop-d',
@@ -131,7 +184,7 @@ test('caller cannot forge role/shop headers or proxy headers to gain permission'
   for (const name of ['x-user-id', 'x-role', 'x-shop-id', 'forwarded', 'x-forwarded-host', 'x-api-key', 'cookie']) assert.equal(headers.has(name), false, name);
 });
 
-test('partner gate checks syntax but Catalog owns key validity, scope and shop checks', async () => {
+test('[GW9-06 FR-PTR-01/02 NFR-SEC-04] partner gate checks syntax but Catalog owns key validity, scope and shop checks', async () => {
   const h = harness();
   const init = (key?: string): RequestInit => ({ method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(key ? { 'X-API-Key': key } : {}) }, body: '{"onHand":10}' });
   assert.equal((await h.request('/partner/products/p-1/stock', init())).status, 401);
@@ -141,7 +194,7 @@ test('partner gate checks syntax but Catalog owns key validity, scope and shop c
   assert.equal((await h.request('/partner/products/p-1/stock', init(partnerKey))).status, 200);
 });
 
-test('rate limits IP before verification, return Retry-After, reset and ignore spoofed local IP', async () => {
+test('[GW9-07 NFR-PERF-01] rate limits IP before verification, return Retry-After, reset and ignore spoofed local IP', async () => {
   const h = harness({ RATE_LIMIT: '2' });
   assert.equal((await h.request('/')).status, 200);
   assert.equal((await h.request('/', { headers: { 'CF-Connecting-IP': '8.8.8.8', 'X-Forwarded-For': '8.8.8.8' } })).status, 200);
@@ -153,7 +206,7 @@ test('rate limits IP before verification, return Retry-After, reset and ignore s
   assert.equal((await h.request('/')).status, 200);
 });
 
-test('fixed window saturates instead of growing on denied requests', () => {
+test('[GW9-07 NFR-PERF-01] fixed window saturates instead of growing on denied requests', () => {
   let counter: Counter | undefined;
   let accepted = 0;
   for (let index = 0; index < 100; index++) {
@@ -166,7 +219,7 @@ test('fixed window saturates instead of growing on denied requests', () => {
   assert.equal(consumeWindow(counter, 11000, 20, 10000).decision.allowed, true);
 });
 
-test('OAuth redirects, cookies and query strings remain intact without following redirect', async () => {
+test('[GW9-05 FR-AUTH-01] OAuth redirects, cookies and query strings remain intact without following redirect', async () => {
   const requests: Request[] = [];
   const h = harness({ AUTH: { fetch: async request => {
     requests.push(request);
@@ -187,7 +240,7 @@ test('OAuth redirects, cookies and query strings remain intact without following
   assert.equal(requests[0].headers.has('X-Forwarded-Host'), false);
 });
 
-test('proxy preserves JSON bytes and correlation ID without parsing business input', async () => {
+test('[GW9-08/10 NFR-OBS-02] proxy preserves JSON bytes and correlation ID without parsing business input', async () => {
   let received = '';
   let receivedId = '';
   const h = harness({ CATALOG: { fetch: async request => {
@@ -203,7 +256,7 @@ test('proxy preserves JSON bytes and correlation ID without parsing business inp
   assert.equal(response.headers.get('X-Correlation-ID'), id);
 });
 
-test('actual streamed body size is bounded, including when Content-Length is absent', async () => {
+test('[GW9-08 NFR-SEC-07] actual streamed body size is bounded, including when Content-Length is absent', async () => {
   const h = harness();
   const stream = new ReadableStream({ start(controller) {
     controller.enqueue(new Uint8Array(32768)); controller.enqueue(new Uint8Array(32769)); controller.close();
@@ -215,7 +268,7 @@ test('actual streamed body size is bounded, including when Content-Length is abs
   assert.equal((await h.request('/graphql', { method: 'POST', headers: { 'Content-Encoding': 'gzip' }, body: '{}' })).status, 415);
 });
 
-test('CORS permits frontend and Apollo preflight, rejects arbitrary origin and headers', async () => {
+test('[GW9-13 FR-CAT-04 NFR-SEC-03] CORS permits frontend and Apollo preflight, rejects arbitrary origin and headers', async () => {
   const h = harness();
   for (const origin of ['http://127.0.0.1:5173', 'https://studio.apollographql.com']) {
     const response = await h.request('/graphql', { method: 'OPTIONS', headers: {
@@ -232,7 +285,7 @@ test('CORS permits frontend and Apollo preflight, rejects arbitrary origin and h
   assert.equal((await h.request('/graphql', { method: 'OPTIONS', headers: { Origin: 'http://127.0.0.1:5173', 'Access-Control-Request-Method': 'DELETE' } })).status, 403);
 });
 
-test('upstream failures/timeouts are sanitized and mutations are not retried', async () => {
+test('[GW9-09 NFR-REL-01/02] upstream failures/timeouts are sanitized and mutations are not retried', async () => {
   let attempts = 0;
   const h = harness({ CATALOG: { fetch: async () => { attempts++; throw new Error('private-database-url-and-secret'); } } });
   const failure = await h.graphql(query);
@@ -246,7 +299,7 @@ test('upstream failures/timeouts are sanitized and mutations are not retried', a
   assert.equal((await keysDown.graphql(query)).status, 200);
 });
 
-test('rate limiter outage fails closed; gateway logs no token, cookie, query or partner key', async () => {
+test('[GW9-07/10/12 NFR-SEC-08] rate limiter outage fails closed; gateway logs no token, cookie, query or partner key', async () => {
   const down = createGatewayApp({ log: () => {}, consume: async () => { throw new Error('limiter secret'); } });
   assert.equal((await down.request('http://gateway.test/graphql', { method: 'POST', body: '{}' }, harness().env)).status, 503);
   const h = harness();
@@ -261,7 +314,7 @@ test('rate limiter outage fails closed; gateway logs no token, cookie, query or 
   for (const secret of [token, 'private-cookie', partnerKey, 'secret-query', 'Authorization']) assert.ok(!logs.includes(secret));
 });
 
-test('correlation ID reaches JWKS lookup and Catalog without forwarding credentials to JWKS', async () => {
+test('[GW9-04/10 NFR-OBS-02] correlation ID reaches JWKS lookup and Catalog without forwarding credentials to JWKS', async () => {
   const h = harness();
   const id = crypto.randomUUID();
   const response = await h.graphql(query, await seller(), { 'X-Correlation-ID': id, Cookie: 'private-cookie' });
@@ -273,7 +326,7 @@ test('correlation ID reaches JWKS lookup and Catalog without forwarding credenti
   assert.equal(jwks.headers.has('Cookie'), false);
 });
 
-test('response body limits and deadlines also apply after upstream headers arrive', async () => {
+test('[GW9-08/09 NFR-REL-01] response body limits and deadlines also apply after upstream headers arrive', async () => {
   let cancelled = false;
   const slow = harness({ UPSTREAM_TIMEOUT_MS: '20', CATALOG: { fetch: async () => new Response(new ReadableStream({
     start(controller) { controller.enqueue(new TextEncoder().encode('{')); },
