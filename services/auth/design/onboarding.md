@@ -6,7 +6,7 @@ Acuan: [ADR-0009](../../../docs/architecture/adr/0009-seller-onboarding-and-orde
 
 ## Berkas dan Batas
 
-- [OpenAPI onboarding](../openapi-onboarding.proposed.yaml): lima operasi baru melalui gateway, dengan schema, izin, pagination, status code dan envelope error.
+- [OpenAPI onboarding](../openapi-onboarding.proposed.yaml): enam operasi baru melalui gateway, dengan schema, izin, pagination, status code dan envelope error.
 - [DDL usulan](schema.proposed.sql): `auth_users` dan `auth_seller_applications`, hanya foreign key dalam Auth.
 - [OpenAPI aktif](../openapi.yaml): kontrak login, callback, JWKS dan Client Credentials yang sudah tersedia; tetap dipakai generator Swagger online.
 
@@ -19,6 +19,17 @@ Auth memiliki pengguna, role/status dan pengajuan; Catalog memiliki toko, produk
 `auth_users.id` adalah ID internal stabil untuk JWT `sub` dan referensi owner di Catalog. Google subject unik menjadi kunci login, sedangkan email/nama tampilan adalah profil terverifikasi dari provider, bukan pilihan role dari body. Tidak menyimpan password, access/refresh token Google atau JWT pengguna. Respons admin hanya memuat ID internal, akses dan data pengajuan; email/Google subject tidak diekspos. Log hanya metadata operasi dan correlation ID, bukan isi pengajuan atau reason.
 
 Login pertama membuat buyer ACTIVE, kecuali bootstrap admin melalui `ADMIN_GOOGLE_SUBJECTS` yang dikelola server. Konflik login bersamaan ditangani unique Google subject dan upsert tanpa menimpa role/status yang sudah ada. Registry JSON tidak boleh menjadi fallback saat database gagal; kegagalan database menolak penerbitan token baru dengan error tersanitasi. Pengguna SUSPENDED tidak mendapat token login baru.
+
+## Alur Pengguna tanpa Mengisi Data Toko Dua Kali
+
+1. Pengguna login Google sebagai buyer dan mengirim nama/deskripsi calon toko melalui `POST /seller-applications`.
+2. Halaman pengajuan membaca `GET /seller-applications/me` untuk pengajuan terbaru pengguna dari JWT `sub`. Endpoint tidak menerima identitas pemohon pilihan klien. Status PENDING ditampilkan sebagai menunggu; REJECTED menampilkan alasan dan pilihan mengajukan kembali. Jika belum ada pengajuan, respons `404` menampilkan form pengajuan baru.
+3. Setelah admin menyetujui, pengguna login ulang agar JWT berikutnya memuat seller. Frontend membaca pengajuan APPROVED miliknya lalu menyalin `shopName` dan `shopDescription` sebagai isian awal form pembuatan toko; tidak menyimpan token atau data pengajuan pada URL/localStorage.
+4. Frontend lebih dahulu memeriksa apakah pengguna sudah mempunyai toko melalui kontrak Catalog yang akan disepakati. Jika sudah ada, buka Toko Saya. Jika belum, tampilkan form terisi untuk dikonfirmasi. Respons Auth yang datang terlambat tidak menimpa perubahan yang sedang diketik pengguna.
+5. Setelah pengguna menekan tombol Buat Toko, frontend memanggil `createShop` Catalog memakai JWT seller baru. Nama input GraphQL final dan field deskripsi perlu disepakati dengan owner Catalog; belum ada SDL `createShop` pada baseline saat ini. Jangan mengarang pemanggilan mutation yang belum diimplementasikan.
+6. Catalog tetap menetapkan owner dari JWT dan menegakkan satu toko per owner di database. Klik ganda atau dua tab tidak boleh menghasilkan toko kedua; setelah konflik, frontend membaca toko yang sudah ada. Approval dan pengajuan Auth tidak dianggap record toko atau transaksi lintas database.
+
+Persetujuan ini menaikkan izin menjadi seller, bukan mengunci nama/deskripsi toko selamanya. Isian awal dapat ditinjau/diedit sebelum dikirim sesuai validasi Catalog; jika kelompok ingin moderasi nama toko yang ketat, kebijakan itu perlu disepakati terpisah. Endpoint `/me` dan alur isian awal adalah rincian usulan untuk mendukung FR-AUTH-07 dan FR-CAT-01, belum endpoint aktif. Indeks riwayat pengguna pada DDL yang ada sudah mendukung pencarian pengajuan terbaru; tidak diperlukan tabel atau salinan data Catalog di Auth.
 
 ## Aturan yang Diusulkan untuk Review
 
@@ -61,9 +72,11 @@ Belum ada pemetaan, import, SQL atau perubahan secret yang dijalankan dalam peny
 
 - FR-AUTH-06/09: dua login pertama serentak membentuk satu pengguna; input request tidak dapat memilih role; bootstrap admin hanya dari subject server; login berikutnya tidak menghapus SUSPENDED.
 - FR-AUTH-07: dua submit bersamaan menghasilkan satu PENDING dan satu `409`; buyer lain tidak menjadi owner; input role/status/userId tambahan ditolak.
+- FR-AUTH-07/NFR-SEC-03: `/seller-applications/me` hanya mengambil aplikasi milik JWT sub; query userId/status dari klien ditolak. Uji dua buyer, tanpa aplikasi (`404`), dan urutan terbaru dengan waktu sama. Respons tidak disimpan di cache bersama.
 - FR-AUTH-08: buyer/seller yang memanggil admin mendapat `403` sebelum lookup objek; service token juga tidak memperoleh izin admin; admin ditangguhkan tidak dapat menggunakan endpoint admin.
 - FR-AUTH-08: dua keputusan bersamaan menghasilkan satu perubahan final; kegagalan update role membuat keputusan rollback; approve terhadap pemohon SUSPENDED ditolak.
 - FR-AUTH-08/FR-CAT-01: token lama buyer tetap buyer; login baru setelah approval menghasilkan seller; createShop dijalankan dan dibatasi satu toko oleh Catalog, bukan Auth.
+- FR-CAT-01/FR-UI-03: form pembuatan toko terisi dari pengajuan APPROVED sendiri setelah reload/login ulang, pengguna mengonfirmasi tanpa mengetik ulang; data hasil fetch tidak menimpa form yang sudah diedit. Akun lain tidak mendapat isian toko tersebut; owner tidak berasal dari data form. Setelah toko terbentuk, membuka alur lagi tidak membuat toko kedua.
 - NFR-SEC-03: suspend bersamaan dengan approval tidak menerbitkan akses pengguna SUSPENDED; replay/aksi status tidak sah `409`; dua admin tidak dapat bersamaan menangguhkan admin aktif terakhir.
 - NFR-SEC-06/10: runtime role Auth tidak dapat membaca Catalog; respons/log tidak memuat email, subject provider, token, credential database atau body aplikasi.
 

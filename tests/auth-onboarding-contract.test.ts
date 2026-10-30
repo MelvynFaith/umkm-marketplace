@@ -22,7 +22,7 @@ function walk(node: unknown, check: (value: Node) => void): void {
 test('NFR-DOC-01 NFR-API-03: proposed onboarding contract resolves all refs and is separate from active Swagger contract', () => {
   assert.equal(draft.openapi, '3.0.3');
   assert.equal(draft['x-implementation-status'], 'proposed');
-  assert.equal(operations.length, 5);
+  assert.equal(operations.length, 6);
   assert.equal(new Set(operations.map(({ operation }) => operation.operationId)).size, operations.length);
   walk(draft, node => { if (node.$ref) resolve(node.$ref); });
   for (const { path } of operations) assert.equal(active.paths[path], undefined, 'unimplemented endpoint must not appear as active');
@@ -31,10 +31,22 @@ test('NFR-DOC-01 NFR-API-03: proposed onboarding contract resolves all refs and 
 test('FR-AUTH-07/08 NFR-SEC-02/03: onboarding requires JWT, correct role/scope and documents negative access responses', () => {
   for (const { path, operation } of operations) {
     assert.deepEqual(operation.security ?? draft.security, [{ bearerAuth: [] }]);
-    assert.deepEqual(operation['x-allowed-roles'], [path.startsWith('/admin/') ? 'admin' : 'buyer']);
+    assert.deepEqual(operation['x-allowed-roles'], path.startsWith('/admin/') ? ['admin'] : path.endsWith('/me') ? ['buyer', 'seller'] : ['buyer']);
     assert.equal(operation['x-required-scope'], path.startsWith('/admin/') ? 'manage:accounts' : 'read:catalog');
     assert.ok(operation.responses['401'] && operation.responses['403'] && operation.responses['503']);
   }
+});
+
+test('FR-AUTH-07 FR-CAT-01 NFR-SEC-03: own application can prefill a shop form without exposing an arbitrary-user lookup', () => {
+  const own = draft.paths['/seller-applications/me'].get;
+  assert.deepEqual(own.parameters ?? [], []);
+  assert.equal(own.requestBody, undefined);
+  assert.deepEqual(own['x-allowed-roles'], ['buyer', 'seller']);
+  assert.equal(own.responses['200'].content['application/json'].schema.$ref, '#/components/schemas/SellerApplication');
+  assert.ok(own.responses['404']);
+  assert.deepEqual(own.responses['200'].headers['Cache-Control'].schema.enum, ['no-store']);
+  for (const field of ['shopName', 'shopDescription', 'status']) assert.ok(draft.components.schemas.SellerApplication.required.includes(field));
+  assert.equal(active.paths['/seller-applications/me'], undefined);
 });
 
 test('FR-AUTH-07/08 NFR-SEC-03: request schemas reject role, owner and decision injection', () => {

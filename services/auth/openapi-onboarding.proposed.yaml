@@ -52,6 +52,40 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /seller-applications/me:
+    get:
+      operationId: getMySellerApplication
+      x-allowed-roles: [buyer, seller]
+      x-required-scope: read:catalog
+      x-requirement-ids: [FR-AUTH-07, FR-CAT-01, NFR-SEC-03]
+      tags: [SellerApplications]
+      summary: Membaca pengajuan sendiri untuk status dan isian awal toko
+      description: >-
+        Hanya buyer/seller ACTIVE dengan scope read:catalog. Mengambil pengajuan terbaru
+        milik JWT sub, diurutkan createdAt lalu id menurun; tidak menerima parameter userId,
+        email, status atau shopId. Mengembalikan 404 jika belum pernah mengajukan.
+        Setelah APPROVED dan login ulang sebagai seller, frontend memakai shopName dan
+        shopDescription sebagai isian awal form createShop, tanpa mengetik ulang.
+        Data ini bukan otoritas role/owner dan tidak otomatis membuat toko.
+        Respons no-store; pengguna lain tidak dapat membaca pengajuan ini.
+      responses:
+        '200':
+          description: Pengajuan terbaru milik pengguna terverifikasi; status dapat PENDING, APPROVED atau REJECTED
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+            X-Correlation-ID:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /admin/seller-applications:
     get:
       operationId: listSellerApplications
