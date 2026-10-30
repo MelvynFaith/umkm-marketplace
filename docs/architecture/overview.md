@@ -104,7 +104,7 @@ sequenceDiagram
     O->>O: PAID atau tandai rekonsiliasi
 ```
 
-Order Service tidak menunggu Payment Service. Jika Payment Service/broker mati sementara, order dan outbox tetap tersimpan; relay/consumer melanjutkan ketika pulih. Lookup Payment sebelum proyeksi ada memberi `404`, dan klien retry dengan backoff tanpa membuat order baru. Pembeli yang bukan pemilik juga mendapat `404`, bukan bocoran keberadaan order. Detail kondisi gagal/konflik ada di [ADR-0006](adr/0006-checkout-and-event-reliability.md), status Proposed.
+Order Service tidak menunggu Payment Service. Jika Payment Service/broker mati sementara, order dan outbox tetap tersimpan; relay/consumer melanjutkan ketika pulih. Lookup Payment sebelum proyeksi ada memberi `404`, dan klien retry dengan backoff tanpa membuat order baru. Pembeli yang bukan pemilik juga mendapat `404`, bukan bocoran keberadaan order. Detail kondisi gagal/konflik ada di [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted).
 
 ## Pemilihan Protokol
 

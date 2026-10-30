@@ -1,13 +1,13 @@
 # Katalog Event
 
-> **Status:** Draf v0.2, 2026-10-25. Detail payload dan aturan keandalan adalah usulan untuk review, bukan implementasi atau keputusan Accepted. Baseline broker Cloudflare Queues dipilih pada ADR-0005; implementasi queue menunggu tahap berikutnya. Kebutuhan dasarnya (AR-02) tetap.
+> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Payload event masih draf sampai JSON Schema dibuat. Broker Cloudflare Queues dipilih pada ADR-0005; implementasi queue belum ada. Kebutuhan dasarnya (AR-02) tetap.
 
 Event menghubungkan Order Service dan Payment Service tanpa panggilan sinkron ([ADR-0004](adr/0004-order-payment-event-driven.md)).
 
 ## Aturan Umum
 
 - Pengiriman at-least-once. Inbox memiliki unique key `(consumerName, eventId)` dan disimpan atomik dengan perubahan bisnis; ACK setelah commit.
-- Producer menyimpan perubahan bisnis dan outbox atomik; relay dapat mengirim ulang event dengan `eventId` yang sama. Detail usulan di [ADR-0006](adr/0006-checkout-and-event-reliability.md).
+- Producer menyimpan perubahan bisnis dan outbox atomik; relay dapat mengirim ulang event dengan `eventId` yang sama. Detail di [ADR-0006](adr/0006-checkout-and-event-reliability.md).
 - Event autentik melalui broker dan principal yang berizin, bukan diterima dari body request pengguna. Consumer memvalidasi envelope, version, producer dan payload sebelum efek bisnis.
 - Setiap event memakai envelope yang sama.
 - Nama event memakai format `<domain>.<kejadian-lampau>`.
@@ -98,6 +98,6 @@ State diagram menggambarkan jalur normal. Order memverifikasi orderId, amount da
 ## Pertanyaan Terbuka
 
 - Broker baseline: Cloudflare Queues, sesuai [ADR-0005](adr/0005-platform-hosting.md). Queue/consumer belum diimplementasikan pada sesi 08.
-- Persetujuan [ADR-0006](adr/0006-checkout-and-event-reliability.md): outbox/inbox, Order mengorkestrasi reserve/commit/release, TTL Catalog, dan rekonsiliasi konflik terminal.
-- Detail binding producer/consumer, worker/relay scheduling, batas retry, retensi inbox/outbox dan replay DLQ perlu dilengkapi pada tahap queue. Retensi paket gratis tidak menggantikan penyimpanan intent durable.
+- [ADR-0006](adr/0006-checkout-and-event-reliability.md) sudah Accepted: outbox/inbox, relay dengan `ctx.waitUntil` dan Cron setiap menit, `max_retries = 5` dengan DLQ, serta Catalog sebagai penentu pemenang cancel dan pembayaran.
+- Retensi inbox (`(consumerName, eventId)`) ditetapkan pemilik consumer; minimal lebih lama dari retensi queue 24 jam.
 - Finalisasi JSON Schema envelope/payload dan test kontrak producer-consumer sebelum worker diimplementasikan; markdown ini belum kontrak mesin.
