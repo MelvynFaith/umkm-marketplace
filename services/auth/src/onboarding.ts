@@ -108,4 +108,8 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
     const id = c.req.param('userId'); if (!id || [...id].length > 200) throw bad();
     return a.suspend(user, id);
   }));
+  app.post('/admin/users/:userId/reactivate', handler(['admin'], [], (a, user, c) => {
+    const id = c.req.param('userId'); if (!id || [...id].length > 200) throw bad();
+    return a.reactivate(user, id);
+  }));
 }

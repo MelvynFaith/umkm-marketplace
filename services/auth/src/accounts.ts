@@ -114,6 +114,15 @@ export function createAccounts(db: Database) {
           WHERE id=$1 AND status='PENDING' RETURNING ${applicationColumns}`, [id, approved ? 'APPROVED' : 'REJECTED', adminId, reason])).rows[0]);
       });
     },
+    reactivate(adminId: string, id: string) {
+      return transaction(async tx => {
+        await actor(tx, adminId, ['admin']);
+        const user = (await tx.query('SELECT id,role,status FROM auth_users WHERE id=$1', [id])).rows[0] as UserAccess | undefined;
+        if (!user) throw new AccountError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan');
+        if (user.status !== 'SUSPENDED') throw conflict();
+        return (await tx.query("UPDATE auth_users SET status='ACTIVE',updated_at=now() WHERE id=$1 AND status='SUSPENDED' RETURNING id,role,status", [id])).rows[0] as UserAccess;
+      });
+    },
     suspend(adminId: string, id: string) {
       return transaction(async tx => {
         await actor(tx, adminId, ['admin']);

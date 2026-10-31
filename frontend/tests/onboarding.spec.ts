@@ -111,7 +111,7 @@ test('admin custom dialogs preview rejection reasons and require confirmation be
   await page.getByLabel('ID pengguna', { exact: true }).fill('unknown-user');
   await page.getByRole('button', { name: 'Tangguhkan pengguna', exact: true }).click();
   await page.getByRole('dialog', { name: 'Tangguhkan pengguna?' }).getByRole('button', { name: 'Ya, tangguhkan', exact: true }).click();
-  const suspendForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Tangguhkan pengguna', exact: true }) });
+  const suspendForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Kelola status pengguna', exact: true }) });
   await expect(suspendForm.getByRole('alert')).toContainText('Pastikan ID lengkap');
   await expect(suspendForm.getByRole('status')).toHaveCount(0);
   await page.getByLabel('ID pengguna', { exact: true }).fill('ui-buyer');
@@ -128,6 +128,16 @@ test('admin custom dialogs preview rejection reasons and require confirmation be
   await expect(suspendForm.getByRole('alert')).toHaveCount(0);
   await expect(page.getByLabel('ID pengguna', { exact: true })).toHaveValue('');
   await page.screenshot({ path: '.local/admin-suspend-success.png', fullPage: true });
+  await page.getByLabel('ID pengguna', { exact: true }).fill('ui-buyer');
+  await page.getByRole('button', { name: 'Aktifkan kembali', exact: true }).click();
+  const activation = page.getByRole('dialog', { name: 'Aktifkan kembali pengguna?' });
+  await activation.getByRole('button', { name: 'Batal', exact: true }).click();
+  expect((await pg.query<any>("SELECT status FROM auth_users WHERE id='ui-buyer'")).rows[0].status).toBe('SUSPENDED');
+  await page.getByRole('button', { name: 'Aktifkan kembali', exact: true }).click();
+  await activation.getByRole('button', { name: 'Ya, aktifkan kembali', exact: true }).click();
+  await expect(suspendForm.getByRole('status')).toContainText('Pengguna berhasil diaktifkan kembali.');
+  expect((await pg.query<any>("SELECT role,status FROM auth_users WHERE id='ui-buyer'")).rows[0]).toMatchObject({ role: 'buyer', status: 'ACTIVE' });
+  await page.screenshot({ path: '.local/admin-reactivate-success.png', fullPage: true });
 });
 
 

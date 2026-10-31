@@ -38,6 +38,23 @@ async function request(path: string, method = 'GET', data?: object, id = 'buyer'
 }
 const submit = () => request('/seller-applications', 'POST', { shopName: 'Kopi Lokal', shopDescription: 'Kopi dari petani lokal' });
 
+test('Admin reactivation preserves seller identity, restores login and rejects unauthorized or invalid transitions', async () => {
+  const id = 'demo:seller-d', path = `/admin/users/${id}/reactivate`;
+  await store().suspend('admin', id);
+  assert.equal((await request(path, 'POST', {}, 'buyer', 'buyer')).status, 403);
+  assert.equal((await request(path, 'POST', {}, 'buyer', 'admin')).status, 403);
+  await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id='admin2'");
+  assert.equal((await request(path, 'POST', {}, 'admin2', 'admin')).status, 403);
+  assert.equal((await request(path, 'POST', { role: 'admin' }, 'admin', 'admin')).status, 400);
+  assert.equal((await request('/admin/users/missing/reactivate', 'POST', {}, 'admin', 'admin')).status, 404);
+  const response = await request(path, 'POST', {}, 'admin', 'admin');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { id, role: 'seller', status: 'ACTIVE' });
+  assert.equal((await request(path, 'POST', {}, 'admin', 'admin')).status, 409);
+  const user = await store().login({ subject: id, email: 'seller@example.test', name: 'Seller' }, []);
+  assert.deepEqual(user, { id, role: 'seller', status: 'ACTIVE' });
+});
+
 test('FR-AUTH-06/09: concurrent first login creates one buyer, never trusts legacy registry, and preserves imported identity and suspension', async () => {
   const profile = { subject: 'new-subject', email: 'new@example.test', name: 'Baru' };
   const users = await Promise.all([store().login(profile, []), store().login(profile, [])]);
@@ -142,4 +159,8 @@ test('NFR-SEC-08 GW9-04: gateway forwards onboarding with verified JWT and Auth 
   const missing = await createAuthApp().request('/seller-applications/me', { headers: { Authorization: `Bearer ${await token('buyer', 'buyer')}` } }, { ...env, AUTH_STORAGE: 'registry' });
   assert.equal(missing.status, 503);
   assert.equal((await request('/admin/users/admin/suspend', 'POST', {}, 'admin', 'admin')).status, 409);
+  await store().suspend('admin', 'buyer');
+  const reactivated = await gateway.request('/admin/users/buyer/reactivate', { method: 'POST', headers: { Authorization: `Bearer ${await token('admin', 'admin')}`, 'Content-Type': 'application/json' }, body: '{}' }, bindings);
+  assert.equal(reactivated.status, 200);
+  assert.equal((await reactivated.json() as { status: string }).status, 'ACTIVE');
 });

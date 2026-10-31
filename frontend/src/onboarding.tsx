@@ -116,7 +116,7 @@ export function AdminApplications({ session }: { session: Session }) {
     if (suspending) setSuspendFeedback(null);
     try {
       await request(action.path, session.token, action.body);
-      if (suspending) { setSuspendFeedback({ success: true, text: 'Pengguna berhasil ditangguhkan. Login baru untuk akun ini akan ditolak.' }); setTarget(''); }
+      if (suspending) { setSuspendFeedback({ success: true, text: action.path.endsWith('/reactivate') ? 'Pengguna berhasil diaktifkan kembali. Silakan masuk ulang dengan Google. Role dan toko sebelumnya tetap dipertahankan.' : 'Pengguna berhasil ditangguhkan. Login baru untuk akun ini akan ditolak.' }); setTarget(''); }
       else setNotice(action.path.endsWith('/approve') ? 'Pengajuan seller berhasil disetujui.' : 'Pengajuan seller berhasil ditolak.');
       setReload(v => v + 1);
     }
@@ -150,12 +150,14 @@ export function AdminApplications({ session }: { session: Session }) {
     </article>)}
     {cursor && <button className="button outline" onClick={more} disabled={loading}>Pengajuan berikutnya</button>}
     <form className="onboarding-status" onSubmit={e => { e.preventDefault(); if (!loading && target.trim()) setConfirmation({ path: `/admin/users/${encodeURIComponent(target.trim())}/suspend`, body: {}, title: 'Tangguhkan pengguna?', subject: target.trim(), description: 'Pengguna tidak akan dapat masuk kembali. Sesi yang sudah aktif masih dapat berlaku hingga 15 menit.', label: 'Ya, tangguhkan' }); }}>
-      <h2>Tangguhkan pengguna</h2>
+      <h2>Kelola status pengguna</h2>
+      <p>Tangguhkan akun atau aktifkan kembali akun yang sebelumnya ditangguhkan.</p>
       {suspendFeedback && <div className={`suspend-feedback ${suspendFeedback.success ? 'success' : 'failure'}`} role={suspendFeedback.success ? 'status' : 'alert'}>{suspendFeedback.text}</div>}
       <label>ID pengguna<input required maxLength={200} value={target} aria-describedby="suspend-id-hint" onChange={e => { setTarget(e.target.value); setSuspendFeedback(null); }} /></label>
       <p id="suspend-id-hint" className="suspend-id-hint">Salin ID pengguna lengkap. Jika ID diawali <code>user:</code>, sertakan awalan tersebut.</p>
-      <p>Pengguna tidak akan mendapat token baru. Token lama mengikuti masa berlaku maksimal 15 menit.</p>
+      <p>Saat ditangguhkan, pengguna tidak dapat masuk kembali. Sesi lama dapat berlaku hingga 15 menit. Setelah diaktifkan kembali, pengguna perlu masuk ulang dengan Google.</p>
       <button className="button outline" disabled={loading || !target.trim()}>Tangguhkan pengguna</button>
+      <button type="button" className="button" disabled={loading || !target.trim()} onClick={() => setConfirmation({ path: `/admin/users/${encodeURIComponent(target.trim())}/reactivate`, body: {}, title: 'Aktifkan kembali pengguna?', subject: target.trim(), description: 'Akun yang ditangguhkan akan dapat masuk kembali dengan Google. Role dan toko sebelumnya tetap dipertahankan.', label: 'Ya, aktifkan kembali' })}>Aktifkan kembali</button>
     </form>
     {confirmation && <AdminConfirmation action={confirmation} cancel={() => setConfirmation(null)} confirm={() => void act(confirmation)} />}
   </section>;

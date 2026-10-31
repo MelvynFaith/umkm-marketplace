@@ -6,6 +6,8 @@ Implementasi onboarding lokal, migrasi identitas dan cara mengaktifkan mode data
 
 ## Menjalankan Lokal
 
+Pada halaman `#/admin`, bagian **Kelola status pengguna** menyediakan tindakan **Tangguhkan pengguna** dan **Aktifkan kembali** dengan ID pengguna lengkap. Aktivasi kembali memakai `POST /admin/users/{userId}/reactivate` dengan body `{}`; hanya admin ACTIVE dengan scope `manage:accounts` yang diizinkan. Target harus SUSPENDED. Aktivasi mempertahankan ID, role dan kepemilikan toko; pengguna masuk ulang melalui Google setelah berhasil. Endpoint ini merupakan tambahan pemulihan akun, sedangkan OpenAPI usulan sebelumnya tetap disimpan sebagai riwayat rancangan.
+
 Dari root repository:
 
 ```powershell

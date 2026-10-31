@@ -427,6 +427,47 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/users/{userId}/reactivate:
+    post:
+      security:
+        - bearerAuth: []
+      x-storage-required: postgres
+      operationId: reactivateAuthUser
+      x-allowed-roles: [admin]
+      x-required-scope: manage:accounts
+      x-requirement-ids: [FR-AUTH-08, NFR-SEC-03]
+      tags: [Administration]
+      summary: Mengaktifkan kembali pengguna
+      description: >-
+        Hanya admin ACTIVE dengan scope manage:accounts. Mengubah target SUSPENDED ke ACTIVE tanpa mengubah role, identitas atau toko. Login Google berikutnya diperbolehkan. Target yang sudah ACTIVE mendapat 409; pengguna tidak dikenal mendapat 404.
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmptyInput' }
+      responses:
+        '200':
+          description: Status pengguna ACTIVE tersimpan
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+            X-Correlation-ID:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserAccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/BodyTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     bearerAuth:
