@@ -12,4 +12,7 @@ export interface AuthEnv extends SecurityEnv {
   SERVICE_CLIENTS_JSON?: string;
   ALLOWED_ORIGINS?: string;
   FRONTEND_ORIGIN?: string;
+  AUTH_STORAGE?: 'registry' | 'postgres';
+  AUTH_DATABASE_URL?: string;
+  ADMIN_GOOGLE_SUBJECTS?: string;
 }

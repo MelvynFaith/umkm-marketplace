@@ -24,7 +24,9 @@ export function useAuth() {
       popup.current.close();
       popup.current = null;
       if (event.data.error) {
-        setError("Login Google belum berhasil. Silakan coba lagi.");
+        setError(event.data.error === "ACCOUNT_SUSPENDED"
+          ? "Akun Anda sedang ditangguhkan. Hubungi admin."
+          : "Login Google belum berhasil. Silakan coba lagi.");
         return;
       }
       try {

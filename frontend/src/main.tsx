@@ -17,6 +17,7 @@ import {
   type Product,
 } from "./api";
 import { useAuth } from "./auth";
+import { SellerApplication, AdminApplications } from './onboarding';
 import images from "./reference-images.json";
 import "./styles.css";
 
@@ -1171,6 +1172,8 @@ function App() {
               Toko Saya
             </a>
           )}
+          {auth.session && auth.session.role !== 'admin' && <a href="#/pengajuan-seller" className={route === '/pengajuan-seller' ? 'active' : ''}>Pengajuan Seller</a>}
+          {auth.session?.role === 'admin' && <a href="#/admin" className={route === '/admin' ? 'active' : ''}>Administrasi</a>}
           <span>Kenali karya. Dukung usaha lokal.</span>
         </nav>
       </div>
@@ -1197,6 +1200,11 @@ function App() {
           />
         ) : route === "/masuk" ? (
           <Login auth={auth} />
+        ) : route === '/pengajuan-seller' || route === '/admin' ? (
+          !auth.session ? <EmptyState title="Masuk untuk melanjutkan" action={<a className="button" href="#/masuk">Masuk dengan Google</a>}>Gunakan akun yang memiliki akses untuk halaman ini.</EmptyState>
+          : route === '/admin' ? auth.session.role === 'admin' ? <AdminApplications key={auth.session.sub} session={auth.session} /> : <EmptyState title="Akses admin diperlukan">Akun ini tidak memiliki akses administrasi.</EmptyState>
+          : auth.session.role === 'admin' ? <EmptyState title="Halaman pengajuan untuk buyer dan seller">Gunakan menu Administrasi untuk meninjau pengajuan.</EmptyState>
+          : <SellerApplication key={auth.session.sub} session={auth.session} login={auth.login} />
         ) : route === "/seller" ? (
           !auth.session ? (
             <EmptyState

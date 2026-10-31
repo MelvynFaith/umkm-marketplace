@@ -19,13 +19,17 @@ function walk(node: unknown, check: (value: Node) => void): void {
   if (node && typeof node === 'object') { check(node as Node); Object.values(node).forEach(child => walk(child, check)); }
 }
 
-test('NFR-DOC-01 NFR-API-03: proposed onboarding contract resolves all refs and is separate from active Swagger contract', () => {
+test('NFR-DOC-01 NFR-API-03: local onboarding implementation preserves the proposed operation IDs and access contract', () => {
   assert.equal(draft.openapi, '3.0.3');
   assert.equal(draft['x-implementation-status'], 'proposed');
   assert.equal(operations.length, 6);
   assert.equal(new Set(operations.map(({ operation }) => operation.operationId)).size, operations.length);
   walk(draft, node => { if (node.$ref) resolve(node.$ref); });
-  for (const { path } of operations) assert.equal(active.paths[path], undefined, 'unimplemented endpoint must not appear as active');
+  for (const { path, method, operation } of operations) {
+    assert.equal(active.paths[path][method].operationId, operation.operationId);
+    assert.deepEqual(active.paths[path][method].security, draft.security);
+    assert.equal(active.paths[path][method]['x-storage-required'], 'postgres');
+  }
 });
 
 test('FR-AUTH-07/08 NFR-SEC-02/03: onboarding requires JWT, correct role/scope and documents negative access responses', () => {
@@ -46,7 +50,7 @@ test('FR-AUTH-07 FR-CAT-01 NFR-SEC-03: own application can prefill a shop form w
   assert.ok(own.responses['404']);
   assert.deepEqual(own.responses['200'].headers['Cache-Control'].schema.enum, ['no-store']);
   for (const field of ['shopName', 'shopDescription', 'status']) assert.ok(draft.components.schemas.SellerApplication.required.includes(field));
-  assert.equal(active.paths['/seller-applications/me'], undefined);
+  assert.equal(active.paths['/seller-applications/me'].get.operationId, own.operationId);
 });
 
 test('FR-AUTH-07/08 NFR-SEC-03: request schemas reject role, owner and decision injection', () => {

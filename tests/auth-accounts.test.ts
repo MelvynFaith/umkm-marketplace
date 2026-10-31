@@ -1,0 +1,145 @@
+import { before, beforeEach, after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { exportJWK, generateKeyPair } from 'jose';
+import { createAccounts, type Database } from '../services/auth/src/accounts.js';
+import { createAuthApp } from '../services/auth/src/index.js';
+import type { AuthEnv } from '../services/auth/src/types.js';
+import { issueToken } from '../packages/security/src/index.js';
+import { createGatewayApp, type GatewayEnv } from '../gateway/src/index.js';
+
+const pg = new PGlite();
+const database: Database = {
+  query: async (sql, values) => pg.query<any>(sql, values), close: async () => {},
+  transaction: work => pg.transaction(tx => work({ query: (sql, values) => tx.query<any>(sql, values) })),
+};
+let env: AuthEnv;
+before(async () => {
+  await pg.exec(await readFile(new URL('../services/auth/migrations/001_users_and_seller_applications.sql', import.meta.url), 'utf8'));
+  const pair = await generateKeyPair('RS256', { extractable: true });
+  env = { APP_ENV: 'test', JWT_ISSUER: 'https://auth.test', JWT_AUDIENCE: 'umkm-api',
+    JWT_PRIVATE_JWK: JSON.stringify({ ...await exportJWK(pair.privateKey), kid: 'accounts-test' }),
+    JWT_PUBLIC_JWK: JSON.stringify({ ...await exportJWK(pair.publicKey), kid: 'accounts-test' }),
+    SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', OAUTH_CALLBACK_URL: 'https://auth.test/auth/callback', AUTH_STORAGE: 'postgres' };
+});
+beforeEach(async () => {
+  await pg.exec('TRUNCATE auth_seller_applications, auth_users CASCADE');
+  for (const [id, role] of [['admin', 'admin'], ['admin2', 'admin'], ['buyer', 'buyer'], ['other', 'buyer'], ['demo:seller-d', 'seller']]) {
+    await pg.query('INSERT INTO auth_users(id,google_sub,email,display_name,role) VALUES($1,$1,$2,$1,$3)', [id, `${id.replaceAll(':', '-')}@example.test`, role]);
+  }
+});
+after(() => pg.close());
+const store = () => createAccounts(database);
+const token = (id: string, role: 'buyer' | 'seller' | 'admin' | 'service', scope = role === 'admin' ? 'read:catalog manage:accounts' : 'read:catalog') => issueToken({ sub: id, role, scope }, env);
+async function request(path: string, method = 'GET', data?: object, id = 'buyer', role: 'buyer' | 'seller' | 'admin' | 'service' = 'buyer', db = database) {
+  const app = createAuthApp({ database: db });
+  return app.request(path, { method, headers: { Authorization: `Bearer ${await token(id, role)}`, 'Content-Type': 'application/json' }, ...(data ? { body: JSON.stringify(data) } : {}) }, env);
+}
+const submit = () => request('/seller-applications', 'POST', { shopName: 'Kopi Lokal', shopDescription: 'Kopi dari petani lokal' });
+
+test('FR-AUTH-06/09: concurrent first login creates one buyer, never trusts legacy registry, and preserves imported identity and suspension', async () => {
+  const profile = { subject: 'new-subject', email: 'new@example.test', name: 'Baru' };
+  const users = await Promise.all([store().login(profile, []), store().login(profile, [])]);
+  assert.equal(users[0].id, users[1].id); assert.equal(users[0].role, 'buyer');
+  assert.equal(Number((await pg.query<any>("SELECT count(*) FROM auth_users WHERE google_sub='new-subject'")).rows[0].count), 1);
+  const legacy = await store().login({ subject: 'demo:seller-d', email: 'updated@example.test', name: 'Nama baru' }, []);
+  assert.equal(legacy.id, 'demo:seller-d'); assert.equal(legacy.role, 'seller');
+  await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id='demo:seller-d'");
+  await assert.rejects(store().login({ subject: 'demo:seller-d', email: 'same@example.test', name: 'X' }, ['demo:seller-d']), { status: 403 });
+  const admin = await store().login({ subject: 'bootstrap-admin', email: 'admin@example.test', name: 'Admin' }, ['bootstrap-admin']);
+  assert.equal(admin.role, 'admin');
+  await pg.query("UPDATE auth_users SET role='buyer' WHERE id=$1", [admin.id]);
+  assert.equal((await store().login({ subject: 'bootstrap-admin', email: 'admin@example.test', name: 'Admin' }, ['bootstrap-admin'])).role, 'buyer');
+});
+
+test('FR-AUTH-07 NFR-SEC-03: duplicate submissions race safely and client cannot choose role, owner or status', async () => {
+  const responses = await Promise.all([submit(), submit()]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+  assert.equal((await pg.query('SELECT * FROM auth_seller_applications')).rows.length, 1);
+  assert.equal((await request('/seller-applications', 'POST', { shopName: 'X', shopDescription: 'Y', role: 'seller' })).status, 400);
+  assert.equal((await request('/seller-applications', 'POST', { shopName: '  ', shopDescription: 'Y' })).status, 400);
+  assert.equal((await request('/seller-applications', 'POST', { shopName: '😀'.repeat(121), shopDescription: 'Y' })).status, 400);
+});
+
+test('FR-AUTH-08: approval is atomic, terminal decisions conflict, and own details are available to prefill only the owner form', async () => {
+  const application = await (await submit()).json() as any;
+  const decisions = await Promise.all([
+    request(`/admin/seller-applications/${application.id}/approve`, 'POST', {}, 'admin', 'admin'),
+    request(`/admin/seller-applications/${application.id}/reject`, 'POST', { reason: 'Tidak sesuai' }, 'admin2', 'admin'),
+  ]);
+  assert.deepEqual(decisions.map(r => r.status).sort(), [200, 409]);
+  const row = (await pg.query<any>('SELECT status FROM auth_seller_applications')).rows[0];
+  const role = (await pg.query<any>("SELECT role FROM auth_users WHERE id='buyer'")).rows[0].role;
+  assert.equal(role, row.status === 'APPROVED' ? 'seller' : 'buyer');
+  const own = await request('/seller-applications/me'); assert.equal(own.status, 200);
+  assert.equal((await own.json() as any).shopName, 'Kopi Lokal');
+  assert.equal((await request('/seller-applications/me', 'GET', undefined, 'other')).status, 404);
+  assert.equal((await request('/seller-applications/me?userId=buyer', 'GET', undefined, 'other')).status, 400);
+  assert.equal(own.headers.get('Cache-Control'), 'no-store');
+});
+
+test('FR-AUTH-08: failure after updating role rolls back both role and application, with no SQL detail in HTTP errors', async () => {
+  const application = await (await submit()).json() as any;
+  const broken: Database = { ...database, transaction: work => database.transaction(tx => work({ query: (sql, values) => {
+    if (sql.includes('UPDATE auth_seller_applications')) throw new Error('private connection secret');
+    return tx.query(sql, values);
+  } })) };
+  const response = await request(`/admin/seller-applications/${application.id}/approve`, 'POST', {}, 'admin', 'admin', broken);
+  assert.equal(response.status, 503); assert.doesNotMatch(await response.text(), /private connection|secret|SELECT|UPDATE/);
+  assert.equal((await pg.query<any>("SELECT role FROM auth_users WHERE id='buyer'")).rows[0].role, 'buyer');
+  assert.equal((await pg.query<any>('SELECT status FROM auth_seller_applications')).rows[0].status, 'PENDING');
+});
+
+test('FR-AUTH-08 NFR-SEC-03: JWT role alone cannot grant admin access and suspended admins are rejected before reading data', async () => {
+  assert.equal((await request('/admin/seller-applications')).status, 403);
+  assert.equal((await request('/admin/seller-applications', 'GET', undefined, 'buyer', 'admin')).status, 403);
+  assert.equal((await request('/admin/seller-applications', 'GET', undefined, 'service:order', 'service')).status, 403);
+  await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id='admin'");
+  assert.equal((await request('/admin/seller-applications', 'GET', undefined, 'admin', 'admin')).status, 403);
+});
+
+test('FR-AUTH-08: suspension racing approval never permits login and two admins cannot disable each other to leave zero active', async () => {
+  const application = await (await submit()).json() as any;
+  const responses = await Promise.all([
+    request('/admin/users/buyer/suspend', 'POST', {}, 'admin', 'admin'),
+    request(`/admin/seller-applications/${application.id}/approve`, 'POST', {}, 'admin2', 'admin'),
+  ]);
+  assert.equal(responses[0].status, 200);
+  assert.ok([200, 409].includes(responses[1].status));
+  await assert.rejects(store().login({ subject: 'buyer', email: 'buyer@example.test', name: 'Buyer' }, []), { status: 403 });
+  const admins = await Promise.all([
+    request('/admin/users/admin2/suspend', 'POST', {}, 'admin', 'admin'),
+    request('/admin/users/admin/suspend', 'POST', {}, 'admin2', 'admin'),
+  ]);
+  assert.deepEqual(admins.map(r => r.status).sort(), [200, 403]);
+  assert.equal(Number((await pg.query<any>("SELECT count(*) FROM auth_users WHERE role='admin' AND status='ACTIVE'")).rows[0].count), 1);
+});
+
+test('FR-AUTH-07/08: rejected applicants can reapply; pagination preserves microseconds, filter and stable order', async () => {
+  const initial = await (await submit()).json() as any;
+  assert.equal((await request(`/admin/seller-applications/${initial.id}/reject`, 'POST', { reason: 'Perbaiki deskripsi' }, 'admin', 'admin')).status, 200);
+  assert.equal((await submit()).status, 201);
+  await store().submit('other', { shopName: 'Lain', shopDescription: 'Deskripsi' });
+  await pg.query("UPDATE auth_seller_applications SET created_at='2026-01-01T00:00:00.123456Z' WHERE status='PENDING'");
+  const first = await (await request('/admin/seller-applications?limit=1', 'GET', undefined, 'admin', 'admin')).json() as any;
+  const next = await (await request(`/admin/seller-applications?limit=1&cursor=${encodeURIComponent(first.nextCursor)}`, 'GET', undefined, 'admin', 'admin')).json() as any;
+  assert.equal(first.items.length, 1); assert.equal(next.items.length, 1); assert.notEqual(first.items[0].id, next.items[0].id);
+  assert.equal(next.nextCursor, null); assert.match(first.items[0].createdAt, /123456Z$/);
+  const malformedDate = btoa(JSON.stringify({ ...JSON.parse(atob(first.nextCursor)), date: '2026-02-30T00:00:00.000000Z' }));
+  assert.equal((await request(`/admin/seller-applications?cursor=${encodeURIComponent(malformedDate)}`, 'GET', undefined, 'admin', 'admin')).status, 400);
+  assert.equal((await request(`/admin/seller-applications?status=REJECTED&cursor=${encodeURIComponent(first.nextCursor)}`, 'GET', undefined, 'admin', 'admin')).status, 400);
+  for (const query of ['limit=51', 'limit=1&limit=2', 'cursor=garbage', 'status=']) assert.equal((await request(`/admin/seller-applications?${query}`, 'GET', undefined, 'admin', 'admin')).status, 400, query);
+});
+
+test('NFR-SEC-08 GW9-04: gateway forwards onboarding with verified JWT and Auth fails closed without a database', async () => {
+  const auth = createAuthApp({ database });
+  const gateway = createGatewayApp({ consume: async () => ({ allowed: true, retryAfter: 10 }), log: () => {} });
+  const bindings: GatewayEnv = { APP_ENV: 'test', AUTH: { fetch: async r => auth.fetch(r, env) }, CATALOG: { fetch: async () => new Response(null, { status: 404 }) },
+    RATE_LIMITER: {} as DurableObjectNamespace, JWT_ISSUER: env.JWT_ISSUER, JWT_AUDIENCE: env.JWT_AUDIENCE };
+  const response = await gateway.request('/seller-applications', { method: 'POST', headers: { Authorization: `Bearer ${await token('buyer', 'buyer')}`, 'Content-Type': 'application/json' }, body: '{"shopName":"Kopi","shopDescription":"Lokal"}' }, bindings);
+  assert.equal(response.status, 201);
+  const missing = await createAuthApp().request('/seller-applications/me', { headers: { Authorization: `Bearer ${await token('buyer', 'buyer')}` } }, { ...env, AUTH_STORAGE: 'registry' });
+  assert.equal(missing.status, 503);
+  assert.equal((await request('/admin/users/admin/suspend', 'POST', {}, 'admin', 'admin')).status, 409);
+});

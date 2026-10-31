@@ -1,0 +1,162 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { authOrigin, ApiError } from './api';
+
+interface Application { id: string; userId: string; shopName: string; shopDescription: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; reason: string | null }
+interface Session { token: string; role: string; sub: string }
+interface Confirmation { path: string; body: object; title: string; description: string; subject: string; label: string; reason?: string }
+function AdminConfirmation({ action, cancel, confirm }: { action: Confirmation; cancel: () => void; confirm: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const element = dialog.current!;
+    const previousFocus = document.activeElement;
+    element.showModal();
+    cancelButton.current?.focus();
+    return () => { element.close(); if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus(); };
+  }, []);
+  return createPortal(<dialog ref={dialog} className="edit-dialog admin-confirmation" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-description"
+    onCancel={event => { event.preventDefault(); cancel(); }}>
+    <div className="dialog-header">
+      <div><span className="eyebrow">ADMINISTRASI SELLER</span><h2 id="admin-confirm-title">{action.title}</h2></div>
+      <button className="confirmation-close" aria-label="Tutup konfirmasi" onClick={cancel}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
+    </div>
+    <div className="dialog-body">
+      <p className="confirmation-subject">{action.subject}</p>
+      <p id="admin-confirm-description">{action.description}</p>
+      {action.reason && <div className="confirmation-reason"><strong>Alasan penolakan</strong><p>{action.reason}</p></div>}
+    </div>
+    <div className="dialog-footer">
+      <button ref={cancelButton} className="button outline" onClick={cancel}>Batal</button>
+      <button className="button" onClick={confirm}>{action.label}</button>
+    </div>
+  </dialog>, document.body);
+}
+async function request<T>(path: string, token: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(authOrigin + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store',
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(result?.error?.message || 'Permintaan belum berhasil. Coba lagi.', result?.error?.code || 'SERVER_ERROR', result?.error?.correlationId);
+  return result as T;
+}
+const message = (error: unknown) => error instanceof ApiError ? ({
+  SERVICE_UNAVAILABLE: 'Layanan pengajuan belum tersedia. Silakan coba lagi nanti.',
+  UNAUTHENTICATED: 'Sesi tidak valid. Silakan masuk kembali.',
+  FORBIDDEN: 'Akun ini tidak memiliki izin atau sedang dinonaktifkan.',
+  CONFLICT: 'Data sudah berubah. Muat ulang sebelum mencoba lagi.',
+} as Record<string, string>)[error.code] || error.message : 'Koneksi terputus. Coba lagi.';
+
+export function SellerApplication({ session, login }: { session: Session; login: () => void }) {
+  const [application, setApplication] = useState<Application | null>(null);
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [name, setName] = useState(''), [description, setDescription] = useState('');
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController(); setLoading(true); setError('');
+    request<Application>('/seller-applications/me', session.token, undefined, controller.signal)
+      .then(setApplication).catch(e => {
+        if (controller.signal.aborted) return;
+        if (e instanceof ApiError && e.code === 'NOT_FOUND') setApplication(null); else setError(message(e));
+      }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [session.token, reload]);
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError('');
+    try { setApplication(await request<Application>('/seller-applications', session.token, { shopName: name.trim(), shopDescription: description.trim() })); }
+    catch (e) { setError(message(e)); }
+    finally { setBusy(false); }
+  }
+  return <section className="onboarding-panel" aria-busy={loading || busy}>
+    <h1>Pengajuan seller</h1><p>Ajukan usahamu untuk membuka toko di Pasar UMKM.</p>
+    {loading ? <p role="status">Memuat pengajuan…</p> : <>
+      {error && <div role="alert"><p>{error}</p><button className="button outline" onClick={() => setReload(v => v + 1)}>Muat ulang pengajuan</button></div>}
+      {application && <div className="onboarding-status">
+        <h2>{application.status === 'PENDING' ? 'Menunggu persetujuan admin' : application.status === 'APPROVED' ? 'Pengajuan disetujui' : 'Pengajuan ditolak'}</h2>
+        <p><strong>{application.shopName}</strong></p><p>{application.shopDescription}</p>
+        {application.reason && <p>Alasan: {application.reason}</p>}
+        {application.status === 'APPROVED' && (session.role !== 'seller'
+          ? <><p>Masuk kembali agar akses seller yang baru berlaku.</p><button className="button" onClick={login}>Masuk ulang dengan Google</button></>
+          : <><p>Nama dan deskripsi calon toko sudah tersimpan. Pembukaan toko baru belum tersedia.</p><a className="button outline" href="#/seller">Buka Toko Saya</a></>)}
+      </div>}
+      {!error && session.role === 'buyer' && (!application || application.status === 'REJECTED') && <form onSubmit={submit}>
+        <h2>{application ? 'Ajukan kembali' : 'Data calon toko'}</h2>
+        <label>Nama toko<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} /></label>
+        <label>Deskripsi toko<textarea required maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} /></label>
+        <button className="button" disabled={busy || !name.trim() || !description.trim()}>{busy ? 'Mengirim…' : 'Kirim pengajuan'}</button>
+      </form>}
+      {!error && !application && session.role === 'seller' && <p>Akun seller lama ini belum memiliki riwayat pengajuan. Toko yang sudah terhubung tetap dapat dikelola melalui Toko Saya.</p>}
+    </>}
+  </section>;
+}
+
+export function AdminApplications({ session }: { session: Session }) {
+  const [items, setItems] = useState<Application[]>([]), [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false), [error, setError] = useState(''), [reload, setReload] = useState(0);
+  const [reasons, setReasons] = useState<Record<string, string>>({}), [target, setTarget] = useState(''), [notice, setNotice] = useState('');
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [suspendFeedback, setSuspendFeedback] = useState<{ success: boolean; text: string } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController(); setLoading(true); setError('');
+    request<{ items: Application[]; nextCursor: string | null }>('/admin/seller-applications?status=PENDING&limit=20', session.token, undefined, controller.signal)
+      .then(data => { setItems(data.items); setCursor(data.nextCursor); }).catch(e => { if (!controller.signal.aborted) setError(message(e)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [session.token, reload]);
+  async function act(action: Confirmation) {
+    if (loading) return;
+    const suspending = action.path.startsWith('/admin/users/');
+    setConfirmation(null);
+    setLoading(true); setError(''); setNotice('');
+    if (suspending) setSuspendFeedback(null);
+    try {
+      await request(action.path, session.token, action.body);
+      if (suspending) { setSuspendFeedback({ success: true, text: 'Pengguna berhasil ditangguhkan. Login baru untuk akun ini akan ditolak.' }); setTarget(''); }
+      else setNotice(action.path.endsWith('/approve') ? 'Pengajuan seller berhasil disetujui.' : 'Pengajuan seller berhasil ditolak.');
+      setReload(v => v + 1);
+    }
+    catch (e) {
+      if (suspending) setSuspendFeedback({ success: false, text: e instanceof ApiError && e.code === 'NOT_FOUND'
+        ? 'Pengguna tidak ditemukan. Pastikan ID lengkap, termasuk awalan seperti user:, ikut disalin.' : message(e) });
+      else setError(message(e));
+    }
+    finally { setLoading(false); }
+  }
+  async function more() {
+    if (!cursor || loading) return;
+    setLoading(true); setError('');
+    try {
+      const data = await request<{ items: Application[]; nextCursor: string | null }>(`/admin/seller-applications?status=PENDING&limit=20&cursor=${encodeURIComponent(cursor)}`, session.token);
+      setItems(previous => [...previous, ...data.items.filter(item => !previous.some(old => old.id === item.id))]); setCursor(data.nextCursor);
+    } catch (e) { setError(message(e)); }
+    finally { setLoading(false); }
+  }
+  return <section className="onboarding-panel" aria-busy={loading}>
+    <h1>Administrasi seller</h1><p>Tinjau pengajuan sebelum pengguna memperoleh akses seller.</p>
+    {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
+    <button className="button outline" disabled={loading} onClick={() => setReload(v => v + 1)}>Muat ulang daftar</button>
+    {loading && <p role="status">Memproses…</p>}
+    {!loading && !error && !items.length && <p>Tidak ada pengajuan menunggu.</p>}
+    {items.map(item => <article className="onboarding-status" key={item.id}>
+      <h2>{item.shopName}</h2><p>{item.shopDescription}</p><p>ID pengguna: {item.userId}</p>
+      <button className="button" disabled={loading} onClick={() => setConfirmation({ path: `/admin/seller-applications/${item.id}/approve`, body: {}, title: 'Setujui pengajuan seller?', subject: item.shopName, description: 'Pemohon akan mendapat akses seller setelah masuk ulang dengan Google.', label: 'Ya, setujui' })}>Setujui</button>
+      <label>Alasan penolakan untuk {item.shopName}<textarea maxLength={500} value={reasons[item.id] || ''} onChange={e => setReasons(r => ({ ...r, [item.id]: e.target.value }))} /></label>
+      <button className="button outline" disabled={loading || !reasons[item.id]?.trim()} onClick={() => setConfirmation({ path: `/admin/seller-applications/${item.id}/reject`, body: { reason: reasons[item.id].trim() }, title: 'Tolak pengajuan seller?', subject: item.shopName, description: 'Alasan ini akan ditampilkan kepada pemohon. Pemohon dapat memperbaiki data dan mengajukan kembali.', reason: reasons[item.id].trim(), label: 'Ya, tolak pengajuan' })}>Tolak pengajuan</button>
+    </article>)}
+    {cursor && <button className="button outline" onClick={more} disabled={loading}>Pengajuan berikutnya</button>}
+    <form className="onboarding-status" onSubmit={e => { e.preventDefault(); if (!loading && target.trim()) setConfirmation({ path: `/admin/users/${encodeURIComponent(target.trim())}/suspend`, body: {}, title: 'Tangguhkan pengguna?', subject: target.trim(), description: 'Pengguna tidak akan dapat masuk kembali. Sesi yang sudah aktif masih dapat berlaku hingga 15 menit.', label: 'Ya, tangguhkan' }); }}>
+      <h2>Tangguhkan pengguna</h2>
+      {suspendFeedback && <div className={`suspend-feedback ${suspendFeedback.success ? 'success' : 'failure'}`} role={suspendFeedback.success ? 'status' : 'alert'}>{suspendFeedback.text}</div>}
+      <label>ID pengguna<input required maxLength={200} value={target} aria-describedby="suspend-id-hint" onChange={e => { setTarget(e.target.value); setSuspendFeedback(null); }} /></label>
+      <p id="suspend-id-hint" className="suspend-id-hint">Salin ID pengguna lengkap. Jika ID diawali <code>user:</code>, sertakan awalan tersebut.</p>
+      <p>Pengguna tidak akan mendapat token baru. Token lama mengikuti masa berlaku maksimal 15 menit.</p>
+      <button className="button outline" disabled={loading || !target.trim()}>Tangguhkan pengguna</button>
+    </form>
+    {confirmation && <AdminConfirmation action={confirmation} cancel={() => setConfirmation(null)} confirm={() => void act(confirmation)} />}
+  </section>;
+}

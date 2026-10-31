@@ -1662,3 +1662,29 @@ select {
     scroll-behavior: auto !important;
   }
 }
+
+.onboarding-panel { max-width: 900px; margin: 35px auto; padding: 24px; border: 1px solid #ddd; border-radius: 10px; }
+.onboarding-panel h1 { font-size: 30px; }
+.onboarding-panel label { display: block; margin: 20px 0; font-weight: 600; }
+.onboarding-panel input, .onboarding-panel textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 8px; padding: 12px; border: 1px solid #bbb; border-radius: 6px; font: inherit; }
+.onboarding-panel textarea { min-height: 100px; resize: vertical; }
+.onboarding-panel p { overflow-wrap: anywhere; }
+.onboarding-status { padding: 20px 0; border-top: 1px solid #ddd; margin-top: 24px; }
+.onboarding-panel [role="alert"] { color: #a52020; }
+.onboarding-panel .button { margin: 6px 10px 6px 0; }
+.admin-confirmation { margin: auto; width: min(480px, calc(100% - 32px)); }
+.admin-confirmation .dialog-header { gap: 20px; align-items: flex-start; }
+.admin-confirmation .eyebrow { color: var(--blue); font-size: 10px; }
+.admin-confirmation .dialog-header h2 { font-size: 22px; line-height: 1.35; margin-bottom: 0; }
+.confirmation-close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+.confirmation-close:hover { background: #f5f5f5; color: #212121; }
+.admin-confirmation .dialog-body p { color: var(--muted); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.admin-confirmation .dialog-body .confirmation-subject { color: #212121; font-weight: 650; font-size: 17px; margin-bottom: 10px; }
+.confirmation-reason { margin-top: 18px; padding: 14px; background: #f5f5f5; border: 1px solid var(--border); border-radius: 6px; }
+.confirmation-reason strong { font-size: 12px; }
+.confirmation-reason p { margin-top: 5px; white-space: pre-wrap; }
+.admin-confirmation .dialog-footer { flex-wrap: wrap; }
+.admin-confirmation .dialog-footer .button { margin: 0; }
+.suspend-feedback { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--blue); border-radius: 6px; background: #f5f5f5; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.suspend-feedback.failure { border-left-color: #a52020; }
+.onboarding-panel .suspend-id-hint { color: var(--muted); font-size: 12px; margin: -8px 0 16px; }

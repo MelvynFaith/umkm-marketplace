@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { generateKeyPair, exportJWK } from 'jose';
 import { randomBytes } from 'node:crypto';
 import { hashSecret } from '../packages/security/src/index.js';
+import { orderClientScopes } from '../services/auth/src/service-scopes.js';
 
 const root = new URL('../', import.meta.url);
 process.chdir(fileURLToPath(root));
@@ -46,7 +47,7 @@ const auth = {
   GOOGLE_CLIENT_SECRET: '',
   OAUTH_CALLBACK_URL: 'http://127.0.0.1:3001/auth/callback',
   ACCOUNTS_JSON: '{}',
-  SERVICE_CLIENTS_JSON: JSON.stringify([{ clientId: 'order-service', secretHash: await hashSecret(state.orderClientSecret), scopes: ['read:catalog'] }]),
+  SERVICE_CLIENTS_JSON: JSON.stringify([{ clientId: 'order-service', secretHash: await hashSecret(state.orderClientSecret), scopes: orderClientScopes }]),
 };
 const catalog = {
   ...shared,
