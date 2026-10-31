@@ -555,13 +555,13 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
   );
 }
 
-function Login({ auth }: { auth: ReturnType<typeof useAuth> }) {
+function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; register?: boolean }) {
   return (
     <section className="login-layout">
       <div className="login-intro">
         <span className="eyebrow">PASAR UMKM</span>
         <h1>
-          Dekat dengan
+          Dekat dengan{" "}
           <br />
           produk lokal.
         </h1>
@@ -577,8 +577,8 @@ function Login({ auth }: { auth: ReturnType<typeof useAuth> }) {
         <span className="login-symbol">
           <Icon name="bag" size={30} />
         </span>
-        <h2>Selamat datang</h2>
-        <p>Masuk ke Pasar UMKM dengan akun Google.</p>
+        <h2>{register ? "Daftar akun" : "Selamat datang kembali"}</h2>
+        <p>{register ? "Mulai jelajahi produk lokal dengan akun Google-mu." : "Masuk ke Pasar UMKM dengan akun Google."}</p>
         {auth.session ? (
           <>
             <Notice>
@@ -602,7 +602,7 @@ function Login({ auth }: { auth: ReturnType<typeof useAuth> }) {
               <GoogleMark />
               {auth.pending
                 ? "Menunggu login Google…"
-                : "Lanjutkan dengan Google"}
+                : register ? "Daftar dengan Google" : "Lanjutkan dengan Google"}
             </button>
             {auth.pending && (
               <p className="subtle-text" role="status">
@@ -611,9 +611,12 @@ function Login({ auth }: { auth: ReturnType<typeof useAuth> }) {
             )}
             <div className="login-divider" />
             <p className="login-note">
-              Tidak perlu membuat kata sandi baru.
-              <br />
-              Katalog tetap dapat dilihat tanpa login.
+              {register ? "Akun baru otomatis terdaftar sebagai pembeli. Untuk berjualan, ajukan akses seller setelah masuk." : "Tidak perlu membuat kata sandi baru. Katalog tetap dapat dilihat tanpa login."}
+            </p>
+            {register && <p className="login-note">Sudah pernah masuk dengan Google? Akun yang sama tetap digunakan.</p>}
+            <p className="auth-switch">
+              {register ? "Sudah punya akun? " : "Baru di Pasar UMKM? "}
+              <a href={register ? "#/masuk" : "#/daftar"}>{register ? "Masuk" : "Daftar"}</a>
             </p>
           </>
         )}
@@ -1074,7 +1077,7 @@ function App() {
     [draftSearch, setDraftSearch] = useState("");
   const seller = auth.session?.role === "seller";
   useEffect(() => {
-    document.title = `${route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · Pasar UMKM`;
+    document.title = `${route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · Pasar UMKM`;
   }, [route]);
   function submitSearch(e: FormEvent) {
     e.preventDefault();
@@ -1148,12 +1151,13 @@ function App() {
                   <span>Keluar</span>
                 </button>
               </>
-            ) : route !== "/masuk" ? (
-              <a className="header-login" href="#/masuk">
-                <GoogleMark />
-                <span>Masuk dengan Google</span>
-              </a>
-            ) : null}
+            ) : (
+              <nav className="auth-links" aria-label="Akun">
+                <a href="#/daftar" aria-current={route === "/daftar" ? "page" : undefined}>Daftar</a>
+                <span aria-hidden="true">|</span>
+                <a href="#/masuk" aria-current={route === "/masuk" ? "page" : undefined}>Masuk</a>
+              </nav>
+            )}
           </div>
         </div>
       </header>
@@ -1198,8 +1202,8 @@ function App() {
               setDraftSearch("");
             }}
           />
-        ) : route === "/masuk" ? (
-          <Login auth={auth} />
+        ) : route === "/masuk" || route === "/daftar" ? (
+          <Login auth={auth} register={route === "/daftar"} />
         ) : route === '/pengajuan-seller' || route === '/admin' ? (
           !auth.session ? <EmptyState title="Masuk untuk melanjutkan" action={<a className="button" href="#/masuk">Masuk dengan Google</a>}>Gunakan akun yang memiliki akses untuk halaman ini.</EmptyState>
           : route === '/admin' ? auth.session.role === 'admin' ? <AdminApplications key={auth.session.sub} session={auth.session} /> : <EmptyState title="Akses admin diperlukan">Akun ini tidak memiliki akses administrasi.</EmptyState>

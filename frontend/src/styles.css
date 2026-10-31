@@ -1688,3 +1688,12 @@ select {
 .suspend-feedback { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--blue); border-radius: 6px; background: #f5f5f5; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .suspend-feedback.failure { border-left-color: #a52020; }
 .onboarding-panel .suspend-id-hint { color: var(--muted); font-size: 12px; margin: -8px 0 16px; }
+
+/* Separate entry points for new and returning customers. */
+.auth-links { display: flex; align-items: center; gap: 14px; color: #fff; font-size: 14px; }
+.auth-links a { color: inherit; padding: 12px 0; text-decoration: none; }
+.auth-links a:hover, .auth-links a[aria-current="page"] { text-decoration: underline; text-underline-offset: 5px; }
+.auth-links > span { opacity: .5; }
+.auth-switch { margin: 20px 0 0; color: #616161; font-size: 13px; }
+.auth-switch a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 480px) { .auth-links { gap: 10px; font-size: 12px; } }

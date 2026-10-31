@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
     });
   });
 });
-async function login(page: Page, role: "buyer" | "seller") {
+async function login(page: Page, role: "buyer" | "seller", register = false) {
   const token = await issueToken(
     {
       sub: role === "seller" ? "demo:seller-d" : "demo:buyer",
@@ -62,8 +62,8 @@ async function login(page: Page, role: "buyer" | "seller") {
         body: `<script>window.opener.postMessage(${JSON.stringify({ type: "umkm:login", access_token: token })},${JSON.stringify(new URL(page.url()).origin)});window.close();</script>`,
       }),
     );
-  await page.goto("/#/masuk");
-  await page.getByRole("button", { name: "Lanjutkan dengan Google" }).click();
+  await page.goto(register ? "/#/daftar" : "/#/masuk");
+  await page.getByRole("button", { name: register ? "Daftar dengan Google" : "Lanjutkan dengan Google" }).click();
   await expect(page.getByRole("button", { name: "Keluar" })).toBeVisible();
 }
 test("public catalog filters, searches and opens real product details without login", async ({
@@ -277,4 +277,26 @@ test('Apollo page embeds Sandbox and includes a safe public query without inject
   expect(url.searchParams.get('headers')).toBeNull();
   expect(url.searchParams.get('document')).toContain('query KatalogPublik');
   expect(url.searchParams.get('endpoint')).toBe('http://127.0.0.1:3002/graphql');
+});
+
+test("separate registration and login routes stay clear on desktop and mobile", async ({ page }) => {
+  await page.goto('/');
+  const account = page.getByRole('navigation', { name: 'Akun', exact: true });
+  await account.getByRole('link', { name: 'Daftar', exact: true }).click();
+  await expect(page).toHaveURL(/#\/daftar$/);
+  await expect(page).toHaveTitle(/Daftar.*Pasar UMKM/);
+  await expect(page.getByRole('heading', { name: 'Daftar akun', exact: true })).toBeVisible();
+  await expect(page.getByText('Akun baru otomatis terdaftar sebagai pembeli.', { exact: false })).toBeVisible();
+  await page.screenshot({ path: '.local/registration-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(account.getByRole('link', { name: 'Daftar', exact: true })).toBeVisible();
+  await expect(account.getByRole('link', { name: 'Masuk', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: '.local/registration-mobile.png', fullPage: true });
+  await page.locator('.auth-switch').getByRole('link', { name: 'Masuk', exact: true }).click();
+  await expect(page).toHaveURL(/#\/masuk$/);
+  await expect(page.getByRole('button', { name: 'Lanjutkan dengan Google' })).toBeVisible();
+  await login(page, 'buyer', true);
+  await expect(account).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Pengajuan Seller', exact: true })).toBeVisible();
 });
