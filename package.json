@@ -41,7 +41,9 @@
     "postman:online:login": "node scripts/postman-online.mjs login",
     "postman:online:public": "node scripts/postman-online.mjs public",
     "postman:online:test": "node scripts/postman-online.mjs run",
-    "demo:online": "node scripts/demo-online.mjs"
+    "demo:online": "node scripts/demo-online.mjs",
+    "db:auth:migrate": "tsx scripts/auth-db.ts migrate",
+    "db:auth:import": "tsx scripts/auth-db.ts import"
   },
   "overrides": {
     "handlebars": "^4.7.10"
@@ -61,6 +63,7 @@
   "devDependencies": {
     "@apollo/sandbox": "^2.7.4",
     "@cloudflare/workers-types": "^5.20261025.1",
+    "@electric-sql/pglite": "^0.5.13",
     "@playwright/test": "^1.64.1",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.15.5",

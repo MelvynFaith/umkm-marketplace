@@ -2,7 +2,7 @@
 
 Stack: TypeScript, Hono, `openid-client` dan `jose` pada Cloudflare Workers. Kontrak endpoint yang sudah diimplementasikan ada di [openapi.yaml](openapi.yaml).
 
-Draft tahap berikutnya untuk database pengguna, pengajuan seller dan admin ada di [rancangan onboarding](design/onboarding.md), [OpenAPI usulan](openapi-onboarding.proposed.yaml), dan [DDL usulan](design/schema.proposed.sql). Draft ini belum diimplementasikan, belum dijalankan di Neon, dan tidak diterbitkan sebagai endpoint aktif di Swagger online.
+Implementasi onboarding lokal, migrasi identitas dan cara mengaktifkan mode database dijelaskan pada [panduan onboarding](design/onboarding.md). [OpenAPI usulan](openapi-onboarding.proposed.yaml) tetap disimpan sebagai acuan review; kontrak kode lokal ada di [openapi.yaml](openapi.yaml). Migrasi dan deployment Neon production belum dijalankan. Bagian fondasi sesi 08 berikut adalah catatan mode registry lama; mode PostgreSQL tidak memakai registry JSON sebagai sumber role atau fallback.
 
 ## Menjalankan Lokal
 
@@ -57,7 +57,7 @@ client_secret=<nilai lokal dari setup>
 scope=read:catalog
 ```
 
-Registry `SERVICE_CLIENTS_JSON` berisi array objek `clientId`, `secretHash` SHA-256, dan `scopes`. Secret asli tidak disimpan pada registry; setup menyimpannya sebagai credential demo lokal yang diabaikan Git. Pada sesi 08 hanya `read:catalog` yang dapat diterbitkan. Permintaan scope mutation atau stok ditolak; Order Service dan operasi reservasi belum diimplementasikan.
+Registry `SERVICE_CLIENTS_JSON` berisi array objek `clientId`, `secretHash` SHA-256, dan `scopes`. Secret asli tidak disimpan pada registry; setup menyimpannya sebagai credential demo lokal yang diabaikan Git. Scope default tetap `read:catalog`. Untuk kontrak reservasi internal PR #10, client `order-service` juga dapat meminta `reserve:stock`, `commit:stock`, dan `release:stock`, hanya jika scope tersebut terdaftar untuk client di server. Scope dapat diminta satu per satu atau dipisahkan spasi. Client lain ditolak untuk scope reservasi walaupun registry keliru mencantumkannya. Scope `write:catalog`, `manage:accounts` atau scope tak dikenal tetap ditolak. Token ber-role `service`, sub `service:order-service`, dan berlaku 15 menit. Ini tidak mengimplementasikan handler reservasi Catalog atau membuka route `/internal` pada gateway publik. Template setup baru memasukkan empat scope; registry lokal yang sudah ada perlu diperbarui tanpa mengganti secret. Konfigurasi production lama tidak berubah otomatis dan belum di-deploy ulang.
 
 ## Batas Tahap Ini dan Verifikasi
 

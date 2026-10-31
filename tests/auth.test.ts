@@ -5,6 +5,10 @@ import * as oidc from 'openid-client';
 import { createAuthApp } from '../services/auth/src/index.js';
 import type { AuthEnv } from '../services/auth/src/types.js';
 import { hashSecret, verifyToken } from '../packages/security/src/index.js';
+import { PGlite } from '@electric-sql/pglite';
+import { readFile } from 'node:fs/promises';
+import type { Database } from '../services/auth/src/accounts.js';
+import { orderClientScopes, reservationScopes } from '../services/auth/src/service-scopes.js';
 
 let env: AuthEnv;
 let providerPrivate: JWK, providerPublic: JWK;
@@ -68,6 +72,54 @@ test('client_credentials cannot escalate scopes, duplicate parameters or credent
   assert.deepEqual(await verifyToken(json.access_token, env), { sub: 'service:order-service', role: 'service', scope: 'read:catalog' });
 });
 
+test('FR-AUTH-05: order-service receives only requested registered reservation scopes with service identity', async () => {
+  const app = createAuthApp();
+  const configured = { ...env, SERVICE_CLIENTS_JSON: JSON.stringify([{ clientId: 'order-service', secretHash: await hashSecret('order-test'), scopes: orderClientScopes }]) };
+  async function request(scope?: string) {
+    return app.request('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'order-service', client_secret: 'order-test', ...(scope === undefined ? {} : { scope }) }) }, configured);
+  }
+  for (const scope of [...reservationScopes, reservationScopes.join(' '), orderClientScopes.join(' '), 'reserve:stock reserve:stock', '  reserve:stock   release:stock  ']) {
+    const response = await request(scope); assert.equal(response.status, 200);
+    const result = await response.json() as any;
+    const expected = [...new Set(scope.trim().split(/\s+/))].join(' ');
+    assert.equal(result.scope, expected); assert.equal(result.expires_in, 900);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await verifyToken(result.access_token, env), { sub: 'service:order-service', role: 'service', scope: expected });
+  }
+  const defaultResponse = await (await request()).json() as any;
+  assert.equal((await verifyToken(defaultResponse.access_token, env)).scope, 'read:catalog');
+  for (const scope of ['', ' ', 'write:catalog', 'manage:accounts', 'reserve:stock unknown:scope', 'reserve:*', 'x'.repeat(1001)]) {
+    const response = await request(scope); assert.equal(response.status, 400);
+    const result = await response.json() as any; assert.equal(result.error.code, 'INVALID_SCOPE'); assert.equal(result.access_token, undefined);
+  }
+});
+
+test('FR-AUTH-05 NFR-SEC-03: reservation grants require both the order client and explicit registry permission', async () => {
+  const app = createAuthApp();
+  const registered = { ...env, SERVICE_CLIENTS_JSON: JSON.stringify([
+    { clientId: 'order-service', secretHash: await hashSecret('order-test'), scopes: ['read:catalog', 'reserve:stock'] },
+    { clientId: 'other-service', secretHash: await hashSecret('other-test'), scopes: orderClientScopes },
+  ]) };
+  const request = (body: URLSearchParams, configured = registered) => app.request('/auth/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
+  }, configured);
+  const order = { grant_type: 'client_credentials', client_id: 'order-service', client_secret: 'order-test' };
+  for (const scope of ['commit:stock', 'release:stock', 'reserve:stock commit:stock']) {
+    assert.equal((await request(new URLSearchParams({ ...order, scope }))).status, 400);
+  }
+  const duplicate = new URLSearchParams({ ...order, scope: 'reserve:stock' }); duplicate.append('scope', 'read:catalog');
+  assert.equal((await request(duplicate)).status, 400);
+  assert.equal((await request(new URLSearchParams({ ...order, client_secret: 'wrong', scope: 'reserve:stock' }))).status, 401);
+  for (const scope of reservationScopes) {
+    const response = await request(new URLSearchParams({ ...order, client_id: 'other-service', client_secret: 'other-test', scope }));
+    assert.equal(response.status, 400); assert.equal((await response.json() as any).error.code, 'INVALID_SCOPE');
+  }
+  assert.equal((await request(new URLSearchParams({ ...order, client_id: 'other-service', client_secret: 'other-test', scope: 'read:catalog' }))).status, 200);
+  const malformed = { ...env, SERVICE_CLIENTS_JSON: JSON.stringify([{ clientId: 'order-service', secretHash: await hashSecret('order-test'), scopes: 'reserve:stock' }]) };
+  assert.equal((await request(new URLSearchParams({ ...order, scope: 'reserve:stock' }), malformed)).status, 400);
+});
+
 test('Auth documentation CORS allows only configured frontend origins without credential sharing', async () => {
   const app = createAuthApp();
   const configured = { ...env, FRONTEND_ORIGIN: 'https://docs.example.test', ALLOWED_ORIGINS: 'https://other-trusted.example.test' };
@@ -85,7 +137,7 @@ test('Auth documentation CORS allows only configured frontend origins without cr
   assert.equal(options.headers.get('access-control-allow-origin'), 'https://docs.example.test');
 });
 
-interface ProviderOptions { nonceWrong?: boolean; signatureWrong?: boolean; verifiedEmail?: boolean; subject?: string; ui?: boolean; email?: string; sellerEmails?: Record<string, string> }
+interface ProviderOptions { nonceWrong?: boolean; signatureWrong?: boolean; verifiedEmail?: boolean; subject?: string; ui?: boolean; email?: string; sellerEmails?: Record<string, string>; database?: Database; authEnv?: Partial<AuthEnv> }
 async function fixture(options: ProviderOptions = {}) {
   let authorization: URL;
   let exchanges = 0;
@@ -110,8 +162,8 @@ async function fixture(options: ProviderOptions = {}) {
       .sign(await importJWK(signing, 'RS256'));
     return Response.json({ access_token: 'simulated-provider-token', token_type: 'Bearer', expires_in: 300, id_token: token });
   };
-  const app = createAuthApp({ discover: async () => config });
-  const configured = { ...env, GOOGLE_CLIENT_ID: 'local-test-client', GOOGLE_CLIENT_SECRET: 'local-test-client-secret', GOOGLE_SELLERS_JSON: JSON.stringify(options.sellerEmails || {}) };
+  const app = createAuthApp({ discover: async () => config, database: options.database });
+  const configured = { ...env, GOOGLE_CLIENT_ID: 'local-test-client', GOOGLE_CLIENT_SECRET: 'local-test-client-secret', GOOGLE_SELLERS_JSON: JSON.stringify(options.sellerEmails || {}), ...options.authEnv };
   const login = await app.request(`http://127.0.0.1:3001/auth/login?role=admin&userId=attacker${options.ui ? '&ui=1' : ''}`, {}, configured);
   assert.equal(login.status, 302);
   authorization = new URL(login.headers.get('location')!);
@@ -207,4 +259,51 @@ test('production rejects insecure callback and HTTPS login sets Secure cookie', 
   });
   assert.equal(good.status, 302);
   assert.match(good.headers.get('set-cookie')!, /Secure/i);
+});
+
+test('FR-AUTH-06/08/09: real OIDC callback persists users, preserves legacy owner ID, issues changed role only on next login and rejects suspended accounts', async () => {
+  const pg = new PGlite();
+  const database: Database = {
+    query: (sql, values) => pg.query<any>(sql, values), close: async () => {},
+    transaction: work => pg.transaction(tx => work({ query: (sql, values) => tx.query<any>(sql, values) })),
+  };
+  try {
+    await pg.exec(await readFile(new URL('../services/auth/migrations/001_users_and_seller_applications.sql', import.meta.url), 'utf8'));
+    await pg.query("INSERT INTO auth_users(id,google_sub,email,display_name,role) VALUES('demo:seller-d','seller-sub','legacy@example.test','Legacy','seller')");
+    const authEnv: Partial<AuthEnv> = { AUTH_STORAGE: 'postgres', ADMIN_GOOGLE_SUBJECTS: '["new-admin"]' };
+    const legacy = await (await fixture({ database, authEnv })).callback();
+    assert.equal((await verifyToken((await legacy.json() as any).access_token, env)).sub, 'demo:seller-d');
+    const loginBuyer = await fixture({ database, authEnv, subject: 'new-buyer' });
+    const oldToken = (await (await loginBuyer.callback()).json() as any).access_token;
+    const buyer = await verifyToken(oldToken, env); assert.equal(buyer.role, 'buyer');
+    const loginAdmin = await fixture({ database, authEnv, subject: 'new-admin' });
+    const adminToken = (await (await loginAdmin.callback()).json() as any).access_token;
+    const submit = await loginBuyer.app.request('/seller-applications', {
+      method: 'POST', headers: { Authorization: `Bearer ${oldToken}`, 'Content-Type': 'application/json' },
+      body: '{"shopName":"Kopi","shopDescription":"Dari petani lokal"}',
+    }, loginBuyer.configured);
+    assert.equal(submit.status, 201); const application = await submit.json() as any;
+    const approve = await loginAdmin.app.request(`/admin/seller-applications/${application.id}/approve`, {
+      method: 'POST', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, body: '{}',
+    }, loginAdmin.configured);
+    assert.equal(approve.status, 200); assert.equal((await verifyToken(oldToken, env)).role, 'buyer');
+    const newLogin = await (await fixture({ database, authEnv, subject: 'new-buyer' })).callback();
+    const changed = await verifyToken((await newLogin.json() as any).access_token, env);
+    assert.equal(changed.role, 'seller'); assert.equal(changed.sub, buyer.sub);
+    await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id=$1", [buyer.sub]);
+    const suspended = await (await fixture({ database, authEnv, subject: 'new-buyer' })).callback();
+    assert.equal(suspended.status, 403);
+    assert.equal((await suspended.json() as any).error.code, 'ACCOUNT_SUSPENDED');
+    const suspendedBrowser = await (await fixture({ database, authEnv, subject: 'new-buyer', ui: true })).callback();
+    const suspendedHtml = await suspendedBrowser.text();
+    assert.match(suspendedHtml, /"error":"ACCOUNT_SUSPENDED"/);
+    assert.doesNotMatch(suspendedHtml, /access_token|new-buyer|legacy@example/);
+    const invalidBrowser = await (await fixture({ database, authEnv, subject: 'new-buyer', ui: true, signatureWrong: true })).callback();
+    assert.doesNotMatch(await invalidBrowser.text(), /ACCOUNT_SUSPENDED|access_token/);
+    const down: Database = { ...database, transaction: async () => { throw new Error('secret database connection'); } };
+    const failure = await (await fixture({ database: down, authEnv })).callback();
+    assert.equal(failure.status, 503); assert.doesNotMatch(await failure.text(), /secret database|legacy@example/);
+    const unavailableBrowser = await (await fixture({ database: down, authEnv, ui: true })).callback();
+    assert.doesNotMatch(await unavailableBrowser.text(), /ACCOUNT_SUSPENDED|secret database|access_token/);
+  } finally { await pg.close(); }
 });

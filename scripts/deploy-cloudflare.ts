@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { exportJWK, generateKeyPair } from 'jose';
 import { hashSecret } from '../packages/security/src/index.js';
+import { orderClientScopes } from '../services/auth/src/service-scopes.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const directory = resolve(root, '.local/cloudflare-production');
@@ -112,7 +113,7 @@ async function prepare() {
       SESSION_SECRET: crypto.randomUUID() + crypto.randomUUID(), GOOGLE_CLIENT_ID: localAuth.GOOGLE_CLIENT_ID,
       GOOGLE_CLIENT_SECRET: localAuth.GOOGLE_CLIENT_SECRET, ACCOUNTS_JSON: localAuth.ACCOUNTS_JSON || '{}',
       GOOGLE_SELLERS_JSON: localAuth.GOOGLE_SELLERS_JSON || '{}',
-      SERVICE_CLIENTS_JSON: JSON.stringify([{ clientId: 'order-service', secretHash: await hashSecret(clientSecret), scopes: ['read:catalog'] }]),
+      SERVICE_CLIENTS_JSON: JSON.stringify([{ clientId: 'order-service', secretHash: await hashSecret(clientSecret), scopes: orderClientScopes }]),
     });
     await save('catalog.secrets.json', { JWT_PUBLIC_JWK: JSON.stringify(publicKey), CATALOG_DATABASE_URL: localCatalog.CATALOG_DATABASE_URL,
       PARTNER_KEYS_JSON: JSON.stringify([{ hash: await hashSecret(partnerKey), shopId: 'shop-d', scope: 'write:stock',

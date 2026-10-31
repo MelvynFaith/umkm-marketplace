@@ -12,3 +12,10 @@ FRONTEND_ORIGIN="http://127.0.0.1:5173"
 ACCOUNTS_JSON='{}'
 GOOGLE_SELLERS_JSON='{}'
 SERVICE_CLIENTS_JSON='[]'
+# Registry preserves the old deployment until a verified Auth identity migration.
+AUTH_STORAGE="registry"
+# Set AUTH_STORAGE=postgres only after preparing an isolated Auth database.
+AUTH_DATABASE_URL=""
+AUTH_DIRECT_DATABASE_URL=""
+AUTH_DATABASE_NAME="umkm_auth"
+ADMIN_GOOGLE_SUBJECTS='[]'

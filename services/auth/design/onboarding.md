@@ -1,6 +1,6 @@
 # Usulan Kontrak dan Database Onboarding Auth
 
-**Status:** Proposed; belum ada handler, migrasi yang dijalankan, atau deployment fitur ini.
+**Status:** Kode backend/frontend tersedia lokal untuk mode PostgreSQL; rancangan ADR-0009 tetap Proposed. Migrasi versi 001 sudah diterapkan pada database Neon Auth terpisah. Akun admin sudah diimpor dan koneksi runtime berizin terbatas sudah diverifikasi. Dua seller lama sudah diverifikasi lewat Google dan diimpor dengan ID pemilik toko tetap. Mode database sudah aktif lokal; deployment fitur ini belum dilakukan.
 
 Acuan: [ADR-0009](../../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md), FR-AUTH-06 sampai 09, FR-CAT-01, NFR-SEC-02/03/06/10, dan [rencana kolaborasi](../../../docs/project/collaboration-plan.md). Requirements dan architecture kelompok tidak diubah. Pilihan rinci tambahan di dokumen ini tetap usulan untuk review.
 
@@ -8,9 +8,21 @@ Acuan: [ADR-0009](../../../docs/architecture/adr/0009-seller-onboarding-and-orde
 
 - [OpenAPI onboarding](../openapi-onboarding.proposed.yaml): enam operasi baru melalui gateway, dengan schema, izin, pagination, status code dan envelope error.
 - [DDL usulan](schema.proposed.sql): `auth_users` dan `auth_seller_applications`, hanya foreign key dalam Auth.
-- [OpenAPI aktif](../openapi.yaml): kontrak login, callback, JWKS dan Client Credentials yang sudah tersedia; tetap dipakai generator Swagger online.
+- [OpenAPI kode lokal](../openapi.yaml): login, callback, JWKS, Client Credentials serta enam operasi onboarding; memerlukan mode PostgreSQL untuk onboarding. Swagger yang sudah online belum di-deploy ulang.
+- [Migrasi versi 001](../migrations/001_users_and_seller_applications.sql): DDL yang dijalankan hanya melalui perintah migrasi Auth dengan `--apply`.
 
-DDL berada di `design/`, bukan `migrations/`. `npm run db:migrate` saat ini hanya milik Catalog; jangan memakainya untuk DDL Auth. Fitur baru tidak dihubungkan ke runtime, gateway, frontend atau Postman online sampai implementasi dan verifikasi tersedia. Scope reservasi Client Credentials mengikuti kontrak Catalog dalam pekerjaan tersendiri; draft ini tidak mengubah scope aktif `read:catalog`.
+DDL usulan di `design/` dipertahankan sebagai artefak review. Implementasi memakai migrasi versi 001, store PostgreSQL, handler Auth, route gateway dan halaman frontend. `npm run db:migrate` tetap hanya milik Catalog; gunakan `db:auth:migrate` untuk Auth. Postman online dan deployment production belum diubah. Dukungan scope reservasi Client Credentials untuk `order-service` sudah ditambahkan sesuai kontrak PR #10; default tetap `read:catalog` dan grant tetap diperiksa terhadap registry server. Konfigurasi serta deployment production lama belum dialihkan.
+
+## Menyiapkan Mode Database
+
+1. Sediakan database Auth dan role migrasi/runtime yang diisolasi dari Catalog. Jangan menyalin URL Catalog sebagai koneksi Auth. Pilih nama, misalnya `umkm_auth`.
+2. Pada `services/auth/.dev.vars` privat, isi `AUTH_DATABASE_NAME`, `AUTH_DIRECT_DATABASE_URL` (tanpa pooler, TLS `verify-full`) serta `AUTH_DATABASE_URL` untuk runtime. File contoh hanya berisi placeholder. `ADMIN_GOOGLE_SUBJECTS` adalah JSON array subject provider yang diverifikasi operator, bukan alamat email atau input pengguna.
+3. Jalankan `npm run db:auth:migrate` untuk dry-run tanpa kontak database. Setelah database tujuan dan backup diverifikasi, jalankan `npm run db:auth:migrate -- --apply`. Runner memeriksa nama database, mencatat checksum migrasi dan membungkus DDL dalam transaksi; tidak membuat project/database/role Neon secara otomatis.
+4. Sebelum mengalihkan login lama, siapkan file privat `.local/auth-users-import.json` berisi array `{id,googleSub,email,displayName,role,status}` dari pemetaan subject terverifikasi. Pertahankan ID seller lama. Jalankan `npm run db:auth:import -- .local/auth-users-import.json` untuk validasi tanpa koneksi; `--apply` mengimpor dalam transaksi. Mapping konflik tidak ditimpa; import ulang tidak mengembalikan role/status lama yang sudah berubah. File/identitas nyata tidak boleh masuk Git atau chat.
+5. Setelah migrasi dan import terverifikasi, tetapkan `AUTH_STORAGE="postgres"`, lalu restart Auth dan gateway (`npm run dev:session09`). Jalankan frontend (`npm run dev:frontend:gateway`). Mode default registry tetap tersedia untuk baseline lama, tetapi endpoint onboarding mendapat `503` bila mode database belum diaktifkan; database gagal tidak menyebabkan fallback registry.
+6. Di frontend, buyer/seller membuka `#/pengajuan-seller`; admin membuka `#/admin`. Login ulang dibutuhkan setelah approval agar token berikutnya memuat seller. Halaman admin memeriksa status/role database di server, bukan sekadar klaim yang dipakai UI.
+
+Jangan menjalankan perintah `--apply` di production sebelum pemetaan seller lama, backup, isolasi role dan rencana pemulihan diverifikasi. Migrasi versi 001 dan import admin sudah dijalankan pada database Auth. Runtime role dibuat melalui SQL tanpa keanggotaan neon_superuser; koneksi PostgreSQL langsung dan driver runtime sudah diuji. Audit akses runtime terhadap tabel aplikasi Catalog menghasilkan nol tabel yang dapat diakses. Mode PostgreSQL sudah diaktifkan di konfigurasi lokal setelah dua seller lama diimpor. Uji gateway dengan token integrasi membuktikan akses admin ke daftar pengajuan, penolakan anonymous/seller ke endpoint admin, dan akses kedua seller ke produk tokonya; ini belum menggantikan uji login Google melalui frontend setelah peralihan mode.
 
 ## Batas Data dan Identitas
 
@@ -20,7 +32,7 @@ Auth memiliki pengguna, role/status dan pengajuan; Catalog memiliki toko, produk
 
 Login pertama membuat buyer ACTIVE, kecuali bootstrap admin melalui `ADMIN_GOOGLE_SUBJECTS` yang dikelola server. Konflik login bersamaan ditangani unique Google subject dan upsert tanpa menimpa role/status yang sudah ada. Registry JSON tidak boleh menjadi fallback saat database gagal; kegagalan database menolak penerbitan token baru dengan error tersanitasi. Pengguna SUSPENDED tidak mendapat token login baru.
 
-## Alur Pengguna tanpa Mengisi Data Toko Dua Kali
+## Target Integrasi Pembuatan Toko tanpa Mengisi Data Dua Kali
 
 1. Pengguna login Google sebagai buyer dan mengirim nama/deskripsi calon toko melalui `POST /seller-applications`.
 2. Halaman pengajuan membaca `GET /seller-applications/me` untuk pengajuan terbaru pengguna dari JWT `sub`. Endpoint tidak menerima identitas pemohon pilihan klien. Status PENDING ditampilkan sebagai menunggu; REJECTED menampilkan alasan dan pilihan mengajukan kembali. Jika belum ada pengajuan, respons `404` menampilkan form pengajuan baru.
@@ -29,7 +41,7 @@ Login pertama membuat buyer ACTIVE, kecuali bootstrap admin melalui `ADMIN_GOOGL
 5. Setelah pengguna menekan tombol Buat Toko, frontend memanggil `createShop` Catalog memakai JWT seller baru. Nama input GraphQL final dan field deskripsi perlu disepakati dengan owner Catalog; belum ada SDL `createShop` pada baseline saat ini. Jangan mengarang pemanggilan mutation yang belum diimplementasikan.
 6. Catalog tetap menetapkan owner dari JWT dan menegakkan satu toko per owner di database. Klik ganda atau dua tab tidak boleh menghasilkan toko kedua; setelah konflik, frontend membaca toko yang sudah ada. Approval dan pengajuan Auth tidak dianggap record toko atau transaksi lintas database.
 
-Persetujuan ini menaikkan izin menjadi seller, bukan mengunci nama/deskripsi toko selamanya. Isian awal dapat ditinjau/diedit sebelum dikirim sesuai validasi Catalog; jika kelompok ingin moderasi nama toko yang ketat, kebijakan itu perlu disepakati terpisah. Endpoint `/me` dan alur isian awal adalah rincian usulan untuk mendukung FR-AUTH-07 dan FR-CAT-01, belum endpoint aktif. Indeks riwayat pengguna pada DDL yang ada sudah mendukung pencarian pengajuan terbaru; tidak diperlukan tabel atau salinan data Catalog di Auth.
+Persetujuan ini menaikkan izin menjadi seller, bukan mengunci nama/deskripsi toko selamanya. Isian awal dapat ditinjau/diedit sebelum dikirim sesuai validasi Catalog; jika kelompok ingin moderasi nama toko yang ketat, kebijakan itu perlu disepakati terpisah. Endpoint `/me` tersedia pada kode lokal; tampilan data pengajuan sudah ada, tetapi form `createShop` masih menunggu implementasi Catalog. Indeks riwayat pengguna mendukung pencarian pengajuan terbaru tanpa tabel atau salinan data Catalog di Auth.
 
 ## Aturan yang Diusulkan untuk Review
 
@@ -51,9 +63,9 @@ Pemeriksaan status admin pada request Auth tidak mengklaim pencabutan JWT langsu
 ## Transaksi dan Konkruensi
 
 1. Submit mengunci row pemohon, memastikan role buyer/status ACTIVE, lalu memasukkan aplikasi PENDING. Unique index menjadi pengaman terakhir terhadap duplikasi.
-2. Approve/reject mengunci row aktor admin dan pemohon secara urut berdasarkan ID, lalu row aplikasi. Semua jalur tulis mengikuti urutan kunci yang sama. Pastikan aktor admin ACTIVE dan aplikasi masih PENDING; approve juga memastikan pemohon buyer ACTIVE.
+2. Approve/reject memeriksa aktor admin dan aplikasi di bawah lock transaksi bersama pada langkah 4. Pastikan aktor admin ACTIVE dan aplikasi masih PENDING; approve juga memastikan pemohon buyer ACTIVE. Lock bersama mencegah transaksi Auth lain mengubah status selama pemeriksaan dan keputusan.
 3. Approve mengubah aplikasi menjadi APPROVED beserta reviewer/waktu dan role pemohon menjadi seller dalam satu transaksi. Gagal pada salah satu update harus rollback keduanya. Reject menyimpan keputusan/reason tanpa perubahan role. Status final tidak diedit ulang.
-4. Suspend mengunci aktor/target dengan urutan yang sama dan memeriksa ulang izin. Pemeriksaan admin aktif terakhir harus diserialisasi dengan transaksi perubahan admin lain, misalnya memakai advisory transaction lock tetap dalam database Auth. Keputusan mekanisme ini perlu dituntaskan sebelum implementasi.
+4. Implementasi saat ini memakai satu row `auth_onboarding_lock` dengan `SELECT FOR UPDATE` di awal setiap transaksi Auth, termasuk login dan pembacaan admin. Ini menyerialisasi pemeriksaan aktor, approval/reject dan suspend lintas Worker, sehingga transaksi penangguhan admin tidak bisa saling melewati pemeriksaan. Transaksi tidak memuat panggilan Google atau Catalog. Cara ini sengaja sederhana untuk beban awal; throughput perlu diukur sebelum menggantinya dengan lock yang lebih rinci.
 5. Transaksi keputusan/suspend yang bersaing tidak boleh mengaktifkan pengguna SUSPENDED atau menaikkan role dari input request. Status, waktu review dan metadata harus memenuhi constraint DDL. Error SQL unik yang dikenal dipetakan ke `409`; detail SQL lain tidak diberikan ke klien.
 
 DDL mengamankan bentuk data, bukan otorisasi. Constraint tidak membuktikan reviewer admin, keputusan aplikasi atomik dengan role, atau satu admin selalu aktif; aturan lintas row tersebut wajib ditegakkan transaksi service dan diuji. Pemilik database/role Auth tidak diberi izin ke tabel Catalog/Order/Payment. Grant role runtime/migrasi dan TLS `verify-full` diverifikasi pada fase migrasi berikutnya, bukan dianggap sudah tersedia.
@@ -66,9 +78,17 @@ DDL mengamankan bentuk data, bukan otorisasi. Constraint tidak membuktikan revie
 4. Uji login lama dan baru, serta ownership dua seller, pada staging. Siapkan backup dan rencana pemulihan yang mempertahankan ID; pemulihan tidak boleh menghidupkan registry lama yang mengabaikan penangguhan baru.
 5. Setelah mapping dan isolasi akses terbukti, alihkan Auth ke database lalu hapus sumber role JSON dari mode production. Pertahankan issuer, audience dan signing key kecuali ada rencana rotasi tersendiri. Jangan mengubah owner Catalog secara massal atau membuka ingress langsung.
 
-Belum ada pemetaan, import, SQL atau perubahan secret yang dijalankan dalam penyusunan draft ini.
+SQL migrasi dan import admin sudah diverifikasi di Neon. Kredensial runtime dan mode PostgreSQL dipasang hanya pada konfigurasi lokal; secret deployment belum dialihkan. Tes transaksi bersaing dan rollback memakai PostgreSQL WASM PGlite di memori; tes tersebut belum membuktikan performa atau perilaku beban lintas instance Neon.
 
-## Skenario Penerimaan Implementasi Berikutnya
+## Verifikasi Kode Lokal
+
+`npm test` memeriksa SQL migrasi, login pengguna bersamaan, preservasi ID lama, approval/rejection yang bersaing, rollback kegagalan parsial, suspend saat approval, pembatasan admin aktif, cursor dengan presisi mikrodetik, scope/ownership serta kegagalan penyimpanan. OIDC simulasi memakai library asli dan database untuk membuktikan login berikutnya menerbitkan role baru; bukan Google login manual ke Neon.
+
+`npm run test:frontend` menjalankan halaman pengajuan/admin dengan handler Auth dan database SQL terisolasi, plus regresi frontend lama. Persetujuan admin mengubah role dan form menampilkan kembali data pengajuan setelah login ulang. UI belum memanggil `createShop`, karena SDL/handler Catalog itu belum tersedia; nama/deskripsi tersimpan untuk integrasi berikutnya. Suspend tidak mencabut JWT lama di service lain sebelum expiry.
+
+Pemeriksaan secret/konfigurasi production, migrasi nyata, isolasi role, beban lintas instance dan rollback deployment tetap perlu dilakukan sebelum publikasi fitur.
+
+## Skenario Penerimaan dan Integrasi Lanjutan
 
 - FR-AUTH-06/09: dua login pertama serentak membentuk satu pengguna; input request tidak dapat memilih role; bootstrap admin hanya dari subject server; login berikutnya tidak menghapus SUSPENDED.
 - FR-AUTH-07: dua submit bersamaan menghasilkan satu PENDING dan satu `409`; buyer lain tidak menjadi owner; input role/status/userId tambahan ditolak.
@@ -80,4 +100,4 @@ Belum ada pemetaan, import, SQL atau perubahan secret yang dijalankan dalam peny
 - NFR-SEC-03: suspend bersamaan dengan approval tidak menerbitkan akses pengguna SUSPENDED; replay/aksi status tidak sah `409`; dua admin tidak dapat bersamaan menangguhkan admin aktif terakhir.
 - NFR-SEC-06/10: runtime role Auth tidak dapat membaca Catalog; respons/log tidak memuat email, subject provider, token, credential database atau body aplikasi.
 
-Tes kontrak memeriksa bentuk OpenAPI dan batas akses yang didokumentasikan; tes tersebut bukan bukti transaksi PostgreSQL, login database atau endpoint sudah berfungsi. Uji database nyata dan integrasi lintas service dilakukan setelah implementasi.
+Tes kontrak memeriksa bentuk OpenAPI dan batas akses yang didokumentasikan. Tes runtime lokal memakai SQL PostgreSQL di memori sebagaimana dijelaskan di atas. Skenario createShop, izin role Neon dan integrasi database online masih menunggu tahap berikutnya.

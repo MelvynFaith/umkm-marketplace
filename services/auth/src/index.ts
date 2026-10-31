@@ -8,10 +8,14 @@ import { EncryptJWT, jwtDecrypt } from 'jose';
 import * as oidc from 'openid-client';
 import { issueToken, matchesSecret, publicJwks, type Identity, type Role } from '../../../packages/security/src/index.js';
 import type { AuthEnv } from './types.js';
+import { AccountError, type Database } from './accounts.js';
+import { bootstrapAdmins, mountOnboarding, withAccounts } from './onboarding.js';
+import { reservationScopes, orderClientScopes } from './service-scopes.js';
 
 type AuthContext = Context<{ Bindings: AuthEnv; Variables: { correlationId: string } }>;
 export interface AuthDependencies {
   discover?: (env: AuthEnv) => Promise<oidc.Configuration>;
+  database?: Database;
 }
 const cookieName = 'umkm.oauth';
 const encoder = new TextEncoder();
@@ -19,7 +23,7 @@ const roleScopes: Record<Exclude<Role, 'service'>, string> = {
   buyer: 'read:catalog', seller: 'read:catalog write:catalog', admin: 'read:catalog write:catalog manage:accounts',
 };
 
-function fail(c: AuthContext, status: 400 | 401 | 404 | 413 | 415 | 500 | 503, code: string, message: string) {
+function fail(c: AuthContext, status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 500 | 503, code: string, message: string) {
   return c.json({ error: { code, message, correlationId: c.get('correlationId') } }, status);
 }
 function callbackUrl(env: AuthEnv): URL {
@@ -74,7 +78,9 @@ function browserReply(c: AuthContext, origin: string, data: object) {
   c.header('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`);
   c.header('Referrer-Policy', 'no-referrer');
   const message = JSON.stringify({ type: 'umkm:login', ...data }).replaceAll('<', '\\u003c');
-  return c.html(`<!doctype html><html lang="id"><meta charset="utf-8"><title>Login Pasar UMKM</title><body><p>Proses login selesai. Kembali ke jendela Pasar UMKM.</p><script nonce="${nonce}">if(window.opener){window.opener.postMessage(${message},${JSON.stringify(origin)});window.close();}</script></body></html>`);
+  // The opener closes this window after validating the message. Closing here can
+  // race delivery and cause the opener to report a cancelled login.
+  return c.html(`<!doctype html><html lang="id"><meta charset="utf-8"><title>Login Pasar UMKM</title><body><p>Proses login selesai. Kembali ke jendela Pasar UMKM.</p><script nonce="${nonce}">if(window.opener){window.opener.postMessage(${message},${JSON.stringify(origin)});}</script></body></html>`);
 }
 
 export function createAuthApp(dependencies: AuthDependencies = {}) {
@@ -167,11 +173,25 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
       });
       const claims = tokens.claims();
       if (!claims?.sub || claims.email_verified !== true) throw new Error('Identitas belum terverifikasi');
-      const identity = accountIdentity(claims.sub, claims.email, c.env);
+      let identity: Identity;
+      if (c.env.AUTH_STORAGE === 'postgres') {
+        if (claims.sub.length > 255 || typeof claims.email !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(claims.email) || claims.email.length > 320) throw new Error('Identitas provider invalid');
+        const admins = bootstrapAdmins(c.env.ADMIN_GOOGLE_SUBJECTS);
+        const name = typeof claims.name === 'string' ? claims.name.trim() : '';
+        const user = await withAccounts(c.env, dependencies.database, accounts => accounts.login({
+          subject: claims.sub!, email: claims.email as string, name: [...(name || 'Pengguna')].slice(0, 120).join(''),
+        }, admins));
+        identity = { sub: user.id, role: user.role, scope: roleScopes[user.role] };
+      } else {
+        if ((c.env.AUTH_STORAGE && c.env.AUTH_STORAGE !== 'registry') || c.env.AUTH_DATABASE_URL) throw new AccountError(503, 'SERVICE_UNAVAILABLE', 'Mode database Auth belum valid');
+        identity = accountIdentity(claims.sub, claims.email, c.env);
+      }
       const result = { access_token: await issueToken(identity, c.env), token_type: 'Bearer', expires_in: 900 };
       return uiOrigin ? browserReply(c, uiOrigin, result) : c.json(result);
-    } catch {
-      if (uiOrigin) return browserReply(c, uiOrigin, { error: 'Login gagal divalidasi. Silakan mulai login ulang.' });
+    } catch (error) {
+      if (uiOrigin) return browserReply(c, uiOrigin, { error: error instanceof AccountError && error.code === 'ACCOUNT_SUSPENDED'
+        ? 'ACCOUNT_SUSPENDED' : 'Login gagal divalidasi. Silakan mulai login ulang.' });
+      if (error instanceof AccountError) return fail(c, error.status, error.code, error.message);
       return fail(c, 401, 'LOGIN_VALIDATION_FAILED', 'Login gagal divalidasi; mulai login ulang');
     }
   });
@@ -186,12 +206,17 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
     if (!Array.isArray(clients)) throw new Error('Registry client tidak valid');
     const registered = clients.find((value: unknown) => value && typeof value === 'object' && (value as { clientId?: unknown }).clientId === body.get('client_id')) as { clientId: string; secretHash: string; scopes: unknown } | undefined;
     if (!registered || !await matchesSecret(body.get('client_secret') || '', registered.secretHash)) return fail(c, 401, 'INVALID_CLIENT', 'Credential client tidak valid');
-    const requested = (body.get('scope') || 'read:catalog').trim().split(/\s+/);
+    const rawScope = body.get('scope') ?? 'read:catalog';
+    const requested = rawScope.trim().split(/\s+/);
     const allowedScopes = registered.scopes;
-    if (!Array.isArray(allowedScopes) || !requested.length || requested.some(scope => scope !== 'read:catalog' || !allowedScopes.includes(scope))) return fail(c, 400, 'INVALID_SCOPE', 'Scope tidak diizinkan');
+    const known = new Set<string>(orderClientScopes);
+    const reservations = new Set<string>(reservationScopes);
+    if (rawScope.length > 1000 || !Array.isArray(allowedScopes) || requested.some(scope => !known.has(scope) || !allowedScopes.includes(scope) ||
+      (reservations.has(scope) && registered.clientId !== 'order-service'))) return fail(c, 400, 'INVALID_SCOPE', 'Scope tidak diizinkan');
     const scope = [...new Set(requested)].join(' ');
     return c.json({ access_token: await issueToken({ sub: `service:${registered.clientId}`, role: 'service', scope }, c.env), token_type: 'Bearer', expires_in: 900, scope });
   });
+  mountOnboarding(app, dependencies.database);
   return app;
 }
 
