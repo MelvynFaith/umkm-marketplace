@@ -56,19 +56,142 @@ const buyer = () => issueToken({ sub: 'test:buyer', role: 'buyer', scope: 'read:
 const query = '{ products(first: 2) { nodes { id name price available shop { id name } } } }';
 const mutation = (id: string) => `mutation { updateProduct(input: { id: "${id}", price: 35000 }) { id price } }`;
 
-test('[GW9-02 NFR-API-02] future Order and Payment contracts do not publish unimplemented services', async () => {
+test('Order/Payment role gates follow the contract before any service call', async () => {
+  let calls = 0;
+  const binding: ServiceBinding = { fetch: async () => { calls++; return Response.json({ ok: true }); } };
+  const h = harness({ ORDER: binding, PAYMENT: binding, RATE_LIMIT: '1000' });
+  const tokens = await Promise.all((['buyer', 'seller', 'admin', 'service'] as const).map(role => issueToken({ sub: `role:${role}`, role, scope: 'read:catalog reserve:stock commit:stock release:stock' }, authEnv)));
+  const operations: [string, string, string[]][] = [
+    ['/orders', 'POST', ['buyer']], ['/orders', 'GET', ['buyer', 'seller']],
+    ['/orders/order-1', 'GET', ['buyer', 'seller']], ['/orders/order-1/cancel', 'POST', ['buyer']],
+    ['/orders/order-1/ship', 'POST', ['seller']], ['/orders/order-1/complete', 'POST', ['buyer']],
+    ['/payments?orderId=order-1', 'GET', ['buyer']],
+  ];
+  for (const [path, method, roles] of operations) {
+    const before = calls;
+    assert.equal((await h.request(path, { method })).status, 401);
+    assert.equal((await h.request(path, { method, headers: { Authorization: 'Bearer invalid', 'X-Role': roles[0] } })).status, 401);
+    assert.equal(calls, before);
+    for (const [i, role] of ['buyer', 'seller', 'admin', 'service'].entries()) {
+      const previous = calls;
+      assert.equal((await h.request(path, { method, headers: { Authorization: `Bearer ${tokens[i]}` } })).status, roles.includes(role) ? 200 : 403, `${method} ${path} ${role}`);
+      assert.equal(calls, previous + (roles.includes(role) ? 1 : 0));
+    }
+  }
+});
+
+test('Order proxy preserves checkout idempotency, bytes, query and responses without trusting identity headers', async () => {
+  const token = await buyer(), id = crypto.randomUUID(), correlationId = crypto.randomUUID();
+  const body = '{ "items": [{"productId":"p-1", "quantity":2}] }';
+  let calls = 0;
+  const h = harness({ ORDER: { fetch: async request => {
+    calls++;
+    assert.equal(new URL(request.url).origin, 'https://order.internal');
+    assert.equal(new URL(request.url).pathname, '/orders');
+    assert.equal(new URL(request.url).search, '?test=bytes');
+    assert.equal(request.headers.get('Idempotency-Key'), id);
+    assert.equal(request.headers.get('Authorization'), `Bearer ${token}`);
+    assert.equal(request.headers.get('X-Correlation-ID'), correlationId);
+    for (const header of ['cookie', 'x-api-key', 'x-role', 'x-user-id', 'x-shop-id', 'x-forwarded-host']) assert.equal(request.headers.get(header), null);
+    assert.equal(await request.text(), body);
+    return Response.json({ id: 'order-1' }, { status: 201, headers: { Location: '/orders/order-1', 'Idempotent-Replayed': 'true' } });
+  } } });
+  const response = await h.request('/orders?test=bytes', { method: 'POST', headers: {
+    Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': id,
+    'X-Correlation-ID': correlationId, Origin: 'http://127.0.0.1:5173', Cookie: 'private=value',
+    'X-API-Key': 'should-not-forward', 'X-Role': 'admin', 'X-User-ID': 'someone', 'X-Shop-ID': 'other', 'X-Forwarded-Host': 'evil.test',
+  }, body });
+  assert.equal(response.status, 201); assert.equal(calls, 1);
+  assert.equal(response.headers.get('Location'), '/orders/order-1');
+  assert.equal(response.headers.get('Idempotent-Replayed'), 'true');
+  assert.match(response.headers.get('Access-Control-Expose-Headers')!, /Idempotent-Replayed/);
+});
+
+test('Order owns idempotency validation, ownership and transitions; gateway does not retry failures', async () => {
+  let calls = 0;
+  const h = harness({ ORDER: { fetch: async request => {
+    calls++;
+    if (new URL(request.url).pathname === '/orders') {
+      assert.equal(request.headers.get('Idempotency-Key'), null);
+      return Response.json({ error: { code: 'IDEMPOTENCY_KEY_REQUIRED' } }, { status: 400 });
+    }
+    return Response.json({ error: { code: 'NOT_FOUND' } }, { status: 404 });
+  } } });
+  const token = await buyer();
+  assert.equal((await h.request('/orders', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{}' })).status, 400);
+  const hidden = await h.request('/orders/hidden', { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(hidden.status, 404); assert.equal((await hidden.json() as any).error.code, 'NOT_FOUND');
+  assert.equal(calls, 2);
+  for (const status of [409, 503]) {
+    let attempts = 0;
+    const failing = harness({ ORDER: { fetch: async () => { attempts++; return Response.json({ error: { code: status === 409 ? 'INVALID_TRANSITION' : 'CATALOG_UNAVAILABLE' } }, { status }); } } });
+    assert.equal((await failing.request('/orders/one/cancel', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{}' })).status, status);
+    assert.equal(attempts, 1);
+  }
+});
+
+test('Payment lookup preserves orderId and Midtrans webhook bytes without requiring user JWT or forwarding credentials', async () => {
+  const notification = '{ "order_id":"order-1", "signature_key":"synthetic-signature" }';
+  let calls = 0;
+  const h = harness({ PAYMENT: { fetch: async request => {
+    calls++;
+    const url = new URL(request.url);
+    assert.equal(url.origin, 'https://payment.internal');
+    if (url.pathname === '/payments') {
+      assert.equal(url.search, '?orderId=order-1');
+      assert.ok(request.headers.get('Authorization'));
+      return Response.json({ error: { code: 'NOT_FOUND' } }, { status: 404 });
+    }
+    assert.equal(url.pathname, '/webhooks/midtrans');
+    assert.equal(await request.text(), notification);
+    for (const header of ['authorization', 'cookie', 'x-api-key', 'x-user-id']) assert.equal(request.headers.get(header), null);
+    return Response.json({ error: { code: 'INVALID_SIGNATURE' } }, { status: 403 });
+  } } });
+  assert.equal((await h.request('/payments?orderId=order-1', { headers: { Authorization: `Bearer ${await buyer()}` } })).status, 404);
+  const response = await h.request('/webhooks/midtrans', { method: 'POST', headers: {
+    Authorization: 'Bearer unrelated-invalid-user-token', 'Content-Type': 'application/json', Cookie: 'private=1', 'X-API-Key': 'secret-key', 'X-User-ID': 'admin',
+  }, body: notification });
+  assert.equal(response.status, 403); assert.equal((await response.json() as any).error.code, 'INVALID_SIGNATURE');
+  assert.equal(calls, 2);
+  assert.ok(!JSON.stringify(h.logs).includes('synthetic-signature'));
+});
+
+test('Order health mapping, CORS checkout and method allowlists work without publishing internal APIs', async () => {
+  const h = harness({ ORDER: { fetch: async request => {
+    assert.equal(new URL(request.url).pathname, '/health'); return Response.json({ service: 'order', status: 'ok' });
+  } } });
+  assert.equal((await h.request('/orders/health')).status, 200);
+  const headers = { Origin: 'http://127.0.0.1:5173', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type,idempotency-key' };
+  assert.equal((await h.request('/orders', { method: 'OPTIONS', headers })).status, 204);
+  assert.equal((await h.request('/orders', { method: 'OPTIONS', headers: { ...headers, 'Access-Control-Request-Headers': 'x-user-id' } })).status, 403);
+  assert.equal((await h.request('/payments', { method: 'POST' })).status, 405);
+  for (const path of ['/internal/reservations', '/orders/one/refund', '/payments/one', '/webhooks/other', '/orders/one/cancel/extra']) assert.equal((await h.request(path)).status, 404);
+});
+
+test('Prepared service bindings inherit timeout and body limits', async () => {
+  let calls = 0;
+  const h = harness({ UPSTREAM_TIMEOUT_MS: '10', ORDER: { fetch: async () => { calls++; return new Promise(() => {}); } } });
+  const headers = { Authorization: `Bearer ${await buyer()}` };
+  assert.equal((await h.request('/orders', { method: 'POST', headers, body: 'x'.repeat(65537) })).status, 413);
+  assert.equal(calls, 0);
+  assert.equal((await h.request('/orders', { method: 'POST', headers, body: '{}' })).status, 504);
+  assert.equal(calls, 1);
+});
+
+test('[GW9-02 NFR-API-02] prepared Order/Payment routes fail closed without bindings', async () => {
   const h = harness();
   for (const [path, method] of [
     ['/orders', 'POST'], ['/orders/order-1/ship', 'POST'], ['/orders/order-1/complete', 'POST'],
     ['/payments?orderId=order-1', 'GET'], ['/webhooks/midtrans', 'POST'],
   ]) {
-    const response = await h.request(path, { method });
-    assert.equal(response.status, 404);
+    const jwt = path.endsWith('/ship') ? await seller() : await buyer();
+    const response = await h.request(path, { method, headers: { Authorization: `Bearer ${jwt}` } });
+    assert.equal(response.status, 503);
     const body = await response.json() as any;
-    assert.equal(body.error.code, 'NOT_FOUND');
+    assert.equal(body.error.code, 'SERVICE_NOT_CONFIGURED');
     assert.equal(body.error.correlationId, response.headers.get('X-Correlation-ID'));
   }
-  assert.equal(h.calls.length, 0);
+  assert.equal(h.calls.filter(call => call.binding !== 'auth').length, 0);
 });
 
 test('[GW9-07 NFR-PERF-01] identity quota spans IPs and changing partner keys cannot evade the IP quota', async () => {
@@ -116,7 +239,7 @@ test('[GW9-02/11 NFR-API-02 NFR-OBS-01] gateway routes Auth/Catalog and exposes 
   assert.equal((await (await h.request('/catalog/health')).json() as any).service, 'catalog');
   assert.equal((await h.request('/graphql')).status, 200);
   assert.equal((await h.request('/')).status, 200);
-  for (const path of ['/orders', '/payments', '/internal/reservations', '/auth/token/extra', '//evil.test/graphql', '/graphql/extra']) {
+  for (const path of ['/orders/one/refund', '/payments/one', '/internal/reservations', '/auth/token/extra', '//evil.test/graphql', '/graphql/extra']) {
     const response = await h.request(path);
     assert.equal(response.status, 404, path);
     assert.equal((await response.json() as any).error.code, 'NOT_FOUND');

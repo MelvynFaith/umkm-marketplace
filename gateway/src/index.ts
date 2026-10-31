@@ -9,6 +9,8 @@ export interface GatewayEnv {
   APP_ENV: 'development' | 'test' | 'production';
   AUTH: ServiceBinding;
   CATALOG: ServiceBinding;
+  ORDER?: ServiceBinding;
+  PAYMENT?: ServiceBinding;
   RATE_LIMITER: DurableObjectNamespace;
   JWT_ISSUER: string;
   JWT_AUDIENCE: string;
@@ -16,7 +18,10 @@ export interface GatewayEnv {
   RATE_LIMIT?: string;
   UPSTREAM_TIMEOUT_MS?: string;
 }
-interface Route { name: string; service: 'AUTH' | 'CATALOG'; path: string; methods: string[]; partner?: boolean }
+interface Route {
+  name: string; service: 'AUTH' | 'CATALOG' | 'ORDER' | 'PAYMENT'; path: string; methods: string[];
+  partner?: boolean; webhook?: boolean; roles?: Partial<Record<string, Identity['role'][]>>;
+}
 interface AccessLog { correlationId: string; route: string; method: string; status: number; durationMs: number }
 interface Dependencies {
   consume?: (key: string, env: GatewayEnv) => Promise<Decision>;
@@ -30,7 +35,7 @@ class GatewayError extends Error {
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 const requestLimit = 64 * 1024;
 const responseLimit = 1024 * 1024;
-const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlation-id'];
+const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlation-id', 'idempotency-key'];
 
 function routeFor(path: string): Route | undefined {
   const auth: Record<string, string[]> = {
@@ -44,6 +49,16 @@ function routeFor(path: string): Route | undefined {
   if (/^\/admin\/users\/[^/]{1,600}\/(suspend|reactivate)$/.test(path)) return { name: path.endsWith('/reactivate') ? '/admin/users/:id/reactivate' : '/admin/users/:id/suspend', service: 'AUTH', path, methods: ['POST'] };
   if (path === '/graphql') return { name: '/graphql', service: 'CATALOG', path, methods: ['GET', 'POST'] };
   if (path === '/catalog/health') return { name: path, service: 'CATALOG', path: '/health', methods: ['GET'] };
+  if (path === '/orders/health') return { name: path, service: 'ORDER', path: '/health', methods: ['GET'] };
+  if (path === '/orders') return { name: path, service: 'ORDER', path, methods: ['GET', 'POST'], roles: { GET: ['buyer', 'seller'], POST: ['buyer'] } };
+  const order = /^\/orders\/([A-Za-z0-9_-]{1,100})(?:\/(cancel|ship|complete))?$/.exec(path);
+  if (order) {
+    const action = order[2];
+    return { name: action ? `/orders/:id/${action}` : '/orders/:id', service: 'ORDER', path,
+      methods: action ? ['POST'] : ['GET'], roles: action ? { POST: action === 'ship' ? ['seller'] : ['buyer'] } : { GET: ['buyer', 'seller'] } };
+  }
+  if (path === '/payments') return { name: path, service: 'PAYMENT', path, methods: ['GET'], roles: { GET: ['buyer'] } };
+  if (path === '/webhooks/midtrans') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
   if (/^\/partner\/products\/[A-Za-z0-9_-]{1,100}\/stock$/.test(path)) {
     return { name: '/partner/products/:id/stock', service: 'CATALOG', path, methods: ['PATCH'], partner: true };
   }
@@ -172,7 +187,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     c.header('Vary', 'Origin');
     if (origin && allowed.includes(origin)) {
       c.header('Access-Control-Allow-Origin', origin);
-      c.header('Access-Control-Expose-Headers', 'X-Correlation-ID, Retry-After');
+      c.header('Access-Control-Expose-Headers', 'X-Correlation-ID, Retry-After, Location, Idempotent-Replayed');
     }
     log({ correlationId: c.get('correlationId'), route: c.get('route'), method: c.req.method, status: c.res.status, durationMs: Math.max(0, now() - started) });
   });
@@ -210,7 +225,11 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     const buckets = [`ip:${ip}`];
     const ipDecision = await quota(buckets[0], c.env);
     if (!ipDecision.allowed) { c.header('Retry-After', String(ipDecision.retryAfter)); throw new GatewayError(429, 'RATE_LIMITED', 'Terlalu banyak permintaan; coba lagi nanti'); }
-    const caller = await identity(c.req.header('Authorization'), c.env, c.get('correlationId'));
+    // Provider notifications authenticate in Payment, independently of user JWTs.
+    const caller = route?.webhook ? undefined : await identity(c.req.header('Authorization'), c.env, c.get('correlationId'));
+    const roles = route?.roles?.[c.req.method];
+    if (roles && !caller) throw new GatewayError(401, 'UNAUTHENTICATED', 'Token pengguna diperlukan');
+    if (roles && !roles.includes(caller!.role)) throw new GatewayError(403, 'FORBIDDEN', 'Peran tidak diizinkan untuk operasi ini');
     if (caller) buckets.push(`user:${caller.sub}`);
     if (route?.partner) {
       const key = c.req.header('X-API-Key');
@@ -223,24 +242,30 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     }
     if (path === '/') return c.json({ service: 'gateway', stage: 'sesi-09', endpoints: {
       health: '/health', auth: '/auth/health', catalog: '/catalog/health', login: '/auth/login', jwks: '/.well-known/jwks.json', graphql: '/graphql',
-    }, message: 'Auth dan Catalog melalui gateway; Order, Payment, dan queue belum tersedia.' });
+    }, services: { orderConfigured: Boolean(c.env.ORDER), paymentConfigured: Boolean(c.env.PAYMENT) },
+    message: 'Auth dan Catalog tersedia. Route Order/Payment disiapkan; binding tidak membuktikan kesiapan service atau queue.' });
+    const binding = c.env[route!.service];
+    if (!binding || typeof binding.fetch !== 'function') throw new GatewayError(503, 'SERVICE_NOT_CONFIGURED', 'Service tujuan belum dikonfigurasi');
     const length = c.req.header('Content-Length');
     if (length !== undefined && (!/^\d+$/.test(length) || Number(length) > requestLimit)) throw new GatewayError(413, 'BODY_TOO_LARGE', 'Body maksimal 64 KiB');
     if (c.req.header('Content-Encoding') && c.req.header('Content-Encoding') !== 'identity') throw new GatewayError(415, 'ENCODING_NOT_SUPPORTED', 'Body terkompresi tidak didukung');
     const body = await boundedBody(c.req.raw.body, requestLimit);
     const headers = new Headers();
     for (const name of ['accept', 'accept-language', 'content-type', 'authorization', 'origin']) {
+      if (route!.webhook && name === 'authorization') continue;
       const value = c.req.header(name);
       if (value !== undefined) headers.set(name, value);
     }
     if (route!.service === 'AUTH' && c.req.header('Cookie')) headers.set('Cookie', c.req.header('Cookie')!);
     if (route!.partner) headers.set('X-API-Key', c.req.header('X-API-Key')!);
+    if (route!.service === 'ORDER' && path === '/orders' && c.req.method === 'POST' && c.req.header('Idempotency-Key') !== undefined)
+      headers.set('Idempotency-Key', c.req.header('Idempotency-Key')!);
     headers.set('X-Correlation-ID', c.get('correlationId'));
     const target = new URL(`https://${route!.service.toLowerCase()}.internal`);
     target.pathname = route!.path;
     target.search = url.search;
     const response = await deadline(async signal => {
-      const upstream = await c.env[route!.service].fetch(new Request(target, {
+      const upstream = await binding.fetch(new Request(target, {
         method: c.req.method, headers, body: body?.byteLength ? body : undefined, redirect: 'manual', signal,
       }));
       const data = await boundedBody(upstream.body, responseLimit, true, signal);

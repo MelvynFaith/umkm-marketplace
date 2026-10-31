@@ -35,7 +35,46 @@ Untuk gateway saja ketika dua service sudah aktif: `npm run dev:gateway`. Mode i
 | POST | `/graphql` | Query/mutation Catalog |
 | PATCH | `/partner/products/{id}/stock` | API partner Catalog |
 
-Path di luar daftar, termasuk `/internal/*`, `/orders` dan `/payments`, mendapat `404`. Metode salah pada path dikenal mendapat `405` dan `Allow`. `OPTIONS` tersedia untuk preflight dengan origin/metode/header yang diizinkan.
+Route onboarding juga meneruskan `/seller-applications`, `/seller-applications/me`, daftar/keputusan `/admin/seller-applications`, serta suspend/reactivate `/admin/users/{id}` ke Auth. Auth memeriksa ulang role, scope dan status pengguna di database.
+
+Path di luar allowlist, termasuk `/internal/*`, mendapat `404`. Metode salah pada path dikenal mendapat `405` dan `Allow`. `OPTIONS` tersedia untuk preflight dengan origin/metode/header yang diizinkan.
+
+## Persiapan Integrasi Order dan Payment
+
+Kode gateway menyediakan route berikut berdasarkan [OpenAPI Order](../services/order/openapi.yaml) dan [kontrak integrasi bagian 3](../docs/architecture/contracts.md#3-route-publik-melalui-gateway). Ini persiapan lokal; tidak membuat runtime Order/Payment, queue, reservasi, atau transaksi pembayaran dan tidak mengubah status kesepakatan requirements/architecture.
+
+| Method | Path | Binding | Pemeriksaan gateway |
+|---|---|---|---|
+| GET | `/orders/health` | `ORDER`, path upstream `/health` | Publik; liveness saja |
+| POST | `/orders` | `ORDER` | JWT buyer |
+| GET | `/orders`, `/orders/{id}` | `ORDER` | JWT buyer/seller |
+| POST | `/orders/{id}/cancel`, `/orders/{id}/complete` | `ORDER` | JWT buyer |
+| POST | `/orders/{id}/ship` | `ORDER` | JWT seller |
+| GET | `/payments?orderId=...` | `PAYMENT` | JWT buyer |
+| POST | `/webhooks/midtrans` | `PAYMENT` | Tanpa JWT pengguna; autentikasi provider dimiliki Payment |
+
+Binding `ORDER` dan `PAYMENT` bersifat opsional pada tipe `GatewayEnv`. Konfigurasi aktif sengaja belum menunjuk Worker yang belum dibuat. Tanpa binding, request yang lolos pemeriksaan akses mendapat `503 SERVICE_NOT_CONFIGURED`; request bisnis tanpa JWT tetap mendapat `401`, dan role salah `403`. Route yang tidak dikenal tetap `404`. Tidak ada fallback URL publik dan tidak ada layanan simulasi yang dikirim sebagai implementasi produksi.
+
+Gateway memeriksa signature/issuer/audience/expiry serta role sesuai kontrak. Kontrak Order belum menetapkan scope operasi Order baru, sehingga gateway tidak mengarang scope `write:orders`. Scope reservasi pada client `order-service` adalah izin untuk pemanggilan internal ke Catalog, bukan izin pengguna membuat order. Order/Payment wajib memverifikasi JWT dan menentukan ownership, status, serta aturan bisnis sendiri. Order memvalidasi ID UUID, body dan kewajiban `Idempotency-Key`; gateway hanya membatasi bentuk segmen path, meneruskan key, query dan byte body tanpa parsing bisnis atau retry mutation.
+
+`Idempotency-Key` diizinkan pada CORS preflight dan diteruskan hanya untuk `POST /orders`. Header respons `Location` serta `Idempotent-Replayed` diekspos untuk browser. Cookie, header role/user/shop dan API key partner tidak diteruskan ke Order/Payment. Webhook meneruskan byte payload ke Payment tanpa Authorization pengguna; Payment harus memvalidasi notifikasi Midtrans dan menyimpan hasil secara aman sebelum merespons sukses. Gateway tidak menganggap payload yang lolos proxy sebagai pembayaran sah.
+
+Setelah pemilik service menyediakan Worker asli, tambahkan binding pada konfigurasi Wrangler gateway yang digunakan. Contoh berikut memakai nama development yang harus dicocokkan dengan Worker milik kelompok:
+
+```json
+{
+  "services": [
+    { "binding": "AUTH", "service": "umkm-auth" },
+    { "binding": "CATALOG", "service": "umkm-catalog" },
+    { "binding": "ORDER", "service": "umkm-order" },
+    { "binding": "PAYMENT", "service": "umkm-payment" }
+  ]
+}
+```
+
+Untuk lokal, jalankan Worker tujuan bersama gateway agar binding tersedia. Untuk production, gunakan nama Worker production asli pada konfigurasi privat; tetap tutup ingress langsung service. Generator `deploy:gateway:prepare` saat ini membuat baseline binding Auth/Catalog saja: jangan menjalankannya sesudah menambahkan binding manual tanpa memeriksa ulang hasilnya. Rilis integrasi penuh memerlukan pengujian terhadap service asli, ownership, signature webhook, idempotensi, queue dan kegagalan antarkomponen.
+
+`tests/gateway.test.ts` memakai binding simulasi untuk memeriksa matriks role, `503` tanpa binding, penerusan key/body/query, response replay, CORS, batas ukuran/timeout dan penolakan route internal. Hasil ini bukan bukti checkout atau pembayaran sudah berjalan.
 
 ## Keamanan dan Batas
 
