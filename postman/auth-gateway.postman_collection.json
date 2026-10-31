@@ -1,0 +1,329 @@
+{
+  "info": {
+    "name": "UMKM - Auth dan Gateway readiness",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Pemeriksaan tanpa perubahan data bisnis. Order/Payment belum diimplementasikan; respons 503 tanpa binding adalah hasil kesiapan gateway, bukan keberhasilan checkout. Tidak mengirim notifikasi pembayaran."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "item": [
+    {
+      "name": "Gateway health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gateway_base_url}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Order binding readiness",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gateway_base_url}}/orders/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(Number(pm.environment.get('expected_order_health_status'))));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anonymous order denied",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gateway_base_url}}/orders"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anonymous payment denied",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gateway_base_url}}/payments?orderId=readiness-only"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anonymous account activation denied",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{gateway_base_url}}/admin/users/readiness-only/reactivate"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Internal reservation remains private",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gateway_base_url}}/internal/reservations"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request registered Order scopes",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{gateway_base_url}}/auth/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "client_credentials",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{service_client_id}}",
+              "type": "text"
+            },
+            {
+              "key": "client_secret",
+              "value": "{{service_client_secret}}",
+              "type": "text"
+            },
+            {
+              "key": "scope",
+              "value": "read:catalog reserve:stock commit:stock release:stock",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(200));",
+              "const data=pm.response.json(); pm.test('Registered scopes only',()=>pm.expect(data.scope.split(' ').sort()).to.eql(['read:catalog','reserve:stock','commit:stock','release:stock'].sort()));",
+              "pm.test('Token expires within 15 minutes',()=>pm.expect(data.expires_in).to.eql(900));",
+              "pm.environment.set('service_token',data.access_token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Service token cannot administer accounts",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{service_token}}"
+          }
+        ],
+        "url": "{{gateway_base_url}}/admin/seller-applications"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reservation token is not a buyer token",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{service_token}}"
+          }
+        ],
+        "url": "{{gateway_base_url}}/orders"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unregistered scope denied",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{gateway_base_url}}/auth/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "client_credentials",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{service_client_id}}",
+              "type": "text"
+            },
+            {
+              "key": "client_secret",
+              "value": "{{service_client_secret}}",
+              "type": "text"
+            },
+            {
+              "key": "scope",
+              "value": "manage:accounts",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Browser checkout preflight",
+      "request": {
+        "method": "OPTIONS",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{frontend_origin}}"
+          },
+          {
+            "key": "Access-Control-Request-Method",
+            "value": "POST"
+          },
+          {
+            "key": "Access-Control-Request-Headers",
+            "value": "authorization,content-type,idempotency-key"
+          }
+        ],
+        "url": "{{gateway_base_url}}/orders"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Webhook preflight without notification",
+      "request": {
+        "method": "OPTIONS",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{frontend_origin}}"
+          },
+          {
+            "key": "Access-Control-Request-Method",
+            "value": "POST"
+          },
+          {
+            "key": "Access-Control-Request-Headers",
+            "value": "content-type"
+          }
+        ],
+        "url": "{{gateway_base_url}}/webhooks/midtrans"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(204));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

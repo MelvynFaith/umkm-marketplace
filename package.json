@@ -16,6 +16,7 @@
     "dev:session09": "tsx scripts/dev.ts --gateway",
     "dev:frontend:gateway": "tsx scripts/frontend-gateway.ts",
     "verify:gateway": "tsx scripts/verify-gateway.ts",
+    "verify:auth-gateway:online": "node scripts/verify-auth-gateway-online.mjs",
     "dev:token": "tsx scripts/dev-token.ts",
     "demo": "tsx scripts/demo.ts",
     "verify:google": "tsx scripts/verify-google-catalog.ts",

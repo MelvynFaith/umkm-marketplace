@@ -4,6 +4,8 @@ Koleksi ini menguji API Auth dan Catalog yang sudah tersedia. Environment lokal 
 
 ## Jalankan Otomatis
 
+Koleksi tambahan [Auth/Gateway readiness](auth-gateway.postman_collection.json) memeriksa scope reservasi, penolakan akses dan route integrasi tanpa mengubah data bisnis. [Environment online template](auth-gateway.online.postman_environment.json) tersedia untuk import manual; secret sengaja kosong. Jalankan `npm run verify:auth-gateway:online` dengan konfigurasi deployment privat yang sudah tersedia untuk eksekusi otomatis tanpa menyalin secret. `503` pada health Order tanpa binding adalah hasil yang diharapkan, bukan service Order sudah berfungsi. Koleksi tidak mengirim webhook pembayaran nyata atau mengubah status akun. Credential client dibaca runner di memori; file JSON koleksi tidak memuat credential.
+
 Gunakan Node 24. Dari root repository, jalankan `npm ci` dan `npm run setup` jika environment belum disiapkan, kemudian `npm run dev` untuk menjalankan kedua service. Pada terminal kedua:
 
 ```powershell

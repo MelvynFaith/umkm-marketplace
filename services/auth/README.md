@@ -2,7 +2,7 @@
 
 Stack: TypeScript, Hono, `openid-client` dan `jose` pada Cloudflare Workers. Kontrak endpoint yang sudah diimplementasikan ada di [openapi.yaml](openapi.yaml).
 
-Implementasi onboarding lokal, migrasi identitas dan cara mengaktifkan mode database dijelaskan pada [panduan onboarding](design/onboarding.md). [OpenAPI usulan](openapi-onboarding.proposed.yaml) tetap disimpan sebagai acuan review; kontrak kode lokal ada di [openapi.yaml](openapi.yaml). Migrasi dan deployment Neon production belum dijalankan. Bagian fondasi sesi 08 berikut adalah catatan mode registry lama; mode PostgreSQL tidak memakai registry JSON sebagai sumber role atau fallback.
+Implementasi onboarding, migrasi identitas dan cara mengaktifkan mode database dijelaskan pada [panduan onboarding](design/onboarding.md). [OpenAPI usulan](openapi-onboarding.proposed.yaml) tetap disimpan sebagai acuan review; kontrak implementasi ada di [openapi.yaml](openapi.yaml). Migrasi database Auth, import identitas lama dan deployment mode PostgreSQL sudah dilakukan pada 31 Oktober 2026. Bagian fondasi sesi 08 berikut adalah catatan mode registry lama; mode PostgreSQL tidak memakai registry JSON sebagai sumber role atau fallback. Status pekerjaan terbaru dan batas integrasi ada pada [serah-terima Auth/Gateway](../../docs/project/auth-gateway-handoff.md).
 
 ## Menjalankan Lokal
 

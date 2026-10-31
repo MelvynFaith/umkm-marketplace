@@ -9,6 +9,7 @@ import { hashSecret } from '../packages/security/src/index.js';
 import { orderClientScopes } from '../services/auth/src/service-scopes.js';
 import { prepareAuthSecrets, AuthDeploymentError } from './auth-deployment-config.js';
 import pg from 'pg';
+import { gatewayServiceBindings } from './gateway-deployment-config.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const directory = resolve(root, '.local/cloudflare-production');
@@ -103,6 +104,8 @@ async function prepareGateway() {
   const authSecrets = await json<any>('auth.secrets.json');
   const catalogSecrets = await json<any>('catalog.secrets.json');
   required(authSecrets.JWT_PUBLIC_JWK === catalogSecrets.JWT_PUBLIC_JWK, 'PRODUCTION_KEYS_MISMATCH');
+  const previousGateway = existsSync(resolve(directory, 'gateway.wrangler.json')) ? await json<any>('gateway.wrangler.json') : undefined;
+  const futureBindings = gatewayServiceBindings(previousGateway?.services, { order: process.env.ORDER_WORKER_NAME, payment: process.env.PAYMENT_WORKER_NAME });
   const backup = resolve(directory, 'session08-backup');
   if (!existsSync(backup)) {
     await mkdir(backup, { recursive: true });
@@ -128,7 +131,7 @@ async function prepareGateway() {
   gateway.workers_dev = true;
   delete gateway.dev;
   gateway.vars = { ...gateway.vars, APP_ENV: 'production', JWT_ISSUER: issuer, ALLOWED_ORIGINS: state.frontendUrl + ',https://studio.apollographql.com' };
-  gateway.services = [{ binding: 'AUTH', service: 'umkm-d-auth-sesi08' }, { binding: 'CATALOG', service: 'umkm-d-catalog-sesi08' }];
+  gateway.services = futureBindings;
   await save('gateway.wrangler.json', gateway);
   await save('state.json', state);
   console.log(JSON.stringify({ prepared: true, gatewayUrl, frontendUrl: state.frontendUrl, googleRedirectUriToAdd: gatewayUrl + '/auth/callback' }));

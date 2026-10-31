@@ -72,7 +72,7 @@ Setelah pemilik service menyediakan Worker asli, tambahkan binding pada konfigur
 }
 ```
 
-Untuk lokal, jalankan Worker tujuan bersama gateway agar binding tersedia. Untuk production, gunakan nama Worker production asli pada konfigurasi privat; tetap tutup ingress langsung service. Generator `deploy:gateway:prepare` saat ini membuat baseline binding Auth/Catalog saja: jangan menjalankannya sesudah menambahkan binding manual tanpa memeriksa ulang hasilnya. Rilis integrasi penuh memerlukan pengujian terhadap service asli, ownership, signature webhook, idempotensi, queue dan kegagalan antarkomponen.
+Untuk lokal, jalankan Worker tujuan bersama gateway agar binding tersedia. Untuk production, gunakan nama Worker production asli pada konfigurasi privat; tetap tutup ingress langsung service. Generator `deploy:gateway:prepare` mempertahankan binding Order/Payment yang sudah ada. Worker baru hanya dipilih secara eksplisit lewat environment `ORDER_WORKER_NAME` dan/atau `PAYMENT_WORKER_NAME` saat menjalankan generator. Biarkan variabel tidak terisi jika service belum dibuat; jangan memasukkan nama contoh. Generator tidak membuat atau men-deploy service lain. Rilis integrasi penuh memerlukan pengujian terhadap service asli, ownership, signature webhook, idempotensi, queue dan kegagalan antarkomponen.
 
 `tests/gateway.test.ts` memakai binding simulasi untuk memeriksa matriks role, `503` tanpa binding, penerusan key/body/query, response replay, CORS, batas ukuran/timeout dan penolakan route internal. Hasil ini bukan bukti checkout atau pembayaran sudah berjalan.
 
