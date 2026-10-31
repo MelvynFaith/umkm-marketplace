@@ -19,6 +19,7 @@ import {
 import { useAuth } from "./auth";
 import { SellerApplication, AdminApplications } from './onboarding';
 import images from "./reference-images.json";
+import { HeroCarousel } from "./HeroCarousel";
 import "./styles.css";
 
 function Icon({
@@ -255,42 +256,7 @@ function Catalog({
     );
   return (
     <>
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">DARI PELAKU USAHA LOKAL</span>
-          <h1>
-            Produk lokal,
-            <br />
-            pilihan sehari-hari.
-          </h1>
-          <p>
-            Jelajahi makanan, minuman, dan fashion
-            <br className="desktop-break" /> dari UMKM Indonesia.
-          </p>
-          <a
-            href="#produk"
-            onClick={(e) => {
-              e.preventDefault();
-              document
-                .getElementById("produk")
-                ?.scrollIntoView({ behavior: "smooth" });
-            }}
-            className="text-link"
-          >
-            Jelajahi katalog <Icon name="arrow" size={17} />
-          </a>
-        </div>
-        <div className="hero-photo">
-          <img
-            src={images.hero}
-            alt="Ilustrasi kerajinan lokal dan perlengkapan sehari-hari"
-            onError={(e) => {
-              e.currentTarget.src = "/product-placeholder.svg";
-            }}
-          />
-          <span>Ragam karya, satu tempat.</span>
-        </div>
-      </section>
+      <HeroCarousel selectCategory={value => { setCategory(value); clearSearch(); }} />
       <section
         id="produk"
         className="catalog-section"

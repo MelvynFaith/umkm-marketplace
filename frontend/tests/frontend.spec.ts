@@ -301,3 +301,52 @@ test("separate registration and login routes stay clear on desktop and mobile", 
   await expect(account).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Pengajuan Seller', exact: true })).toBeVisible();
 });
+
+test('banner rotates every five seconds, pauses on hover and filters the real catalog', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.mouse.move(1, 1);
+  const banner = page.getByRole('region', { name: 'Banner pilihan UMKM' });
+  const dots = banner.getByRole('button', { name: /^Tampilkan banner/ });
+  await expect(dots.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.fastForward(5100);
+  await expect(dots.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await banner.hover();
+  await page.clock.fastForward(10000);
+  await expect(dots.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(1, 1);
+  await page.clock.fastForward(5100);
+  await expect(dots.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await banner.getByRole('button', { name: 'Banner berikutnya' }).click();
+  await expect(dots.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await banner.getByRole('button', { name: 'Jeda banner' }).click();
+  await page.mouse.move(1, 1);
+  await page.clock.fastForward(10000);
+  await expect(dots.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await dots.nth(1).click();
+  await banner.getByRole('link', { name: 'Lihat makanan & minuman' }).click();
+  await expect(page.getByRole('button', { name: 'Makanan & Minuman', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.product-card')).toHaveCount(1);
+  await expect(page.locator('.product-card')).toContainText('Kopi UMKM');
+  await dots.nth(2).click();
+  await banner.getByRole('link', { name: 'Lihat fashion' }).click();
+  await expect(page.locator('.product-card')).toHaveCount(1);
+  await expect(page.locator('.product-card')).toContainText('Kaos UMKM');
+});
+
+test('reduced-motion banner starts paused and manual controls fit a mobile screen', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
+  await page.goto('/');
+  const banner = page.getByRole('region', { name: 'Banner pilihan UMKM' });
+  await expect(banner.getByRole('button', { name: 'Putar otomatis' })).toBeVisible();
+  await page.clock.fastForward(15000);
+  await expect(banner.getByRole('button', { name: /^Tampilkan banner 1:/ })).toHaveAttribute('aria-pressed', 'true');
+  await banner.getByRole('button', { name: 'Banner sebelumnya' }).click();
+  await expect(banner.getByRole('button', { name: /^Tampilkan banner 3:/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: '.local/carousel-mobile.png', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({ path: '.local/carousel-desktop.png', fullPage: true });
+});
