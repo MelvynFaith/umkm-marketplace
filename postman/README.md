@@ -56,7 +56,7 @@ Mode default menjalankan delapan request publik dan client credentials tanpa mut
 npm run demo:online -- --full
 ```
 
-Mode lengkap menjalankan 17 request koleksi sesi 08. Token seller harus milik Toko Kopi D. JWT yang belum diisi, kedaluwarsa, atau salah role/deployment menghentikan demo sebelum koleksi lengkap dijalankan. Tidak ada token demo lokal yang diterbitkan untuk menggantikan login Google. Laporan ringkas memakai `.local/postman-online-last-run.json`; mode publik dan lengkap dibedakan pada `credentialMode`. Hindari perubahan produk bersamaan selama mode lengkap berjalan karena skenario seller/partner menulis nilai snapshot.
+Mode lengkap menjalankan 17 request koleksi sesi 08. Token seller harus milik Kedai Rumpun. JWT yang belum diisi, kedaluwarsa, atau salah role/deployment menghentikan demo sebelum koleksi lengkap dijalankan. Tidak ada token demo lokal yang diterbitkan untuk menggantikan login Google. Laporan ringkas memakai `.local/postman-online-last-run.json`; mode publik dan lengkap dibedakan pada `credentialMode`. Hindari perubahan produk bersamaan selama mode lengkap berjalan karena skenario seller/partner menulis nilai snapshot.
 
 Perintah `npm run demo` yang lama tetap khusus service lokal dengan penyimpanan memory; gunakan `demo:online` untuk deployment Cloudflare/Neon ini.
 
@@ -72,7 +72,7 @@ npm run postman:online:test
 
 `prepare` membaca URL dan credential layanan/partner dari `.local/cloudflare-production/`, lalu membuat `.local/postman-sesi08.online.environment.json` yang diabaikan Git. File ini juga bisa diimpor ke aplikasi Postman. Tidak diperlukan salin-tempel secret atau private key JWT. Komputer anggota lain membutuhkan konfigurasi privat yang diberikan pengelola; clone repository saja tidak menyediakan secret.
 
-`public` menjalankan delapan request publik dan client credentials tanpa login Google atau mutation produk. `login -- buyer` membuka browser Edge di Windows (Chrome pada platform lain); selesaikan login dengan akun buyer yang tidak diprovisi sebagai seller. Setelah callback, token aplikasi ditangkap, diverifikasi melalui JWKS online, dan disimpan otomatis. Ulangi `login -- seller` dengan akun pemilik **Toko Kopi D**, karena koleksi memakai produk `p-1` milik `shop-d`. Akun Toko Busana tidak sesuai skenario seller ini. Setiap perintah memakai sesi browser baru dan menunggu maksimal lima menit; password dan persetujuan Google tetap ditangani pengguna.
+`public` menjalankan delapan request publik dan client credentials tanpa login Google atau mutation produk. `login -- buyer` membuka browser Edge di Windows (Chrome pada platform lain); selesaikan login dengan akun buyer yang tidak diprovisi sebagai seller. Setelah callback, token aplikasi ditangkap, diverifikasi melalui JWKS online, dan disimpan otomatis. Ulangi `login -- seller` dengan akun pemilik **Kedai Rumpun**, karena koleksi memakai produk `p-1` milik `shop-d`. Akun Rumah Laras tidak sesuai skenario seller ini. Setiap perintah memakai sesi browser baru dan menunggu maksimal lima menit; password dan persetujuan Google tetap ditangani pengguna.
 
 Jika Google menolak browser yang dikendalikan automation, hentikan perintah dan selesaikan login melalui browser biasa pada `/auth/login` online. Isi token pada field role yang sesuai di file environment privat tersebut. Runner tidak melewati pemeriksaan keamanan Google. Token dari deployment lokal, akun dengan role salah, signature tidak valid, scope tidak sesuai, serta token kedaluwarsa akan ditolak sebelum koleksi lengkap dijalankan.
 

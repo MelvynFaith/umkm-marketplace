@@ -18,7 +18,7 @@ if (args.length > 1 || (args.length === 1 && args[0] !== '--full')) {
   console.log('3. Minta service token melalui client credentials lalu baca katalog.');
   if (full) {
     console.log('4. Buktikan buyer/anonim tidak boleh mengubah produk.');
-    console.log('5. Buktikan seller Toko Kopi D hanya boleh mengubah produk tokonya.');
+    console.log('5. Buktikan seller Kedai Rumpun hanya boleh mengubah produk tokonya.');
     console.log('6. Buktikan API key partner hanya berlaku untuk stok toko yang terikat.');
     console.log('7. Bandingkan harga/stok akhir dengan snapshot awal.');
     console.log('\nPrasyarat: buyer_token dan seller_token online yang masih berlaku sudah diisi');

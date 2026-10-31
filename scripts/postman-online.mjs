@@ -74,7 +74,7 @@ async function login(config, environment, role) {
     const context = await browser.newContext();
     const page = await context.newPage();
     console.log(`Login ${role}: selesaikan login Google pada browser yang dibuka. Batas waktu 5 menit.`);
-    if (role === 'seller') console.log('Pilih akun pemilik Toko Kopi D; akun Toko Busana tidak sesuai skenario ini.');
+    if (role === 'seller') console.log('Pilih akun pemilik Kedai Rumpun; akun Rumah Laras tidak sesuai skenario ini.');
     else console.log('Pilih akun buyer yang tidak terdaftar sebagai seller.');
     const callback = page.waitForResponse(response => {
       const url = new URL(response.url());

@@ -30,7 +30,7 @@ assert.equal((await gql('{ product(id:"p-1") { id } }', 'token-palsu')).status, 
 console.log('PASS token yang disertakan tetapi invalid ditolak');
 const mutation = 'mutation Update($input: UpdateProductInput!) { updateProduct(input: $input) { id name price onHand } }';
 const original = (await gql('{ product(id:"p-1") { id name price onHand } }')).body.data.product;
-const input = { id: 'p-1', name: 'Kopi UMKM Demo', price: original.price, onHand: original.onHand };
+const input = { id: 'p-1', name: 'Kopi Rumpun Arabika 200 g Demo', price: original.price, onHand: original.onHand };
 assert.ok((await gql(mutation, undefined, { input })).body.errors?.length);
 assert.ok((await gql(mutation, buyer, { input })).body.errors?.length);
 console.log('PASS mutation anonim dan buyer ditolak');

@@ -4,8 +4,8 @@ import images from './reference-images.json';
 type Category = 'ALL' | 'FOOD' | 'CLOTHING';
 const slides: { category: Category; eyebrow: string; title: string; text: string; action: string; image: string; alt: string; caption: string }[] = [
   { category: 'ALL', eyebrow: 'DARI PELAKU USAHA LOKAL', title: 'Produk lokal, pilihan sehari-hari.', text: 'Kenali karya dan temukan produk dari pelaku UMKM Indonesia.', action: 'Jelajahi katalog', image: images.hero, alt: 'Ilustrasi kerajinan lokal dan perlengkapan sehari-hari', caption: 'Ragam karya, satu tempat.' },
-  { category: 'FOOD', eyebrow: 'MAKANAN', title: 'Teman santai, cita rasa lokal.', text: 'Jelajahi pilihan makanan. Periksa harga, stok, dan tanggal kedaluwarsa sebelum memilih.', action: 'Lihat makanan', image: images.coffee, alt: 'Ilustrasi kemasan kopi lokal', caption: 'Temukan pilihan dari usaha lokal.' },
-  { category: 'CLOTHING', eyebrow: 'PAKAIAN UMKM', title: 'Gaya sehari-hari, karya usaha lokal.', text: 'Temukan pilihan pakaian dan lihat ukuran yang tersedia langsung di katalog.', action: 'Lihat pakaian', image: '/clothing.svg', alt: 'Ilustrasi kaos biru', caption: 'Kenali produk sebelum memilih.' },
+  { category: 'FOOD', eyebrow: 'MAKANAN', title: 'Teman santai, cita rasa lokal.', text: 'Jelajahi pilihan makanan. Periksa harga, stok, dan tanggal kedaluwarsa sebelum memilih.', action: 'Lihat makanan', image: '/products/kopi-rumpun-arabika.png', alt: 'Mockup merek fiktif Kopi Rumpun Arabika', caption: 'Temukan pilihan dari usaha lokal.' },
+  { category: 'CLOTHING', eyebrow: 'PAKAIAN UMKM', title: 'Gaya sehari-hari, karya usaha lokal.', text: 'Temukan pilihan pakaian dan lihat ukuran yang tersedia langsung di katalog.', action: 'Lihat pakaian', image: '/products/kaos-laras-katun.png', alt: 'Mockup merek fiktif kaos Laras Sandang', caption: 'Kenali produk sebelum memilih.' },
 ];
 
 export function HeroCarousel({ selectCategory }: { selectCategory: (category: Category) => void }) {

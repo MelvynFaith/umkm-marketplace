@@ -1,0 +1,14 @@
+# Gambar Merek Fiktif untuk Demo
+
+- Kedai Rumpun: Kopi Rumpun Arabika 200 g, `kopi-rumpun-arabika.png`.
+- Rumah Laras: Kaos Laras Katun, merek Laras Sandang, `kaos-laras-katun.png`.
+
+Dibuat dengan tool imagegen pada 31 Oktober 2026. Seluruh merek, toko dan produk ini fiktif untuk demonstrasi proyek. Bukan foto barang fisik, afiliasi merek nyata, atau klaim sertifikasi. Nama merek belum diperiksa ketersediaannya. Frontend mengaitkan gambar hanya dengan ID produk dan toko fixture yang bersangkutan.
+
+## Prompt Gambar Kopi
+
+Create one square photorealistic ecommerce product photograph for a fictional Indonesian small business brand. Product: a single premium matte warm ivory stand-up coffee pouch, neatly standing on a warm off-white studio tabletop. Elegant dark forest green typographic label with exactly 'RUMPUN' as the large brand word, 'KOPI ARABIKA' below, and '200 g' small at bottom. Small tasteful botanical coffee-branch line illustration, no existing brand logos, no certifications, no barcodes. A few real roasted coffee beans beside the pouch at its base. Natural soft side daylight, realistic paper texture and restrained shadows, clean neutral background, catalog-quality professional photography. Product fills 75% of image height with generous consistent safe margins. No headline outside the packaging, no watermark, no camera metadata, no decorative frame. Brand and packaging are fictional for a university UMKM marketplace demonstration. Output a single finished product photo, not a collage.
+
+## Prompt Gambar Pakaian
+
+Create one square photorealistic ecommerce apparel product photograph for a fictional Indonesian small business brand 'LARAS SANDANG'. One plain premium indigo blue cotton crew-neck short sleeve T-shirt, carefully arranged flat lay on a warm off-white studio background, photographed directly from above. Natural cotton knit texture, realistic seams and subtle soft folds, front of shirt fully visible and nicely symmetrical, no mannequin, no person, no hanger, no props. A very small tasteful embroidered off-white 'LARAS' wordmark on the upper left chest, and a discreet inside neck label with 'LARAS SANDANG'. No large graphic print. Product fills around 75% of square canvas with generous consistent margins, natural soft side daylight and restrained shadows, professional clean catalog photography, understated independent local clothing brand. No existing brands, no watermark, no camera metadata, no surrounding captions, no collage. This fictional garment is for a university UMKM marketplace demonstration.

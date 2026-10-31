@@ -73,7 +73,7 @@ test("public catalog filters, searches and opens real product details without lo
   await expect(page.locator(".product-card")).toHaveCount(2);
   await page.getByRole("button", { name: "Pakaian", exact: true }).click();
   await expect(page.locator(".product-card")).toHaveCount(1);
-  await expect(page.locator(".product-card")).toContainText("Kaos UMKM");
+  await expect(page.locator(".product-card")).toContainText("Kaos Laras Katun");
   await page.getByRole("button", { name: "Semua Produk" }).click();
   await page
     .getByRole("textbox", { name: "Cari produk atau nama toko" })
@@ -81,7 +81,7 @@ test("public catalog filters, searches and opens real product details without lo
   await page.getByRole("button", { name: "Cari", exact: true }).click();
   await expect(page.locator(".product-card")).toHaveCount(1);
   await page.locator(".product-card").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kopi UMKM");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kopi Rumpun Arabika 200 g");
   await expect(page.getByText("31 Desember 2027")).toBeVisible();
 });
 test("empty search can reset filters and sorting uses actual prices", async ({
@@ -93,7 +93,7 @@ test("empty search can reset filters and sorting uses actual prices", async ({
     .getByRole("combobox", { name: "Urutkan" })
     .selectOption("price-desc");
   await expect(page.locator(".product-card").first()).toContainText(
-    "Kaos UMKM",
+    "Kaos Laras Katun",
   );
   await page
     .getByRole("textbox", { name: "Cari produk atau nama toko" })
@@ -146,9 +146,9 @@ test("seller sees only owned products and saves through the protected mutation",
     .first()
     .click();
   await expect(page.locator(".seller-table tbody tr")).toHaveCount(1);
-  await expect(page.locator(".seller-table")).toContainText("Kopi UMKM");
-  await expect(page.locator(".seller-table")).not.toContainText("Kaos UMKM");
-  await page.getByRole("button", { name: "Edit Kopi UMKM" }).click();
+  await expect(page.locator(".seller-table")).toContainText("Kopi Rumpun Arabika 200 g");
+  await expect(page.locator(".seller-table")).not.toContainText("Kaos Laras Katun");
+  await page.getByRole("button", { name: "Edit Kopi Rumpun Arabika 200 g" }).click();
   await page.screenshot({
     path: ".local/frontend-seller-edit.png",
     fullPage: true,
@@ -199,7 +199,7 @@ test("mobile catalog and product detail fit within the viewport", async ({
     ),
   ).toBe(true);
   await page.locator(".product-card").first().click();
-  await expect(page.getByRole("heading", { name: "Kopi UMKM" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Kopi Rumpun Arabika 200 g" })).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -219,7 +219,7 @@ test('blocked popup reports a useful error without logging in', async ({ page })
 test('seller form rejects negative prices and confirms discarding changes', async ({ page }) => {
   await login(page, 'seller');
   await page.getByRole('link', { name: 'Toko Saya', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Edit Kopi UMKM' }).click();
+  await page.getByRole('button', { name: 'Edit Kopi Rumpun Arabika 200 g' }).click();
   const input = page.getByRole('spinbutton', { name: 'Harga (Rp)', exact: true });
   await input.fill('-1');
   await page.getByRole('button', { name: 'Simpan Perubahan' }).click();
@@ -330,11 +330,11 @@ test('banner rotates over hover and after pointer selection, supports keyboard p
   await banner.getByRole('link', { name: 'Lihat makanan' }).click();
   await expect(page.getByRole('button', { name: 'Makanan', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.product-card')).toHaveCount(1);
-  await expect(page.locator('.product-card')).toContainText('Kopi UMKM');
+  await expect(page.locator('.product-card')).toContainText('Kopi Rumpun Arabika 200 g');
   await dots.nth(2).click();
   await banner.getByRole('link', { name: 'Lihat pakaian' }).click();
   await expect(page.locator('.product-card')).toHaveCount(1);
-  await expect(page.locator('.product-card')).toContainText('Kaos UMKM');
+  await expect(page.locator('.product-card')).toContainText('Kaos Laras Katun');
 });
 
 test.describe('touch banner', () => {

@@ -3,12 +3,12 @@ import type { CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, 
 
 export function createMemoryStore(): CatalogStore {
   const shops = new Map<string, Shop>([
-    ['shop-d', { id: 'shop-d', name: 'Toko Kopi D', ownerUserId: 'demo:seller-d' }],
-    ['shop-other', { id: 'shop-other', name: 'Toko Busana', ownerUserId: 'demo:seller-other' }],
+    ['shop-d', { id: 'shop-d', name: 'Kedai Rumpun', ownerUserId: 'demo:seller-d' }],
+    ['shop-other', { id: 'shop-other', name: 'Rumah Laras', ownerUserId: 'demo:seller-other' }],
   ]);
   const products = new Map<string, Product>([
-    ['p-1', { id: 'p-1', shopId: 'shop-d', category: 'FOOD', name: 'Kopi UMKM', price: 35000, onHand: 10, reserved: 0, expiryDate: '2027-12-31', size: null }],
-    ['p-2', { id: 'p-2', shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos UMKM', price: 75000, onHand: 5, reserved: 0, expiryDate: null, size: 'M' }],
+    ['p-1', { id: 'p-1', shopId: 'shop-d', category: 'FOOD', name: 'Kopi Rumpun Arabika 200 g', price: 35000, onHand: 10, reserved: 0, expiryDate: '2027-12-31', size: null }],
+    ['p-2', { id: 'p-2', shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos Laras Katun', price: 75000, onHand: 5, reserved: 0, expiryDate: null, size: 'M' }],
   ]);
   return {
     async list(filter, limit, after, ownerUserId) {

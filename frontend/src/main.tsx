@@ -18,7 +18,6 @@ import {
 } from "./api";
 import { useAuth } from "./auth";
 import { SellerApplication, AdminApplications } from './onboarding';
-import images from "./reference-images.json";
 import { HeroCarousel } from "./HeroCarousel";
 import "./styles.css";
 
@@ -96,10 +95,10 @@ function ProductImage({
   product: Product;
   className?: string;
 }) {
-  const src = /kopi|coffee/i.test(product.name)
-    ? images.coffee
-    : product.category === "CLOTHING"
-      ? "/clothing.svg"
+  const src = product.id === "p-1" && product.shop.id === "shop-d"
+    ? "/products/kopi-rumpun-arabika.png"
+    : product.id === "p-2" && product.shop.id === "shop-other"
+      ? "/products/kaos-laras-katun.png"
       : "/product-placeholder.svg";
   return (
     <div className={`product-image ${className}`}>
@@ -271,6 +270,7 @@ function Catalog({
             Katalog dapat dilihat tanpa login
           </span>
         </div>
+        <p className="subtle-text">Kedai Rumpun dan Rumah Laras adalah toko fiktif untuk demonstrasi proyek.</p>
         <div className="catalog-controls">
           <div className="category-tabs" aria-label="Kategori produk">
             {[
@@ -448,7 +448,7 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
         <div>
           <ProductImage product={product} className="detail-photo" />
           <p className="image-caption">
-            Ilustrasi produk · foto produk asli belum tersedia
+            Gambar ilustrasi. Kopi Rumpun dan Laras Sandang adalah merek fiktif untuk demo proyek.
           </p>
         </div>
         <div className="detail-info">
