@@ -71,7 +71,7 @@ test("public catalog filters, searches and opens real product details without lo
 }) => {
   await page.goto("/");
   await expect(page.locator(".product-card")).toHaveCount(2);
-  await page.getByRole("button", { name: "Fashion", exact: true }).click();
+  await page.getByRole("button", { name: "Pakaian", exact: true }).click();
   await expect(page.locator(".product-card")).toHaveCount(1);
   await expect(page.locator(".product-card")).toContainText("Kaos UMKM");
   await page.getByRole("button", { name: "Semua Produk" }).click();
@@ -325,12 +325,12 @@ test('banner rotates every five seconds, pauses on hover and filters the real ca
   await page.clock.fastForward(10000);
   await expect(dots.nth(0)).toHaveAttribute('aria-pressed', 'true');
   await dots.nth(1).click();
-  await banner.getByRole('link', { name: 'Lihat makanan & minuman' }).click();
-  await expect(page.getByRole('button', { name: 'Makanan & Minuman', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await banner.getByRole('link', { name: 'Lihat makanan' }).click();
+  await expect(page.getByRole('button', { name: 'Makanan', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.product-card')).toHaveCount(1);
   await expect(page.locator('.product-card')).toContainText('Kopi UMKM');
   await dots.nth(2).click();
-  await banner.getByRole('link', { name: 'Lihat fashion' }).click();
+  await banner.getByRole('link', { name: 'Lihat pakaian' }).click();
   await expect(page.locator('.product-card')).toHaveCount(1);
   await expect(page.locator('.product-card')).toContainText('Kaos UMKM');
 });

@@ -275,8 +275,8 @@ function Catalog({
           <div className="category-tabs" aria-label="Kategori produk">
             {[
               ["ALL", "Semua Produk"],
-              ["FOOD", "Makanan & Minuman"],
-              ["CLOTHING", "Fashion"],
+              ["FOOD", "Makanan"],
+              ["CLOTHING", "Pakaian"],
             ].map(([value, label]) => (
               <button
                 key={value}

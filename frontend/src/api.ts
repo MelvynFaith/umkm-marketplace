@@ -91,7 +91,7 @@ export async function allProducts(
   } while (true);
 }
 export const categoryLabel = (category: Product["category"]) =>
-  category === "FOOD" ? "Makanan & Minuman" : "Fashion";
+  category === "FOOD" ? "Makanan" : "Pakaian";
 export const rupiah = (value: number) =>
   new Intl.NumberFormat("id-ID", {
     style: "currency",
