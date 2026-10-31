@@ -41,7 +41,7 @@ Path di luar allowlist, termasuk `/internal/*`, mendapat `404`. Metode salah pad
 
 ## Persiapan Integrasi Order dan Payment
 
-Kode gateway menyediakan route berikut berdasarkan [OpenAPI Order](../services/order/openapi.yaml) dan [kontrak integrasi bagian 3](../docs/architecture/contracts.md#3-route-publik-melalui-gateway). Ini persiapan lokal; tidak membuat runtime Order/Payment, queue, reservasi, atau transaksi pembayaran dan tidak mengubah status kesepakatan requirements/architecture.
+Kode gateway menyediakan route berikut berdasarkan [OpenAPI Order](../services/order/openapi.yaml) dan [kontrak integrasi bagian 3](../docs/architecture/contracts.md#3-route-publik-melalui-gateway). Persiapan routing telah dipublikasikan pada 31 Oktober 2026; ini tidak membuat runtime Order/Payment, queue, reservasi, atau transaksi pembayaran dan tidak mengubah status kesepakatan requirements/architecture.
 
 | Method | Path | Binding | Pemeriksaan gateway |
 |---|---|---|---|

@@ -161,9 +161,9 @@
             "type": "text/javascript",
             "exec": [
               "pm.test('HTTP status',()=>pm.expect(pm.response.code).to.eql(200));",
-              "const data=pm.response.json(); pm.test('Registered scopes only',()=>pm.expect(data.scope.split(' ').sort()).to.eql(['read:catalog','reserve:stock','commit:stock','release:stock'].sort()));",
-              "pm.test('Token expires within 15 minutes',()=>pm.expect(data.expires_in).to.eql(900));",
-              "pm.environment.set('service_token',data.access_token);"
+              "const tokenResponse=pm.response.json(); pm.test('Registered scopes only',()=>pm.expect(tokenResponse.scope.split(' ').sort()).to.eql(['read:catalog','reserve:stock','commit:stock','release:stock'].sort()));",
+              "pm.test('Token expires within 15 minutes',()=>pm.expect(tokenResponse.expires_in).to.eql(900));",
+              "pm.environment.set('service_token',tokenResponse.access_token);"
             ]
           }
         }

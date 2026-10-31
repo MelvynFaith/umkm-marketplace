@@ -1,6 +1,6 @@
 # Usulan Kontrak dan Database Onboarding Auth
 
-**Status:** Kode backend/frontend tersedia lokal untuk mode PostgreSQL; rancangan ADR-0009 tetap Proposed. Migrasi versi 001 sudah diterapkan pada database Neon Auth terpisah. Akun admin sudah diimpor dan koneksi runtime berizin terbatas sudah diverifikasi. Dua seller lama sudah diverifikasi lewat Google dan diimpor dengan ID pemilik toko tetap. Mode database sudah aktif lokal; deployment fitur ini belum dilakukan.
+**Status:** Kode backend/frontend tersedia lokal dan online dalam mode PostgreSQL; rancangan ADR-0009 tetap Proposed. Migrasi versi 001 sudah diterapkan pada database Neon Auth terpisah. Akun admin sudah diimpor dan koneksi runtime berizin terbatas sudah diverifikasi. Dua seller lama sudah diverifikasi lewat Google dan diimpor dengan ID pemilik toko tetap. Mode database dan fitur admin telah di-deploy pada 31 Oktober 2026. Status terbaru serta batas integrasi ada pada [serah-terima Auth/Gateway](../../../docs/project/auth-gateway-handoff.md).
 
 Acuan: [ADR-0009](../../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md), FR-AUTH-06 sampai 09, FR-CAT-01, NFR-SEC-02/03/06/10, dan [rencana kolaborasi](../../../docs/project/collaboration-plan.md). Requirements dan architecture kelompok tidak diubah. Pilihan rinci tambahan di dokumen ini tetap usulan untuk review.
 
@@ -8,10 +8,10 @@ Acuan: [ADR-0009](../../../docs/architecture/adr/0009-seller-onboarding-and-orde
 
 - [OpenAPI onboarding](../openapi-onboarding.proposed.yaml): enam operasi baru melalui gateway, dengan schema, izin, pagination, status code dan envelope error.
 - [DDL usulan](schema.proposed.sql): `auth_users` dan `auth_seller_applications`, hanya foreign key dalam Auth.
-- [OpenAPI kode lokal](../openapi.yaml): login, callback, JWKS, Client Credentials serta enam operasi onboarding; memerlukan mode PostgreSQL untuk onboarding. Swagger yang sudah online belum di-deploy ulang.
+- [OpenAPI implementasi](../openapi.yaml): login, callback, JWKS, Client Credentials serta operasi onboarding dan aktivasi kembali; memerlukan mode PostgreSQL untuk onboarding. Swagger online telah diperbarui.
 - [Migrasi versi 001](../migrations/001_users_and_seller_applications.sql): DDL yang dijalankan hanya melalui perintah migrasi Auth dengan `--apply`.
 
-DDL usulan di `design/` dipertahankan sebagai artefak review. Implementasi memakai migrasi versi 001, store PostgreSQL, handler Auth, route gateway dan halaman frontend. `npm run db:migrate` tetap hanya milik Catalog; gunakan `db:auth:migrate` untuk Auth. Postman online dan deployment production belum diubah. Dukungan scope reservasi Client Credentials untuk `order-service` sudah ditambahkan sesuai kontrak PR #10; default tetap `read:catalog` dan grant tetap diperiksa terhadap registry server. Konfigurasi serta deployment production lama belum dialihkan.
+DDL usulan di `design/` dipertahankan sebagai artefak review. Implementasi memakai migrasi versi 001, store PostgreSQL, handler Auth, route gateway dan halaman frontend. `npm run db:migrate` tetap hanya milik Catalog; gunakan `db:auth:migrate` untuk Auth. Deployment production telah diperbarui; koleksi readiness Auth/Gateway tersedia sebagai tambahan koleksi sesi 08. Dukungan scope reservasi Client Credentials untuk `order-service` sudah ditambahkan sesuai kontrak PR #10; default tetap `read:catalog` dan grant tetap diperiksa terhadap registry server. Konfigurasi production kini memakai database Auth; signing key dan secret client lama tetap dipertahankan.
 
 ## Menyiapkan Mode Database
 
@@ -78,7 +78,7 @@ DDL mengamankan bentuk data, bukan otorisasi. Constraint tidak membuktikan revie
 4. Uji login lama dan baru, serta ownership dua seller, pada staging. Siapkan backup dan rencana pemulihan yang mempertahankan ID; pemulihan tidak boleh menghidupkan registry lama yang mengabaikan penangguhan baru.
 5. Setelah mapping dan isolasi akses terbukti, alihkan Auth ke database lalu hapus sumber role JSON dari mode production. Pertahankan issuer, audience dan signing key kecuali ada rencana rotasi tersendiri. Jangan mengubah owner Catalog secara massal atau membuka ingress langsung.
 
-SQL migrasi dan import admin sudah diverifikasi di Neon. Kredensial runtime dan mode PostgreSQL dipasang hanya pada konfigurasi lokal; secret deployment belum dialihkan. Tes transaksi bersaing dan rollback memakai PostgreSQL WASM PGlite di memori; tes tersebut belum membuktikan performa atau perilaku beban lintas instance Neon.
+SQL migrasi dan import admin sudah diverifikasi di Neon. Kredensial runtime dan mode PostgreSQL sudah dipasang pada konfigurasi lokal dan deployment. Credential migrasi tidak dipasang pada Worker. Tes transaksi bersaing dan rollback memakai PostgreSQL WASM PGlite di memori; tes tersebut belum membuktikan performa atau perilaku beban lintas instance Neon.
 
 ## Verifikasi Kode Lokal
 
@@ -100,4 +100,4 @@ Pemeriksaan secret/konfigurasi production, migrasi nyata, isolasi role, beban li
 - NFR-SEC-03: suspend bersamaan dengan approval tidak menerbitkan akses pengguna SUSPENDED; replay/aksi status tidak sah `409`; dua admin tidak dapat bersamaan menangguhkan admin aktif terakhir.
 - NFR-SEC-06/10: runtime role Auth tidak dapat membaca Catalog; respons/log tidak memuat email, subject provider, token, credential database atau body aplikasi.
 
-Tes kontrak memeriksa bentuk OpenAPI dan batas akses yang didokumentasikan. Tes runtime lokal memakai SQL PostgreSQL di memori sebagaimana dijelaskan di atas. Skenario createShop, izin role Neon dan integrasi database online masih menunggu tahap berikutnya.
+Tes kontrak memeriksa bentuk OpenAPI dan batas akses yang didokumentasikan. Tes runtime lokal memakai SQL PostgreSQL di memori sebagaimana dijelaskan di atas. Skenario createShop masih menunggu implementasi Catalog. Role runtime Neon serta login/admin database online telah diverifikasi; benchmark dan integrasi sistem lengkap masih menunggu tahap berikutnya.

@@ -72,10 +72,12 @@ Gateway berhasil di-deploy dan website tetap pada alamat semula. Verifikasi brow
 
 ## Batas dan Tahap Berikutnya
 
-- Order, Payment, reservasi, webhook Midtrans, queue dan load balancing tingkat aplikasi belum diimplementasikan.
+**Pembaruan 31 Oktober 2026:** bagian hasil 30 Oktober di atas dipertahankan sebagai riwayat. Onboarding database, admin, aktivasi kembali, scope reservasi serta persiapan routing Order/Payment kini sudah dipublikasikan. Route yang dikenal tanpa binding asli memberi `503` setelah pemeriksaan izin; route internal tetap `404`. Tidak ada implementasi Order/Payment atau reservasi yang diklaim selesai. Status dan bukti terkini ada pada [serah-terima Auth/Gateway](auth-gateway-handoff.md). Pengguna sudah mengonfirmasi login/admin/seller online; tidak perlu mengulang pengujian manual yang sama untuk setiap pembaruan dokumentasi.
+
+- Runtime Order, Payment, reservasi, validasi webhook Midtrans, queue dan load balancing tingkat aplikasi belum diimplementasikan. Routing proxy dan tes service simulasi untuk kontrak Order/Payment telah tersedia; validasi pembayaran tetap milik Payment.
 - Gateway tidak mengambil alih validasi bisnis. Stok, harga, owner dan key partner tetap dimiliki Catalog.
 - Health gateway hanya membuktikan prosesnya merespons. Health upstream juga bukan bukti login Google/database berhasil.
 - Kuota 20 request per 10 detik perlu dievaluasi terhadap beban kelompok. Ada batas fixed window dan kuota NAT; target performa belum dinyatakan tercapai.
-- Login Google melalui gateway telah dikonfirmasi berhasil secara manual oleh pengguna. Akun/role lain serta alur seller dengan token login asli masih perlu diperiksa. Pada lingkungan baru, callback tetap harus didaftarkan persis; kode tidak mengubah konfigurasi provider.
+- Login Google, akses kedua seller, edit produk, persetujuan, suspend/reactivate dan batas halaman admin telah dikonfirmasi manual pengguna. Pada lingkungan baru, callback tetap harus didaftarkan persis; kode tidak mengubah konfigurasi provider.
 - Gateway Auth/Catalog sudah dipublikasikan online; frontend/Swagger/Apollo memakai gateway dan URL langsung service lama ditutup. Website, signing key dan data Neon dipertahankan. Panduan dan batasnya ada di [deployment Cloudflare](deployment-cloudflare.md).
-- Pendaftaran callback gateway online telah dikonfirmasi pengguna; penyelesaian login Google pada gateway online masih memerlukan uji browser asli. Gangguan platform dan rollback produksi belum diuji.
+- Pendaftaran callback dan penyelesaian login Google pada gateway online telah dikonfirmasi pengguna. Gangguan platform dan rollback produksi belum diuji.

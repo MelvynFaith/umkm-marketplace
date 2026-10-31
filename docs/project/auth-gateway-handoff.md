@@ -48,4 +48,8 @@ Generator deployment mempertahankan binding Order/Payment yang sudah terpasang; 
 
 ## Batas Pencapaian
 
-Bagian Auth/Gateway yang dapat diselesaikan mandiri telah disiapkan; integrasi penuh menunggu runtime milik anggota lain. Ini bukan klaim seluruh proyek atau pengujian Kelompok E selesai. JWT lama tetap berlaku hingga maksimal 15 menit setelah suspend, audit log admin dan daftar/pencarian pengguna belum tersedia, pemisahan staging/produksi dan benchmark/failover/rollback tetap pekerjaan evaluasi lanjutan.
+Bagian Auth/Gateway yang dapat diselesaikan mandiri telah diimplementasikan, diuji dan dipublikasikan; integrasi penuh menunggu runtime milik anggota lain. Ini bukan klaim seluruh proyek atau pengujian Kelompok E selesai. JWT lama tetap berlaku hingga maksimal 15 menit setelah suspend, audit log admin dan daftar/pencarian pengguna belum tersedia, pemisahan staging/produksi dan benchmark/failover/rollback tetap pekerjaan evaluasi lanjutan.
+
+## Bukti Akhir 31 Oktober 2026
+
+Revisi runtime `d2e63fe` lulus [CI 4/4](https://github.com/MelvynFaith/umkm-marketplace/actions/runs/41174601473): 104 tes backend/kontrak dan 15 tes browser frontend. Keempat Worker berhasil dipublikasikan. Postman publik/layanan online lulus 8 request/15 assertion; readiness Auth/Gateway lulus 12 request/14 assertion dengan nol kegagalan. Penerbitan token empat scope berhasil, scope asing ditolak dan token layanan ditolak dari administrasi serta checkout pengguna. Perbaikan runner berikutnya hanya mengganti nama variabel skrip Postman yang berbenturan dengan variabel bawaan Newman dan memperjelas status kegagalan skrip.

@@ -28,8 +28,9 @@ try {
   const result = await new Promise((accept, reject) => newman.run({ collection, environment, reporters: [],
     ignoreRedirects: true, timeoutRequest: 20000, timeout: 180000, abortOnError: true, abortOnFailure: true,
   }, (error, result) => error && !result ? reject(new Error('RUN_FAILED')) : accept({ error: Boolean(error), result })));
+  const failures = result.result?.run?.failures || [];
   const executions = result.result?.run?.executions || [];
-  for (const execution of executions) console.log(`${execution.requestError || execution.assertions?.some(row => row.error) ? 'FAIL' : 'PASS'} ${execution.item.name} (HTTP ${execution.response?.code || 0})`);
+  for (const execution of executions) console.log(`${execution.requestError || execution.assertions?.some(row => row.error) || failures.some(row => row.source?.id === execution.item.id) ? 'FAIL' : 'PASS'} ${execution.item.name} (HTTP ${execution.response?.code || 0})`);
   Object.assign(report, { requests: executions.length, assertions: result.result?.run?.stats?.assertions?.total || 0, failures: result.result?.run?.failures?.length || 0 });
   report.passed = !result.error && report.failures === 0 && report.requests === collection.item.length && report.assertions > 0;
   if (!report.passed) process.exitCode = 1;

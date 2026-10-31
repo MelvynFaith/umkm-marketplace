@@ -89,8 +89,8 @@ Catalog GraphQL dan frontend web. Gateway pada Cloudflare Workers menjadi
 pintu API publik dan mengakses Auth/Catalog melalui service bindings;
 ingress publik serta preview kedua backend dinonaktifkan. Sistem memakai
 TypeScript, Hono, GraphQL Yoga, Google OpenID Connect Authorization Code + PKCE,
-JWT RS256 dan PostgreSQL Neon. Verifikasi terbaru pada revisi \texttt{675bdcf}
-menghasilkan 95 tes backend/kontrak dan 15 tes browser frontend lulus di CI.
+JWT RS256 dan PostgreSQL Neon. Verifikasi terbaru pada revisi \texttt{d2e63fe}
+menghasilkan 104 tes backend/kontrak dan 15 tes browser frontend lulus di CI.
 Delapan pemeriksaan runtime gateway pada baseline sesi 09 tetap dicatat
 sebagai bukti historis terpisah.
 Postman online melalui gateway lulus 8 request dengan 15 assertion tanpa
@@ -410,8 +410,9 @@ bug report independen belum dilampirkan pada draf ini.
 \penulis{Kelompok D}
 Hasil sampai 31 Oktober 2026 mencakup gateway, Auth/Catalog, onboarding dan frontend
 pada Cloudflare Workers. Fitur aktivasi kembali dipublikasikan dari commit
-\texttt{ccd2a2c}; revisi tes dokumentasi pada \texttt{675bdcf} tidak mengubah
-runtime. CI terbaru lulus untuk backend/Workers/runtime gateway,
+\texttt{ccd2a2c}; revisi tes dokumentasi pada \texttt{d2e63fe} tidak mengubah
+runtime. Persiapan routing Order/Payment dan konfigurasi binding dipublikasikan
+pada \texttt{d2e63fe}. CI terbaru lulus untuk backend/Workers/runtime gateway,
 frontend/browser, Markdown dan pemindaian secret. Pembaruan laporan
 ini tidak mengubah requirements atau architecture repository.
 
@@ -421,18 +422,22 @@ menyediakan pengajuan seller dan administrasi akun. Catalog menyediakan query pu
 perubahan produk milik seller serta endpoint partner untuk stok. Kategori
 makanan dan pakaian memiliki atribut khusus. CRUD toko/produk lengkap,
 reservasi, Order/Payment dan queue belum tersedia. OpenAPI Order baru kontrak;
-route service yang belum tersedia tetap ditolak gateway.
+Gateway sudah menyiapkan routing sesuai role dan kontrak. Tanpa binding service,
+route bisnis menolak pengguna anonim (401) atau role salah (403); permintaan
+yang berizin menerima 503 sampai service asli tersedia. API reservasi internal
+tetap tidak dibuka ke publik. Ini belum membuktikan checkout atau pembayaran.
 
 \begin{table}[htbp]
 \centering\small
 \begin{tabularx}{\linewidth}{@{}P{3.5cm}YP{3.4cm}@{}}
 \toprule Pemeriksaan & Lingkungan dan cakupan & Hasil\\\midrule
-Tes otomatis backend/kontrak & Auth dengan SQL PGlite, Catalog/JWT/gateway, runner dan kontrak; bukan seluruhnya database cloud & 95 tes lulus di CI terbaru\\
+Tes otomatis backend/kontrak & Auth dengan SQL PGlite, Catalog/JWT/gateway, runner dan kontrak; bukan seluruhnya database cloud & 104 tes lulus di CI terbaru\\
 Tes browser frontend & Katalog, detail, seller, pengajuan/admin, dialog dan aktivasi kembali dengan API terkontrol & 15 tes lulus di CI terbaru\\
 Runtime gateway historis & Wrangler lokal pada baseline sesi 09; health, query, token, route dan method & 8 pemeriksaan lulus\\
 Counter bersama & 30 request bersamaan ke runtime Durable Object lokal & 20 sukses, 10 respons 429; window berikutnya pulih\\
 Postman lokal sesi 08 & Bukti historis; token demo, buyer/seller/partner & 17 request, 33 assertion; 0 gagal\\
 Postman gateway online & Publik dan Client Credentials; hasil sesi 09 terpisah dari sesi 08 & 8 request, 15 assertion; 0 gagal\\
+Readiness Auth/Gateway online & Token empat scope, penolakan akses admin/order, CORS dan binding tanpa perubahan data bisnis & 12 request, 14 assertion; 0 gagal\\
 Browser online & Katalog melalui gateway, Swagger health Auth dan introspection Apollo & Lulus otomatis\\
 Login dan edit online & Uji manual pengguna: Google login, harga/stok, dua akun seller & Pengguna mengonfirmasi berhasil\\
 Administrasi online & Uji manual pengguna: persetujuan seller; suspend, reactivate, login ulang; buyer ditolak dari admin & Pengguna mengonfirmasi berhasil; tidak dihitung sebagai tes otomatis\\
@@ -659,9 +664,10 @@ serta online pada Cloudflare Workers. Backend memakai service bindings dan
 ingress langsung telah ditutup. Frontend, Swagger UI, Apollo Sandbox serta
 Postman memakai gateway yang sama. Pembaruan 31 Oktober menambahkan database
 Auth, persetujuan seller serta suspend/reactivate dengan pemeriksaan admin.
-Sebanyak 95 tes backend/kontrak dan 15 tes browser frontend lulus pada revisi
+Sebanyak 104 tes backend/kontrak dan 15 tes browser frontend lulus pada revisi
 terbaru. Delapan pemeriksaan runtime lokal historis dan Postman online
-8 request/15 assertion lulus pada lingkup masing-masing. Pengguna
+8 request/15 assertion lulus pada lingkup masing-masing. Koleksi readiness
+Auth/Gateway online juga lulus 12 request/14 assertion tanpa perubahan data bisnis. Pengguna
 mengonfirmasi login Google, perubahan produk dua seller, persetujuan seller,
 penangguhan, aktivasi kembali dan batas halaman admin berhasil online.
 Pemeriksaan otorisasi negatif otomatis tetap dibedakan dari konfirmasi manual.
@@ -703,8 +709,8 @@ Cloudflare, \emph{Limits}, Workers Documentation.
 berdasarkan kode, CI dan verifikasi pada 30--31 Oktober 2026. Bukti
 implementasi dan verifikasi dirangkum pada
 \path{docs/project/sesi-08-implementation.md} dan
-\path{docs/project/sesi-09-implementation.md}; CI terbaru commit \texttt{675bdcf}:
-\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/41159576247};
+\path{docs/project/sesi-09-implementation.md}; CI terbaru commit \texttt{d2e63fe}:
+\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/41174601473};
 implementasi onboarding pada \path{services/auth/design/onboarding.md}; kontrak pada
 \path{services/auth/openapi.yaml} dan \path{services/catalog/schema.graphql};
 panduan koleksi pada \path{postman/README.md}.\par}
