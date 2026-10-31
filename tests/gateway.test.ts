@@ -61,7 +61,7 @@ test('[GW9-02 NFR-API-02] contracts for future Order, Payment and admin do not p
   for (const [path, method] of [
     ['/orders', 'POST'], ['/orders/order-1/ship', 'POST'], ['/orders/order-1/complete', 'POST'],
     ['/payments?orderId=order-1', 'GET'], ['/webhooks/midtrans', 'POST'],
-    ['/seller-applications', 'POST'], ['/admin/seller-applications', 'GET'],
+    ['/seller-applications', 'POST'], ['/seller-applications/me', 'GET'], ['/admin/seller-applications', 'GET'],
   ]) {
     const response = await h.request(path, { method });
     assert.equal(response.status, 404);

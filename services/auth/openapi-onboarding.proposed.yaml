@@ -1,0 +1,380 @@
+openapi: 3.0.3
+info:
+  title: Marketplace UMKM - Auth Onboarding (Proposed)
+  version: 0.1.0-draft
+  description: >-
+    Usulan contract-first ADR-0009, FR-AUTH-06 sampai 09. Belum diimplementasikan.
+    Tidak digabung ke Swagger publik yang menjelaskan endpoint aktif.
+    JWT RS256 berumur maksimal 15 menit; role tidak dapat dipilih lewat request.
+    Persetujuan tidak membuat toko: Catalog memiliki createShop dan owner_user_id.
+x-implementation-status: proposed
+servers:
+  - url: http://127.0.0.1:3000
+    description: Target gateway lokal; route onboarding saat ini tetap 404
+security:
+  - bearerAuth: []
+tags:
+  - name: SellerApplications
+  - name: Administration
+paths:
+  /seller-applications:
+    post:
+      operationId: submitSellerApplication
+      x-allowed-roles: [buyer]
+      x-required-scope: read:catalog
+      x-requirement-ids: [FR-AUTH-07, NFR-SEC-03]
+      tags: [SellerApplications]
+      summary: Mengajukan diri sebagai seller
+      description: >-
+        Hanya buyer ACTIVE dengan scope read:catalog. userId berasal dari JWT. Satu PENDING per pengguna; seller, admin dan pengguna ditangguhkan ditolak. Setelah ditolak, buyer aktif boleh mengajukan lagi sebagai aplikasi baru (usulan kebijakan).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SellerApplicationInput' }
+      responses:
+        '201':
+          description: Pengajuan tersimpan; status PENDING
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+            X-Correlation-ID:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/BodyTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /seller-applications/me:
+    get:
+      operationId: getMySellerApplication
+      x-allowed-roles: [buyer, seller]
+      x-required-scope: read:catalog
+      x-requirement-ids: [FR-AUTH-07, FR-CAT-01, NFR-SEC-03]
+      tags: [SellerApplications]
+      summary: Membaca pengajuan sendiri untuk status dan isian awal toko
+      description: >-
+        Hanya buyer/seller ACTIVE dengan scope read:catalog. Mengambil pengajuan terbaru
+        milik JWT sub, diurutkan createdAt lalu id menurun; tidak menerima parameter userId,
+        email, status atau shopId. Mengembalikan 404 jika belum pernah mengajukan.
+        Setelah APPROVED dan login ulang sebagai seller, frontend memakai shopName dan
+        shopDescription sebagai isian awal form createShop, tanpa mengetik ulang.
+        Data ini bukan otoritas role/owner dan tidak otomatis membuat toko.
+        Respons no-store; pengguna lain tidak dapat membaca pengajuan ini.
+      responses:
+        '200':
+          description: Pengajuan terbaru milik pengguna terverifikasi; status dapat PENDING, APPROVED atau REJECTED
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+            X-Correlation-ID:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/seller-applications:
+    get:
+      operationId: listSellerApplications
+      x-allowed-roles: [admin]
+      x-required-scope: manage:accounts
+      x-requirement-ids: [FR-AUTH-08, NFR-SEC-03]
+      tags: [Administration]
+      summary: Melihat pengajuan seller
+      description: >-
+        Hanya admin ACTIVE dengan scope manage:accounts. Periksa role/scope dan status admin saat request sebelum membaca data. Urutan createdAt lalu id menurun; cursor mengikat filter status. Tidak mengembalikan email atau Google subject.
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [PENDING, APPROVED, REJECTED], default: PENDING }
+          description: Default PENDING; nilai filter wajib sama saat melanjutkan cursor
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - in: query
+          name: cursor
+          schema: { type: string, minLength: 1, maxLength: 512 }
+          description: Cursor opaque dari respons sebelumnya; cursor invalid mendapat 400
+      responses:
+        '200':
+          description: Halaman pengajuan sesuai filter
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+            X-Correlation-ID:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/seller-applications/{applicationId}/approve:
+    post:
+      operationId: approveSellerApplication
+      x-allowed-roles: [admin]
+      x-required-scope: manage:accounts
+      x-requirement-ids: [FR-AUTH-08, NFR-SEC-03]
+      tags: [Administration]
+      summary: Menyetujui pengajuan seller
+      description: >-
+        Hanya admin ACTIVE dengan scope manage:accounts. Hanya PENDING milik buyer ACTIVE. Keputusan dan perubahan role ke seller dilakukan dalam satu transaksi Auth. Replay keputusan mendapat 409. JWT lama tidak berubah; pengguna harus login ulang. Tidak memanggil database Catalog atau membuat toko.
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmptyInput' }
+      responses:
+        '200':
+          description: Pengajuan APPROVED dan role pengguna seller tersimpan atomik
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+            X-Correlation-ID:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/BodyTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/seller-applications/{applicationId}/reject:
+    post:
+      operationId: rejectSellerApplication
+      x-allowed-roles: [admin]
+      x-required-scope: manage:accounts
+      x-requirement-ids: [FR-AUTH-08, NFR-SEC-03]
+      tags: [Administration]
+      summary: Menolak pengajuan seller
+      description: >-
+        Hanya admin ACTIVE dengan scope manage:accounts; hanya PENDING. Keputusan disimpan atomik; replay mendapat 409. Role pemohon tetap buyer. reason berupa alasan operasional tanpa informasi sensitif.
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectionInput' }
+      responses:
+        '200':
+          description: Pengajuan REJECTED; role tidak dinaikkan
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+            X-Correlation-ID:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/BodyTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/users/{userId}/suspend:
+    post:
+      operationId: suspendAuthUser
+      x-allowed-roles: [admin]
+      x-required-scope: manage:accounts
+      x-requirement-ids: [FR-AUTH-08, NFR-SEC-03]
+      tags: [Administration]
+      summary: Menangguhkan pengguna
+      description: >-
+        Hanya admin ACTIVE dengan scope manage:accounts. Target berubah ACTIVE ke SUSPENDED dan tidak mendapat token login baru; JWT lama tetap bisa dipakai service lain sampai expiry maksimal 15 menit. Replay mendapat 409. Usulan menolak penangguhan diri sendiri dan admin aktif terakhir untuk mencegah kehilangan akses.
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmptyInput' }
+      responses:
+        '200':
+          description: Status pengguna SUSPENDED tersimpan
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+            X-Correlation-ID:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserAccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/BodyTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ApplicationId:
+      in: path
+      name: applicationId
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      in: path
+      name: userId
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 200 }
+      description: ID internal opaque; bukan email, Google subject atau shopId
+  schemas:
+    SellerApplicationInput:
+      type: object
+      additionalProperties: false
+      required: [shopName, shopDescription]
+      properties:
+        shopName: { type: string, minLength: 1, maxLength: 120 }
+        shopDescription: { type: string, minLength: 1, maxLength: 2000 }
+      description: Trim sebelum validasi; string whitespace-only ditolak. Tidak menerima userId, role, status atau reviewer.
+    EmptyInput:
+      type: object
+      additionalProperties: false
+      description: Body JSON kosong {}; role, target status dan actor tidak boleh dikirim klien
+    RejectionInput:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+      description: Trim sebelum validasi; whitespace-only ditolak
+    ApplicationStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+    SellerApplication:
+      type: object
+      additionalProperties: false
+      required: [id, userId, shopName, shopDescription, status, createdAt, reviewedAt, reviewedBy, reason]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        userId: { type: string, minLength: 1, maxLength: 200, readOnly: true }
+        shopName: { type: string, minLength: 1, maxLength: 120 }
+        shopDescription: { type: string, minLength: 1, maxLength: 2000 }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        createdAt: { type: string, format: date-time, readOnly: true }
+        reviewedAt: { type: string, format: date-time, nullable: true, readOnly: true }
+        reviewedBy: { type: string, nullable: true, readOnly: true }
+        reason: { type: string, maxLength: 500, nullable: true, readOnly: true }
+      description: PENDING memiliki reviewedAt/reviewedBy/reason null. APPROVED memiliki reviewer dan waktu, reason null. REJECTED memiliki ketiganya terisi. Data proposal toko bukan record toko Catalog.
+    ApplicationPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/SellerApplication' }
+        nextCursor: { type: string, maxLength: 512, nullable: true }
+    UserAccess:
+      type: object
+      additionalProperties: false
+      required: [id, role, status]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 200 }
+        role: { type: string, enum: [buyer, seller, admin] }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlationId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            correlationId: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Schema, ID atau cursor invalid; kode BAD_REQUEST. Field tambahan ditolak.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthenticated:
+      description: JWT tidak ada, invalid atau expired; kode UNAUTHENTICATED.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Role/scope tidak sesuai atau pengguna tidak ACTIVE; kode FORBIDDEN. Pemeriksaan admin dilakukan sebelum lookup objek.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Objek tidak ditemukan setelah pemeriksaan izin; kode NOT_FOUND.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: PENDING sudah ada, aplikasi sudah diputuskan, target role/status tidak sesuai, penangguhan diri sendiri atau admin aktif terakhir; kode CONFLICT. Tidak ada perubahan parsial.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    BodyTooLarge:
+      description: Body melampaui 64 KiB byte aktual; kode BODY_TOO_LARGE.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    UnsupportedMediaType:
+      description: Content-Type bukan application/json; kode UNSUPPORTED_MEDIA_TYPE.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    RateLimited:
+      description: Kuota gateway habis; kode RATE_LIMITED; Retry-After dalam detik.
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: Kesalahan tersanitasi; kode INTERNAL_SERVER_ERROR. Tidak mengirim query SQL, email atau secret.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unavailable:
+      description: Database atau dependensi belum tersedia; kode SERVICE_UNAVAILABLE. Fail closed; tidak kembali ke registry JSON saat database gagal.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
