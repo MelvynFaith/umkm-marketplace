@@ -72,9 +72,11 @@ pdftitle={Draf Laporan Gabungan Marketplace UMKM Lokal},pdfauthor={Kelompok D}}
 \end{titlepage}
 \setcounter{page}{1}
 \hypersetup{pageanchor=true}
-{\small\textit{Draf laporan gabungan per 30 Oktober 2026 -- Kelompok D.}\par}
+{\small\textit{Draf laporan gabungan per 31 Oktober 2026 -- Kelompok D.}\par}
 \belum{Dokumen ini mencatat pengembangan sampai sesi 09: gateway di depan Auth
  dan Catalog, frontend, dokumentasi interaktif, serta deployment online.
+Pembaruan 31 Oktober menambahkan database Auth, persetujuan seller,
+penangguhan dan aktivasi kembali akun pada implementasi pendukung.
 Hasil otomatis dipisahkan dari uji manual pengguna. Test plan dan hasil
 pengujian independen Kelompok E belum tersedia. Order, Payment, reservasi
 stok dan queue belum diimplementasikan; kontrak Order bukan bukti service sudah berjalan.}
@@ -87,12 +89,15 @@ Catalog GraphQL dan frontend web. Gateway pada Cloudflare Workers menjadi
 pintu API publik dan mengakses Auth/Catalog melalui service bindings;
 ingress publik serta preview kedua backend dinonaktifkan. Sistem memakai
 TypeScript, Hono, GraphQL Yoga, Google OpenID Connect Authorization Code + PKCE,
-JWT RS256 dan PostgreSQL Neon. Verifikasi pada revisi \texttt{cf81f14}
-menghasilkan 60 tes otomatis lulus, termasuk 20 tes gateway dan 7 tes kontrak
-Order; 11 tes browser frontend dan 8 pemeriksaan runtime gateway juga lulus.
+JWT RS256 dan PostgreSQL Neon. Verifikasi terbaru pada revisi \texttt{675bdcf}
+menghasilkan 95 tes backend/kontrak dan 15 tes browser frontend lulus di CI.
+Delapan pemeriksaan runtime gateway pada baseline sesi 09 tetap dicatat
+sebagai bukti historis terpisah.
 Postman online melalui gateway lulus 8 request dengan 15 assertion tanpa
 kegagalan. Pengguna mengonfirmasi login Google online, perubahan harga/stok,
-dan tampilan toko sesuai dua akun seller berhasil secara manual. Penolakan
+dan tampilan toko sesuai dua akun seller berhasil secara manual. Pengguna juga
+mengonfirmasi alur persetujuan seller, penangguhan, aktivasi kembali,
+login ulang dan penolakan halaman admin bagi buyer. Penolakan
 akses lintas toko diuji otomatis secara terpisah pada store memory. Order,
 Payment/Midtrans, queue dan pengujian independen belum tersedia. Hasil ini
 mendukung integrasi gateway Auth/Catalog, bukan kelulusan seluruh kebutuhan
@@ -132,8 +137,8 @@ dapat dinyatakan tercapai sebelum integrasi dan pengujian independen selesai.
 Aspek & Baseline dan publikasi pendukung & Tahap lanjutan\\
 \midrule
 Service & Gateway publik; Auth/Catalog internal pada Cloudflare Workers & Reservasi, Order dan Payment\\
-Data & Produk/toko demo Catalog pada Neon & Isolasi role database dan data service lain\\
-Antarmuka & Frontend, Swagger dan Apollo melalui gateway; Postman JSON & Checkout, pembayaran dan halaman admin\\
+Data & Database Auth terpisah; produk/toko demo Catalog pada Neon & Data Order/Payment dan audit isolasi menyeluruh\\
+Antarmuka & Frontend, admin akun, Swagger dan Apollo melalui gateway; Postman JSON & Checkout dan pembayaran\\
 Evaluasi & Unit test dan verifikasi API pengembang & Pengujian independen Kelompok E\\
 \bottomrule
 \end{tabularx}
@@ -162,7 +167,8 @@ melalui OpenID Connect dengan Google. PKCE mengikat penukaran authorization
 code dengan verifier dari alur login peminta. Penggunaan authorization code
 beserta perlindungannya merujuk RFC 7636 dan praktik keamanan dalam RFC
 9700~\cite{pkce,oauthbcp}. Sesudah identitas provider divalidasi, Auth menerbitkan
-JWT aplikasi dengan izin dari konfigurasi server. Token aplikasi tersebut
+JWT aplikasi dengan role/status dari database Auth dan grant layanan dari
+konfigurasi server. Akun SUSPENDED ditolak sebelum token baru diterbitkan. Token aplikasi tersebut
 berbeda dari token provider dan diverifikasi oleh Catalog.
 
 \subsection{Pengujian Pengembang dan Independen}
@@ -191,13 +197,15 @@ ext/.style={draw=ink,align=center,minimum width=3.1cm,minimum height=0.8cm}]
 \node[box] (auth) at (-3.5,-3.1) {Auth internal\\service binding};
 \node[box] (catalog) at (3.5,-3.1) {Catalog internal\\GraphQL / partner};
 \node[box] (limiter) at (5.0,-1.4) {Durable Object\\counter kuota};
-\node[ext] (google) at (-3.5,-5.0) {Google OIDC};
+\node[ext] (google) at (-5.0,-5.0) {Google OIDC};
+\node[ext] (authdb) at (-1.4,-5.0) {Neon PostgreSQL\\data Auth};
 \node[ext] (db) at (3.5,-5.0) {Neon PostgreSQL\\data Catalog};
 \draw[->] (client) -- (gateway);
 \draw[<->] (gateway) -- (auth);
 \draw[<->] (gateway) -- (catalog);
 \draw[<->] (gateway) -- (limiter);
 \draw[<->] (auth) -- (google);
+\draw[<->] (auth) -- (authdb);
 \draw[<->] (catalog) -- (db);
 \end{tikzpicture}
 \caption{Implementasi sesi 09. Browser menyelesaikan redirect Google;
@@ -209,8 +217,10 @@ Rancangan lengkap tetap mencakup Order, Payment dan Cloudflare Queues.
 Gambar~\ref{fig:target} membedakan komponen tersedia dari pekerjaan lanjutan.
 Order meminta reservasi ke Catalog; Order dan Payment berkomunikasi lewat event.
 Keputusan checkout mengikuti ADR-0006, sedangkan onboarding seller dan
-penyelesaian order pada ADR-0009 masih usulan. Implementasi saat ini tetap
-memakai registry seller tepercaya; pengajuan seller/admin belum dibuat.
+penyelesaian order pada ADR-0009 masih usulan; pembaruan implementasi tidak
+mengubah status keputusan tersebut. Mode database Auth sudah dipublikasikan:
+role/status tersimpan persisten dan pengajuan seller ditinjau admin. Registry
+JSON lama tidak menjadi fallback ketika penyimpanan Auth gagal.
 
 \begin{figure}[htbp]
 \centering
@@ -332,14 +342,23 @@ API key di \texttt{X-API-Key}, hash, terikat toko, scope \texttt{write:stock},
 expiry serta pencabutan melalui registry. &
 Update stok toko terkait dan penolakan lintas toko teruji di Neon.\\
 Antarservice &
-Client Credentials menyediakan \texttt{read:catalog}.
-Scope reservasi dan mTLS opsional merupakan rancangan. &
-Token baca teruji; reservasi dan demonstrasi mTLS belum tersedia.\\
+Client Credentials menyediakan \texttt{read:catalog} serta grant khusus
+\texttt{reserve:stock}, \texttt{commit:stock}, \texttt{release:stock}
+untuk client Order yang terdaftar. &
+Penerbitan dan tanda tangan token scope reservasi teruji online;
+handler reservasi Catalog dan demonstrasi mTLS belum tersedia.\\
 Data/secret &
 Koneksi Neon terenkripsi; URL memakai \texttt{sslmode=verify-full}.
 Kredensial lokal diabaikan Git. &
-Baca/tulis Catalog teruji dengan role awal owner;
-isolasi role database belum diuji.\\
+Baca/tulis Catalog teruji dengan role awal owner. Runtime Auth memakai
+role terbatas pada database terpisah; pemeriksaan akses ke tabel aplikasi
+Catalog menghasilkan nol tabel yang dapat diakses.\\
+Administrasi akun &
+JWT admin dan scope \texttt{manage:accounts} diverifikasi; role/status admin
+diperiksa ulang di database. Approval atomik dengan perubahan role;
+aktivasi kembali tidak mengubah ID atau role. &
+Pengajuan, approve/reject, suspend/reactivate tersedia online;
+transaksi, batas akses dan dialog UI teruji otomatis.\\
 Gateway &
 Routing, JWT/JWKS, rate limit bersama, timeout dan correlation ID. &
 Tersedia lokal/online; 20 tes gateway serta runtime bindings lulus.\\
@@ -389,14 +408,16 @@ bug report independen belum dilampirkan pada draf ini.
 \section{Hasil dan Pembahasan}
 \subsection{Hasil Implementasi dan Verifikasi Pengembang}
 \penulis{Kelompok D}
-Hasil sampai 30 Oktober 2026 mencakup gateway, Auth/Catalog dan frontend
-pada Cloudflare Workers. Baseline kode hasil pengujian adalah commit
-\texttt{cf81f14}; CI pada commit tersebut lulus untuk backend/Workers/runtime
-gateway, frontend/browser, Markdown dan pemindaian secret. Pembaruan laporan
+Hasil sampai 31 Oktober 2026 mencakup gateway, Auth/Catalog, onboarding dan frontend
+pada Cloudflare Workers. Fitur aktivasi kembali dipublikasikan dari commit
+\texttt{ccd2a2c}; revisi tes dokumentasi pada \texttt{675bdcf} tidak mengubah
+runtime. CI terbaru lulus untuk backend/Workers/runtime gateway,
+frontend/browser, Markdown dan pemindaian secret. Pembaruan laporan
 ini tidak mengubah requirements atau architecture repository.
 
 Auth menyediakan login Google, callback, JWT/JWKS dan Client Credentials
-\texttt{read:catalog}. Catalog menyediakan query publik, introspection,
+\texttt{read:catalog} serta grant reservasi khusus client Order. Auth juga
+menyediakan pengajuan seller dan administrasi akun. Catalog menyediakan query publik, introspection,
 perubahan produk milik seller serta endpoint partner untuk stok. Kategori
 makanan dan pakaian memiliki atribut khusus. CRUD toko/produk lengkap,
 reservasi, Order/Payment dan queue belum tersedia. OpenAPI Order baru kontrak;
@@ -406,14 +427,15 @@ route service yang belum tersedia tetap ditolak gateway.
 \centering\small
 \begin{tabularx}{\linewidth}{@{}P{3.5cm}YP{3.4cm}@{}}
 \toprule Pemeriksaan & Lingkungan dan cakupan & Hasil\\\midrule
-Tes otomatis backend/kontrak & Auth, Catalog, JWT, gateway, runner dan kontrak Order; store memory untuk mutation & 60 tes lulus; 20 gateway dan 7 kontrak Order termasuk dalam total\\
-Tes browser frontend & Katalog, detail, login UI dan seller dengan API terkontrol & 11 tes lulus di CI\\
-Runtime gateway & Wrangler lokal; health tiga komponen, query/introspection, token invalid, internal route, method & 8 pemeriksaan lulus\\
+Tes otomatis backend/kontrak & Auth dengan SQL PGlite, Catalog/JWT/gateway, runner dan kontrak; bukan seluruhnya database cloud & 95 tes lulus di CI terbaru\\
+Tes browser frontend & Katalog, detail, seller, pengajuan/admin, dialog dan aktivasi kembali dengan API terkontrol & 15 tes lulus di CI terbaru\\
+Runtime gateway historis & Wrangler lokal pada baseline sesi 09; health, query, token, route dan method & 8 pemeriksaan lulus\\
 Counter bersama & 30 request bersamaan ke runtime Durable Object lokal & 20 sukses, 10 respons 429; window berikutnya pulih\\
 Postman lokal sesi 08 & Bukti historis; token demo, buyer/seller/partner & 17 request, 33 assertion; 0 gagal\\
 Postman gateway online & Publik dan Client Credentials; hasil sesi 09 terpisah dari sesi 08 & 8 request, 15 assertion; 0 gagal\\
 Browser online & Katalog melalui gateway, Swagger health Auth dan introspection Apollo & Lulus otomatis\\
 Login dan edit online & Uji manual pengguna: Google login, harga/stok, dua akun seller & Pengguna mengonfirmasi berhasil\\
+Administrasi online & Uji manual pengguna: persetujuan seller; suspend, reactivate, login ulang; buyer ditolak dari admin & Pengguna mengonfirmasi berhasil; tidak dihitung sebagai tes otomatis\\
 \bottomrule
 \end{tabularx}
 \caption{Bukti pengembang. Jumlah antarjenis uji tidak dijumlahkan sebagai
@@ -426,7 +448,8 @@ ditelusuri dari hasil tes. Skenario mencakup publik/invalid bearer, ownership,
 header role palsu, key partner expired/revoked, kuota identitas lintas IP,
 pergantian key, callback/cookie proxy, CORS, body aktual, timeout termasuk
 pembacaan respons, cache JWKS dan log tersanitasi. Mutation pengujian otomatis
-menggunakan store memory terisolasi, bukan data Neon produksi.
+menggunakan store memory terisolasi untuk Catalog. Tes transaksi Auth memakai
+PostgreSQL WASM PGlite terisolasi, bukan menulis data Neon produksi.
 
 Konfirmasi manual pengguna dicatat terpisah: login Google melalui gateway
 online berhasil; seller mengubah harga dan stok; akun Toko Kopi D dan Toko
@@ -441,6 +464,64 @@ pada fase sebelumnya tetap tercakup tes. Token demo lokal tidak dinyatakan
 sebagai hasil Google login. Logout frontend menghapus token dari memory,
 tetapi tidak langsung mencabut JWT di server; expiry maksimal 15 menit.
 
+\subsubsection*{Onboarding seller dan pemulihan akses akun}
+Auth memakai database \texttt{umkm\_auth}, terpisah dari database Catalog.
+Tabel pengguna menyimpan identitas internal, subject Google, role dan status;
+tabel pengajuan menyimpan nama/deskripsi calon toko serta keputusan admin.
+Google membuktikan identitas, sedangkan Auth menetapkan izin aplikasi.
+Admin bootstrap diimpor dari subject yang sudah diverifikasi operator.
+ID kedua seller lama dipertahankan saat import agar ownership Catalog tidak berubah.
+
+Buyer mengirim pengajuan melalui halaman \texttt{\#/pengajuan-seller}.
+Admin ACTIVE dengan scope \texttt{manage:accounts} meninjau pengajuan pada
+\texttt{\#/admin}. Approval memperbarui keputusan dan role seller dalam satu
+transaksi; rejection menyimpan alasan dan memungkinkan pengajuan ulang.
+Pemohon masuk ulang untuk memperoleh JWT dengan role baru. Data calon toko
+disimpan agar dapat dipakai pada integrasi berikutnya; approval belum membuat
+record toko Catalog secara otomatis, karena \texttt{createShop} belum tersedia.
+
+Bagian \textbf{Kelola status pengguna} menyediakan dua tindakan berdasarkan
+ID lengkap, termasuk awalan \texttt{user:} bila ada. \textbf{Tangguhkan pengguna}
+mengubah ACTIVE menjadi SUSPENDED; login berikutnya ditolak dengan pesan akun
+ditangguhkan. \textbf{Aktifkan kembali} mengubah SUSPENDED menjadi ACTIVE tanpa
+mengubah role, ID atau kepemilikan toko. Pengguna kemudian masuk ulang dengan
+Google. Kedua tindakan memakai dialog konfirmasi serta notifikasi berhasil
+atau gagal dekat formulir. Penangguhan diri sendiri dan admin aktif terakhir
+ditolak. JWT lama tetap dapat berlaku di service lain sampai expiry maksimal
+15 menit; belum ada pencabutan token seketika lintas service.
+
+Semua keputusan Auth memakai transaksi dengan lock satu row bersama agar
+perubahan status dan pemeriksaan admin tidak saling melewati. Pola ini diuji
+melalui transaksi SQL dan rollback kegagalan parsial; kapasitas pada beban
+lintas instance Neon belum diukur. Error penyimpanan menolak operasi tanpa
+fallback ke registry. Runtime role tidak menerima credential migrasi.
+
+{\small
+\begin{longtable}{@{}P{4.6cm}P{6.1cm}P{5.0cm}@{}}
+\toprule Skenario & Perilaku yang diperiksa & Bukti\\\midrule
+\endfirsthead
+\toprule Skenario & Perilaku yang diperiksa & Bukti\\\midrule
+\endhead
+\bottomrule\endfoot
+Submit dan keputusan admin & Satu pengajuan PENDING; approve atomik, alasan reject, pengajuan ulang & SQL dan browser otomatis; approval dikonfirmasi manual\\
+Role/status admin & Klaim admin saja tidak cukup; aktor harus admin ACTIVE di database & Tes backend; buyer ke halaman admin ditolak manual\\
+Penangguhan & Login berikutnya ditolak; ID yang tidak dikenal menghasilkan error & Tes backend/UI dan konfirmasi manual\\
+Aktivasi kembali & Role/ID tetap; login dipulihkan; target ACTIVE mendapat 409 & Tes backend/UI dan konfirmasi manual online\\
+Gateway dan izin & Route aktivasi tersedia; anonymous mendapat 401; aktor tanpa izin mendapat 403 & Tes integrasi gateway/backend; smoke online anonymous\\
+Dialog dan notifikasi & Batal tidak mengubah status; konfirmasi memproses perubahan; hasil terlihat pada form & Tes browser dengan database terisolasi\\
+\end{longtable}
+}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{images/admin-reactivate-success.png}
+\caption{Tampilan aktivasi kembali pada uji browser otomatis dengan akun
+sintetis dan database SQL terisolasi. Gambar ini merupakan bukti UI tes,
+bukan tangkapan layar akun nyata atau bukti uji independen.}
+\label{fig:reactivate}
+\end{figure}
+
+\clearpage
 \subsection{Deployment Gateway dan Verifikasi Online}
 \label{subsec:deployment}
 \penulis{Kelompok D}
@@ -477,6 +558,16 @@ production dipertahankan dan berbeda dari development. Secret Google,
 private key, session secret dan koneksi Neon tidak masuk bundle browser,
 sumber laporan atau repository.
 
+Pembaruan 31 Oktober mengaktifkan mode PostgreSQL Auth pada deployment
+yang sama. Signing key JWT, session secret, secret Google dan hash secret
+client lama dipertahankan. Preflight memeriksa database Auth, role runtime
+terbatas, admin ACTIVE dan pemetaan kedua seller lama sebelum publikasi.
+Konfigurasi privat dibackup lokal; credential migrasi tidak dikirim ke Worker.
+Penangguhan yang sudah tersimpan tetap berlaku setelah deploy, karena
+deployment tidak mereset status pengguna. Auth lokal dan online pada
+lingkungan ini memakai database yang sama, sehingga uji manual status lokal
+juga memengaruhi login online; kondisi ini bukan pemisahan staging/produksi.
+
 Kuota awal adalah 20 request per 10 detik per bucket IP dan bucket
 identitas/key yang relevan, menggunakan fixed window. Health gateway
 merupakan pengecualian liveness. Body request dibatasi 64 KiB byte aktual,
@@ -503,6 +594,15 @@ klien REST, Apollo Sandbox adalah klien GraphQL, sedangkan GraphQL Yoga
 menjalankan server Catalog. Keduanya memakai API yang sama dengan frontend.
 Tidak ada credential yang diambil otomatis dari sesi website untuk dibagikan
 ke dokumentasi interaktif.
+
+Frontend kini juga memuat halaman pengajuan seller dan administrasi akun.
+Kontrak REST aktif pada Swagger mencantumkan
+\texttt{POST /admin/users/\{userId\}/reactivate}; body JSON kosong dan JWT admin
+dibutuhkan. Apollo Sandbox tetap menguji Catalog GraphQL, bukan administrasi
+Auth. Smoke setelah deployment memeriksa keberadaan tombol pada aset frontend,
+health gateway/Auth/Catalog, serta penolakan anonymous pada route aktivasi.
+Penerbitan token layanan dengan tiga scope reservasi dan tanda tangan JWT
+berhasil diverifikasi; hasil itu tidak berarti handler reservasi sudah dibuat.
 
 Catalog tetap memakai Neon yang sama dengan pengujian lokal; deployment
 ini tidak mereset data atau menjalankan migrasi ulang. Harga/stok dapat
@@ -538,8 +638,13 @@ perlu diperiksa terhadap kuota platform dan workload aktual~\cite{workerlimits}.
 \item Gateway, rate limit dan service bindings Auth/Catalog sudah tersedia.
 Queue, reservasi, Order/Payment dan Midtrans belum diimplementasikan. Frontend
 belum mencakup checkout, pembayaran atau administrasi akun lengkap.
-\item Isolasi role database belum diuji terpisah dari role owner. Refresh
-token, revocation JWT di server dan administrasi akun/API key lengkap belum tersedia.
+\item Runtime Auth memakai role terbatas dengan pemeriksaan isolasi dari
+Catalog. Isolasi dan provisioning seluruh service belum selesai; Catalog
+masih memakai role awal. Refresh token, revocation JWT di server dan
+administrasi API key lengkap belum tersedia.
+\item Auth lokal dan online memakai database yang sama. Pemisahan lingkungan,
+audit log tindakan admin, pencarian/daftar pengguna dan evaluasi beban transaksi
+perlu ditindaklanjuti. UI status saat ini memerlukan ID pengguna lengkap.
 \item Belum dilakukan audit dependency baru dalam pembaruan laporan ini.
 CI secret scan lulus, tetapi tidak membuktikan seluruh dependency dan
 riwayat repository aman untuk publikasi. Failover/rollback produksi belum diuji.
@@ -552,10 +657,13 @@ atau kelulusan seluruh requirement proyek akhir.
 Sampai sesi 09, gateway telah mengintegrasikan Auth dan Catalog secara lokal
 serta online pada Cloudflare Workers. Backend memakai service bindings dan
 ingress langsung telah ditutup. Frontend, Swagger UI, Apollo Sandbox serta
-Postman memakai gateway yang sama. Sebanyak 60 tes backend/kontrak,
-11 tes browser frontend, 8 pemeriksaan runtime lokal dan Postman online
+Postman memakai gateway yang sama. Pembaruan 31 Oktober menambahkan database
+Auth, persetujuan seller serta suspend/reactivate dengan pemeriksaan admin.
+Sebanyak 95 tes backend/kontrak dan 15 tes browser frontend lulus pada revisi
+terbaru. Delapan pemeriksaan runtime lokal historis dan Postman online
 8 request/15 assertion lulus pada lingkup masing-masing. Pengguna
-mengonfirmasi login Google serta perubahan produk dua seller berhasil online.
+mengonfirmasi login Google, perubahan produk dua seller, persetujuan seller,
+penangguhan, aktivasi kembali dan batas halaman admin berhasil online.
 Pemeriksaan otorisasi negatif otomatis tetap dibedakan dari konfirmasi manual.
 
 Pencapaian ini memenuhi fondasi integrasi gateway Auth/Catalog yang diperiksa,
@@ -592,11 +700,12 @@ Cloudflare, \emph{Limits}, Workers Documentation.
 \url{https://developers.cloudflare.com/workers/platform/limits/}.
 \end{thebibliography}
 {\footnotesize\raggedright Referensi daring dipertahankan dari draf 26 Oktober 2026. Bukti sesi 09
-berdasarkan kode, CI dan verifikasi pada 30 Oktober 2026. Bukti
+berdasarkan kode, CI dan verifikasi pada 30--31 Oktober 2026. Bukti
 implementasi dan verifikasi dirangkum pada
 \path{docs/project/sesi-08-implementation.md} dan
-\path{docs/project/sesi-09-implementation.md}; CI commit \texttt{cf81f14}:
-\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/41080854928}; kontrak pada
+\path{docs/project/sesi-09-implementation.md}; CI terbaru commit \texttt{675bdcf}:
+\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/41159576247};
+implementasi onboarding pada \path{services/auth/design/onboarding.md}; kontrak pada
 \path{services/auth/openapi.yaml} dan \path{services/catalog/schema.graphql};
 panduan koleksi pada \path{postman/README.md}.\par}
 \end{document}
