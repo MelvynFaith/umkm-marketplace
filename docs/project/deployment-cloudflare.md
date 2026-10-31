@@ -41,6 +41,26 @@ Catalog production memakai Neon yang sudah digunakan pada pengujian lokal. Ini b
 
 ## Deploy dan Google OAuth
 
+### Persiapan database Auth dan scope reservasi
+
+Untuk onboarding Auth, siapkan konfigurasi secara terpisah sebelum redeploy:
+
+```powershell
+npm run deploy:auth:prepare
+npm run deploy:auth:prepare -- --apply
+npm run deploy:validate
+```
+
+Perintah pertama memeriksa koneksi runtime Auth secara read-only tanpa mengubah file konfigurasi. `--apply` menyimpan hasil hanya pada file privat `.local/cloudflare-production/auth.secrets.json` beserta backup awal di `auth-onboarding-backup/`; tidak mempublikasikan Worker atau menjalankan migrasi. Validasi terakhir membangun frontend/dokumentasi dan dry-run empat bundle tanpa deploy.
+
+Persiapan membaca `AUTH_DATABASE_URL` runtime dan `AUTH_DATABASE_NAME` dari konfigurasi lokal, memerlukan mode PostgreSQL dan TLS `verify-full`, menolak role database berizin administratif, memastikan tabel/izin Auth, minimal satu admin ACTIVE dan ID pemilik seller lama sudah diimpor. Kredensial `AUTH_DIRECT_DATABASE_URL` tidak disalin ke runtime. Signing key JWT, public key Catalog, session secret, credential Google dan hash secret client production tetap dipertahankan; key SSH untuk menandatangani commit Git merupakan key yang berbeda.
+
+Scope `reserve:stock`, `commit:stock` dan `release:stock` ditambahkan pada client production `order-service` yang sudah ada; secret tidak diganti dan grant client lain tidak ditambah. Scope default tetap `read:catalog`. Menjalankan persiapan ulang tidak menggandakan grant. Persiapan ini tidak membuat handler reservasi Catalog atau membuka route `/internal` di gateway publik.
+
+Deploy sekarang memeriksa konfigurasi Auth yang sudah disiapkan dan kesiapan database sebelum mengunggah Worker mana pun. Konfigurasi lama yang masih registry atau scope Order yang belum lengkap ditolak agar redeploy tidak diam-diam mengabaikan penangguhan di database. Backup menyimpan konfigurasi lama untuk audit/pemulihan terencana; jangan mengembalikan mode registry setelah ada penangguhan baru tanpa menilai kembali dampaknya.
+
+### Publikasi
+
 ```powershell
 npm run deploy:cloudflare
 ```
