@@ -31,6 +31,7 @@ export function HeroCarousel({ selectCategory }: { selectCategory: (category: Ca
     onPointerEnter={e => { if (e.pointerType === 'mouse') setHovered(true); }}
     onPointerLeave={() => setHovered(false)} onPointerDown={e => { if (e.pointerType === 'touch') setPlaying(false); }}
     onFocusCapture={() => setFocused(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
+    <button className="hero-play" type="button" onClick={() => setPlaying(value => !value)}>{playing ? 'Jeda banner' : 'Putar otomatis'}</button>
     <div className="hero-window">
       <div className="hero-track" style={{ transform: `translateX(-${index * 100}%)` }} aria-live={playing ? 'off' : 'polite'}>
         {slides.map((slide, position) => <article key={slide.category} className={`hero hero-slide hero-slide-${slide.category.toLowerCase()}`}
@@ -49,10 +50,6 @@ export function HeroCarousel({ selectCategory }: { selectCategory: (category: Ca
     </div>
     <div className="hero-controls">
       <div className="hero-dots" aria-label="Pilih banner">{slides.map((slide, position) => <button key={slide.category} type="button" aria-label={`Tampilkan banner ${position + 1}: ${slide.eyebrow}`} aria-pressed={index === position} onClick={() => setIndex(position)}><span /></button>)}</div>
-      <span className="hero-count">{index + 1} / {slides.length}</span>
-      <button className="hero-play" type="button" onClick={() => setPlaying(value => !value)}>{playing ? 'Jeda banner' : 'Putar otomatis'}</button>
-      <button type="button" aria-label="Banner sebelumnya" onClick={() => setIndex(value => (value + slides.length - 1) % slides.length)}>&#8592;</button>
-      <button type="button" aria-label="Banner berikutnya" onClick={() => setIndex(value => (value + 1) % slides.length)}>&#8594;</button>
     </div>
   </section>;
 }
