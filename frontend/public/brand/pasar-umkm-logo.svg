@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 80" fill="none">
+  <title>Pasar UMKM</title>
+  <svg x="0" y="8" width="64" height="64" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="16" fill="#1565C0"/>
+    <path d="M17 18h30l5 12H12l5-12Z" fill="white"/>
+    <path d="m25 18-2 12m16-12 2 12" stroke="#1565C0" stroke-width="3"/>
+    <path d="M12 30c0 4 7 6 10 1 2 5 8 5 10 0 2 5 8 5 10 0 3 5 10 3 10-1" fill="white"/>
+    <path d="M18 37v10a3 3 0 0 0 3 3h22a3 3 0 0 0 3-3V37M26 38v3a6 6 0 0 0 12 0v-3" stroke="white" stroke-width="4" stroke-linecap="round"/>
+  </svg>
+  <text x="82" y="52" fill="#1565C0" font-family="Inter,Arial,sans-serif" font-size="36" letter-spacing="-1">Pasar <tspan font-weight="700">UMKM</tspan></text>
+</svg>

@@ -1734,3 +1734,8 @@ select {
   .auth-page .login-panel { width: 100%; max-width: 430px; margin: auto; padding: 28px 24px; }
   .auth-page .main-content { padding-inline: 16px; }
 }
+
+/* The storefront mark is shared by the header, account pages and favicon. */
+.brand-symbol, .auth-page .brand-symbol { border: none; padding: 0; }
+.brand-symbol img { display: block; width: 100%; height: 100%; }
+.auth-brand-mark img { display: block; }

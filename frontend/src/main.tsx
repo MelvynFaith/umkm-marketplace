@@ -559,7 +559,7 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
   return (
     <section className="login-layout">
       <div className="login-intro">
-        <div className="auth-brand-mark" aria-hidden="true"><Icon name="bag" size={112} /><span>Pasar <strong>UMKM</strong></span></div>
+        <div className="auth-brand-mark" aria-hidden="true"><img src="/brand/pasar-umkm-mark.svg" alt="" width="112" height="112" /><span>Pasar <strong>UMKM</strong></span></div>
         <h1>
           Dekat dengan{" "}
           <br />
@@ -1107,7 +1107,7 @@ function App() {
         <div className="container header-content">
           <a className="brand" href="#/" aria-label="Pasar UMKM beranda">
             <span className="brand-symbol">
-              <Icon name="bag" size={23} />
+              <img src="/brand/pasar-umkm-mark.svg" alt="" width="40" height="40" />
             </span>
             <span>
               Pasar <strong>UMKM</strong>
