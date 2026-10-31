@@ -302,7 +302,7 @@ test("separate registration and login routes stay clear on desktop and mobile", 
   await expect(page.getByRole('link', { name: 'Pengajuan Seller', exact: true })).toBeVisible();
 });
 
-test('banner rotates every five seconds, pauses on hover and filters the real catalog', async ({ page }) => {
+test('banner rotates over hover and after pointer selection, supports keyboard pause and filters the real catalog', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
   await page.mouse.move(1, 1);
@@ -312,18 +312,20 @@ test('banner rotates every five seconds, pauses on hover and filters the real ca
   await page.clock.fastForward(5100);
   await expect(dots.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await banner.hover();
-  await page.clock.fastForward(10000);
-  await expect(dots.nth(1)).toHaveAttribute('aria-pressed', 'true');
-  await page.mouse.move(1, 1);
   await page.clock.fastForward(5100);
   await expect(dots.nth(2)).toHaveAttribute('aria-pressed', 'true');
   await dots.nth(0).click();
   await expect(dots.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.fastForward(5100);
+  await expect(dots.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Tab');
+  await page.clock.fastForward(10000);
+  await expect(dots.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await banner.getByRole('button', { name: 'Jeda banner' }).focus();
   await banner.getByRole('button', { name: 'Jeda banner' }).click();
   await page.mouse.move(1, 1);
   await page.clock.fastForward(10000);
-  await expect(dots.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await expect(dots.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await dots.nth(1).click();
   await banner.getByRole('link', { name: 'Lihat makanan' }).click();
   await expect(page.getByRole('button', { name: 'Makanan', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -335,19 +337,24 @@ test('banner rotates every five seconds, pauses on hover and filters the real ca
   await expect(page.locator('.product-card')).toContainText('Kaos UMKM');
 });
 
-test('reduced-motion banner starts paused and manual controls fit a mobile screen', async ({ page }) => {
+test.describe('touch banner', () => {
+  test.use({ hasTouch: true });
+  test('reduced-motion banner changes without a sliding animation and touch selection keeps autoplay', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.install();
   await page.goto('/');
   const banner = page.getByRole('region', { name: 'Banner pilihan UMKM' });
-  await expect(banner.getByRole('button', { name: 'Putar otomatis' })).toBeAttached();
+  await expect(banner.getByRole('button', { name: 'Jeda banner' })).toBeAttached();
+  await expect(banner.locator('.hero-track')).toHaveCSS('transition-duration', '0s');
   await expect(banner.locator('.hero-controls button')).toHaveCount(3);
   await expect(banner.getByRole('button', { name: 'Banner sebelumnya' })).toHaveCount(0);
-  await page.clock.fastForward(15000);
-  await expect(banner.getByRole('button', { name: /^Tampilkan banner 1:/ })).toHaveAttribute('aria-pressed', 'true');
-  await banner.getByRole('button', { name: /^Tampilkan banner 3:/ }).click();
+  await page.clock.fastForward(5100);
+  await expect(banner.getByRole('button', { name: /^Tampilkan banner 2:/ })).toHaveAttribute('aria-pressed', 'true');
+  await banner.getByRole('button', { name: /^Tampilkan banner 3:/ }).tap();
   await expect(banner.getByRole('button', { name: /^Tampilkan banner 3:/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.fastForward(5100);
+  await expect(banner.getByRole('button', { name: /^Tampilkan banner 1:/ })).toHaveAttribute('aria-pressed', 'true');
   const overlay = await banner.locator('.hero-controls').boundingBox();
   const frame = await banner.boundingBox();
   expect(overlay!.y + overlay!.height).toBeLessThanOrEqual(frame!.y + frame!.height);
@@ -355,4 +362,6 @@ test('reduced-motion banner starts paused and manual controls fit a mobile scree
   await page.screenshot({ path: '.local/carousel-mobile.png', fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: '.local/carousel-desktop.png', fullPage: true });
+});
+
 });

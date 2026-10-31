@@ -10,27 +10,22 @@ const slides: { category: Category; eyebrow: string; title: string; text: string
 
 export function HeroCarousel({ selectCategory }: { selectCategory: (category: Category) => void }) {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [hovered, setHovered] = useState(false);
+  const [playing, setPlaying] = useState(true);
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(document.hidden);
   useEffect(() => {
     const visibility = () => setHidden(document.hidden);
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const motion = () => { if (preference.matches) setPlaying(false); };
     document.addEventListener('visibilitychange', visibility);
-    preference.addEventListener('change', motion);
-    return () => { document.removeEventListener('visibilitychange', visibility); preference.removeEventListener('change', motion); };
+    return () => { document.removeEventListener('visibilitychange', visibility); };
   }, []);
   useEffect(() => {
-    if (!playing || hovered || focused || hidden) return;
+    if (!playing || focused || hidden) return;
     const timer = window.setInterval(() => setIndex(value => (value + 1) % slides.length), 5000);
     return () => window.clearInterval(timer);
-  }, [playing, hovered, focused, hidden, index]);
+  }, [playing, focused, hidden, index]);
   return <section className="hero-carousel" aria-label="Banner pilihan UMKM" aria-roledescription="carousel"
-    onPointerEnter={e => { if (e.pointerType === 'mouse') setHovered(true); }}
-    onPointerLeave={() => setHovered(false)} onPointerDown={e => { if (e.pointerType === 'touch') setPlaying(false); }}
-    onFocusCapture={() => setFocused(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
+    onPointerDown={() => setFocused(false)}
+    onFocusCapture={e => setFocused((e.target as HTMLElement).matches(':focus-visible'))} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
     <button className="hero-play" type="button" onClick={() => setPlaying(value => !value)}>{playing ? 'Jeda banner' : 'Putar otomatis'}</button>
     <div className="hero-window">
       <div className="hero-track" style={{ transform: `translateX(-${index * 100}%)` }} aria-live={playing ? 'off' : 'polite'}>
