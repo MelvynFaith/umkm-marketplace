@@ -559,7 +559,7 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
   return (
     <section className="login-layout">
       <div className="login-intro">
-        <span className="eyebrow">PASAR UMKM</span>
+        <div className="auth-brand-mark" aria-hidden="true"><Icon name="bag" size={112} /><span>Pasar <strong>UMKM</strong></span></div>
         <h1>
           Dekat dengan{" "}
           <br />
@@ -1084,8 +1084,9 @@ function App() {
     setSearch(draftSearch);
     location.hash = "/";
   }
+  const authPage = route === "/masuk" || route === "/daftar";
   return (
-    <>
+    <div className={authPage ? "auth-page" : undefined}>
       <a
         className="skip-link"
         href="#main-content"
@@ -1112,6 +1113,7 @@ function App() {
               Pasar <strong>UMKM</strong>
             </span>
           </a>
+          {authPage && <span className="auth-page-label">{route === "/daftar" ? "Daftar" : "Masuk"}</span>}
           <form role="search" className="header-search" onSubmit={submitSearch}>
             <Icon name="search" size={20} />
             <input
@@ -1275,7 +1277,7 @@ function App() {
           </div>
         </div>
       </footer>
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(

@@ -1697,3 +1697,40 @@ select {
 .auth-switch { margin: 20px 0 0; color: #616161; font-size: 13px; }
 .auth-switch a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 480px) { .auth-links { gap: 10px; font-size: 12px; } }
+
+/* Dedicated account pages: simple white header and branded blue backdrop. */
+.auth-brand-mark { display: none; }
+.auth-page .top-strip, .auth-page .nav-border, .auth-page .header-search { display: none; }
+.auth-page .site-header { background: white; color: #212121; border-bottom: 1px solid var(--border); }
+.auth-page .header-content { min-height: 94px; gap: 24px; }
+.auth-page .brand { color: var(--blue); }
+.auth-page .brand-symbol { border-color: var(--blue); }
+.auth-page-label { font-size: 23px; }
+.auth-page .auth-links { color: var(--blue); }
+.auth-page .main-content { width: 100%; max-width: none; margin: 0; padding: 0 max(24px, calc((100vw - 1120px) / 2)); background: var(--blue); }
+.auth-page .login-layout { min-height: 640px; padding: 60px 0; grid-template-columns: 1fr 430px; gap: 90px; }
+.auth-page .login-intro { color: white; text-align: center; }
+.auth-page .auth-brand-mark { display: flex; align-items: center; flex-direction: column; gap: 12px; font-size: 32px; letter-spacing: -1px; }
+.auth-page .login-intro h1 { font-size: 25px; font-weight: 500; margin: 28px 0 18px; }
+.auth-page .login-intro h1 br { display: none; }
+.auth-page .login-intro p { color: white; opacity: .9; margin-inline: auto; }
+.auth-page .login-intro .text-link { color: white; margin-top: 16px; }
+.auth-page .login-panel { background: white; border: none; border-radius: 5px; padding: 34px; box-shadow: 0 3px 14px #06357526; }
+.auth-page .login-symbol { display: none; }
+.auth-page .login-panel h2 { text-align: left; font-size: 24px; font-weight: 500; margin: 0 0 16px; }
+.auth-page .login-panel > p:first-of-type { text-align: left; }
+.auth-page .auth-error { padding-top: 24px; }
+@media (max-width: 900px) {
+  .auth-page .login-layout { gap: 36px; grid-template-columns: 1fr 390px; }
+  .auth-page .auth-brand-mark { font-size: 26px; }
+}
+@media (max-width: 760px) {
+  .auth-page .header-content { min-height: 80px; flex-wrap: nowrap; gap: 14px; }
+  .auth-page-label { font-size: 16px; }
+  .auth-page .brand { font-size: 18px; }
+  .auth-page .brand-symbol { display: none; }
+  .auth-page .login-layout { grid-template-columns: 1fr; padding: 32px 0 40px; min-height: auto; gap: 26px; }
+  .auth-page .login-intro { display: none; }
+  .auth-page .login-panel { width: 100%; max-width: 430px; margin: auto; padding: 28px 24px; }
+  .auth-page .main-content { padding-inline: 16px; }
+}

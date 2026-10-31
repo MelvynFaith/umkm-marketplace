@@ -297,6 +297,7 @@ test("separate registration and login routes stay clear on desktop and mobile", 
   await expect(page).toHaveURL(/#\/masuk$/);
   await expect(page.getByRole('button', { name: 'Lanjutkan dengan Google' })).toBeVisible();
   await login(page, 'buyer', true);
+  await page.getByRole('link', { name: 'Lanjutkan', exact: true }).click();
   await expect(account).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Pengajuan Seller', exact: true })).toBeVisible();
 });
