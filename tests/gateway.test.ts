@@ -1,3 +1,4 @@
+import { createOrderApp } from '../services/order/src/index.js';
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportJWK, generateKeyPair } from 'jose';
@@ -460,4 +461,23 @@ test('[GW9-08/09 NFR-REL-01] response body limits and deadlines also apply after
   const response = await huge.graphql(query);
   assert.equal(response.status, 502);
   assert.equal((await response.json() as any).error.code, 'UPSTREAM_RESPONSE_TOO_LARGE');
+});
+
+
+test('real Order health binding preserves correlation and cannot enable checkout', async () => {
+  const order = createOrderApp();
+  const h = harness({ ORDER_HEALTH: { fetch: async request => order.fetch(request, { APP_ENV: 'test' }) }, RATE_LIMIT: '1000' });
+  const id = crypto.randomUUID();
+  const response = await h.request('/orders/health', { headers: { 'X-Correlation-ID': id } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { service: 'order', status: 'ok' });
+  assert.equal(response.headers.get('X-Correlation-ID'), id);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.equal((await h.request('/orders')).status, 401);
+  for (const method of ['GET', 'POST']) {
+    const rejected = await h.request('/orders', { method, headers: { Authorization: `Bearer ${await buyer()}` } });
+    assert.equal(rejected.status, 503);
+    assert.equal((await rejected.json() as any).error.code, 'SERVICE_NOT_CONFIGURED');
+  }
+  assert.equal((await h.request('/internal/reservations')).status, 404);
 });

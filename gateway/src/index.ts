@@ -10,6 +10,7 @@ export interface GatewayEnv {
   AUTH: ServiceBinding;
   CATALOG: ServiceBinding;
   ORDER?: ServiceBinding;
+  ORDER_HEALTH?: ServiceBinding;
   PAYMENT?: ServiceBinding;
   RATE_LIMITER: DurableObjectNamespace;
   JWT_ISSUER: string;
@@ -244,7 +245,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
       health: '/health', auth: '/auth/health', catalog: '/catalog/health', login: '/auth/login', jwks: '/.well-known/jwks.json', graphql: '/graphql',
     }, services: { orderConfigured: Boolean(c.env.ORDER), paymentConfigured: Boolean(c.env.PAYMENT) },
     message: 'Auth dan Catalog tersedia. Route Order/Payment disiapkan; binding tidak membuktikan kesiapan service atau queue.' });
-    const binding = c.env[route!.service];
+    const binding = path === '/orders/health' ? (c.env.ORDER_HEALTH ?? c.env.ORDER) : c.env[route!.service];
     if (!binding || typeof binding.fetch !== 'function') throw new GatewayError(503, 'SERVICE_NOT_CONFIGURED', 'Service tujuan belum dikonfigurasi');
     const length = c.req.header('Content-Length');
     if (length !== undefined && (!/^\d+$/.test(length) || Number(length) > requestLimit)) throw new GatewayError(413, 'BODY_TOO_LARGE', 'Body maksimal 64 KiB');

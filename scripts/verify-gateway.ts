@@ -4,7 +4,7 @@ import { getIntrospectionQuery } from 'graphql';
 
 // Read-only smoke checks against local Wrangler. No credential files are read,
 // no Google login is automated, and no mutations or partner writes are issued.
-const base = 'http://127.0.0.1:3000';
+const base = process.env.GATEWAY_TEST_URL || 'http://127.0.0.1:3000';
 const checks: { name: string; requirements: string[]; status: number }[] = [];
 async function check(name: string, path: string, expected: number, requirements: string[], init?: RequestInit) {
   const response = await fetch(base + path, { ...init, redirect: 'manual', signal: AbortSignal.timeout(15000) });
@@ -16,7 +16,7 @@ async function check(name: string, path: string, expected: number, requirements:
   const body = await response.json() as any;
   if (expected >= 400) {
     assert.equal(body.error?.correlationId, correlationId);
-    assert.equal(body.error?.code, ({ 401: 'UNAUTHENTICATED', 404: 'NOT_FOUND', 405: 'METHOD_NOT_ALLOWED' } as Record<number, string>)[expected]);
+    assert.equal(body.error?.code, ({ 401: 'UNAUTHENTICATED', 404: 'NOT_FOUND', 405: 'METHOD_NOT_ALLOWED', 503: 'SERVICE_NOT_CONFIGURED' } as Record<number, string>)[expected]);
   }
   checks.push({ name, requirements: [...requirements, 'GW9-10', 'GW9-12'], status: response.status });
   console.log(`PASS ${name} (HTTP ${response.status})`);
@@ -26,9 +26,11 @@ const query = (text: string): RequestInit => ({ method: 'POST', headers: { 'Cont
 let passed = false;
 let phase = 'Health dan route';
 try {
-  for (const [path, service] of [['/health', 'gateway'], ['/auth/health', 'auth'], ['/catalog/health', 'catalog']]) {
+  for (const [path, service] of [['/health', 'gateway'], ['/auth/health', 'auth'], ['/catalog/health', 'catalog'], ['/orders/health', 'order']]) {
     assert.equal((await check(`${service} health`, path, 200, ['GW9-11', 'NFR-OBS-01'])).service, service);
   }
+  await check('Order business routes remain protected', '/orders', 401, ['NFR-SEC-02']);
+  await check('Payment remains unconfigured', '/webhooks/midtrans', 503, ['NFR-API-02'], { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   phase = 'Katalog publik';
   const catalog = await check('Public catalog through binding', '/graphql', 200, ['GW9-03', 'FR-CAT-04'], query('{ products(first: 2) { nodes { id name } } }'));
   assert.ok(Array.isArray(catalog.data?.products?.nodes));
@@ -39,7 +41,7 @@ try {
   await check('Internal route blocked', '/internal/reservations', 404, ['GW9-02', 'NFR-API-02']);
   await check('Wrong method rejected', '/auth/token', 405, ['GW9-02', 'NFR-API-02']);
   passed = true;
-  console.log('Pemeriksaan gateway lokal lulus. Login Google dan deployment produksi belum termasuk.');
+  console.log('Pemeriksaan gateway lulus. Login Google dan transaksi bisnis Order/Payment belum termasuk.');
 } catch {
   console.error(`FAIL ${phase}. Pastikan npm run dev:session09 aktif; jika kuota habis, tunggu 10 detik dan ulangi.`);
   process.exitCode = 1;

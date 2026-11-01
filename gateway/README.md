@@ -45,7 +45,7 @@ Kode gateway menyediakan route berikut berdasarkan [OpenAPI Order](../services/o
 
 | Method | Path | Binding | Pemeriksaan gateway |
 |---|---|---|---|
-| GET | `/orders/health` | `ORDER`, path upstream `/health` | Publik; liveness saja |
+| GET | `/orders/health` | `ORDER_HEALTH` (fallback `ORDER`), path upstream `/health` | Publik; liveness saja |
 | POST | `/orders` | `ORDER` | JWT buyer |
 | GET | `/orders`, `/orders/{id}` | `ORDER` | JWT buyer/seller |
 | POST | `/orders/{id}/cancel`, `/orders/{id}/complete` | `ORDER` | JWT buyer |
@@ -95,3 +95,28 @@ Untuk lokal, jalankan Worker tujuan bersama gateway agar binding tersedia. Untuk
 Konfigurasi ini untuk lokal. Untuk production, `npm run deploy:gateway:prepare` membuat konfigurasi terisi secara privat dan `npm run deploy:cloudflare` mempublikasikan gateway. Gateway online tersedia di `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev`; frontend tetap memakai alamat sebelumnya. Auth/Catalog memakai service bindings, dengan `workers.dev` dan preview dinonaktifkan. Migrasi dan langkah verifikasi dicatat di [deployment Cloudflare](../docs/project/deployment-cloudflare.md). Service binding saja tidak otomatis menutup URL publik Worker; pemeriksaan ingress tetap wajib.
 
 Referensi: [service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/), [pengembangan beberapa Worker](https://developers.cloudflare.com/workers/local-development/multi-workers/), [Durable Object storage](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
+
+## Integrasi kerangka Order (2 November 2026)
+
+`ORDER_HEALTH` menghubungkan hanya `GET /orders/health` ke Worker Order asli
+(`/health`). Binding `ORDER` tetap dipakai untuk endpoint bisnis dan belum
+terpasang pada deployment ini. Karena itu health dapat menjawab 200, sedangkan
+request order dengan JWT yang sah tetap mendapat 503 `SERVICE_NOT_CONFIGURED`.
+Health bukan bukti checkout, database, reservasi, atau queue sudah tersedia.
+Jika `ORDER_HEALTH` tidak ada, health memakai binding `ORDER` bila tersedia.
+
+`npm run dev:session09` menjalankan Auth, Catalog, Order dan Gateway lokal.
+`npm run verify:gateway` memeriksa health Order melalui binding asli.
+`npm run deploy:order:health:check` memvalidasi paket, kemudian
+`npm run deploy:order:health` mempublikasikan kerangka Order lebih dahulu dan
+Gateway sesudahnya. Konfigurasi privat mengambil akun deployment yang sudah
+ada; tidak membutuhkan secret baru. Ingress langsung Worker Order dan preview
+URL tetap ditutup. Generator konfigurasi Gateway mempertahankan `ORDER_HEALTH`
+agar deployment ulang tidak menghapus koneksi ini.
+
+Verifikasi deployment 2 November 2026: health Gateway/Auth/Catalog/Order
+menjawab 200; query katalog dan introspection berhasil; token tidak sah dan
+order anonim ditolak 401; webhook Payment tanpa binding menjawab 503; route
+internal ditolak 404 dan metode salah 405. URL publik langsung Order `/health`
+menjawab 404. Sebelas smoke check lulus lokal dan online, ditambah 110 tes
+backend. Uji ini tidak mencakup login Google baru atau transaksi checkout.

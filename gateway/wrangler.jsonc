@@ -17,7 +17,8 @@
   },
   "services": [
     { "binding": "AUTH", "service": "umkm-auth" },
-    { "binding": "CATALOG", "service": "umkm-catalog" }
+    { "binding": "CATALOG", "service": "umkm-catalog" },
+    { "binding": "ORDER_HEALTH", "service": "umkm-order" }
   ],
   "durable_objects": {
     "bindings": [{ "name": "RATE_LIMITER", "class_name": "GatewayRateLimiter" }]

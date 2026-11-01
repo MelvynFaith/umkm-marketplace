@@ -51,7 +51,7 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: 'false'
       - run: npm run setup
-      - name: Verify local gateway with Auth and Catalog bindings
+      - name: Verify local gateway with Auth, Catalog and Order health bindings
         shell: bash
         env:
           WRANGLER_SEND_METRICS: 'false'
@@ -63,7 +63,8 @@ jobs:
           for attempt in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:3000/health >/dev/null 2>&1 &&
                curl -fsS http://127.0.0.1:3000/auth/health >/dev/null 2>&1 &&
-               curl -fsS http://127.0.0.1:3000/catalog/health >/dev/null 2>&1; then
+               curl -fsS http://127.0.0.1:3000/catalog/health >/dev/null 2>&1 &&
+               curl -fsS http://127.0.0.1:3000/orders/health >/dev/null 2>&1; then
               ready=1
               break
             fi

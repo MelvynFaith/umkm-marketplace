@@ -7,7 +7,7 @@ if (!existsSync('services/auth/.dev.vars') || !existsSync('services/catalog/.dev
 const gatewayMode = process.argv.includes('--gateway');
 const services = [ ['auth', '3001', '9231'], ['catalog', '3002', '9232'] ];
 if (gatewayMode) {
-  services.push(['gateway', '3000', '9230']);
+  services.push(['order', '3003', '9233'], ['gateway', '3000', '9230']);
   console.log('Sesi 09: gateway http://127.0.0.1:3000. Untuk Google login, daftarkan callback http://127.0.0.1:3000/auth/callback.');
 }
 const children = services.map(([service, port, inspector]) =>
