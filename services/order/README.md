@@ -1,6 +1,6 @@
 # Order Service
 
-**Status:** Kontrak tersedia, implementasi belum dimulai. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
+**Status:** Kontrak tersedia. Worker dasar tersedia (`/health`); endpoint order belum diimplementasikan. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
 
 Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta reservasi stok ke Catalog secara sinkron dan berkomunikasi dengan Payment hanya lewat event (AR-02).
 
@@ -29,4 +29,4 @@ Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta
 - Pembatalan melepas reservasi di Catalog lebih dulu. Jika stok sudah di-commit oleh pembayaran, pembatalan ditolak.
 - Order `SHIPPED` selesai otomatis 3 hari setelah dikirim jika pembeli tidak mengonfirmasi ([ADR-0009](../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md)).
 
-Port lokal yang direncanakan: `3003`, di belakang gateway `3000`.
+Jalankan lokal dengan `npm run dev:order` (port `3003`, Worker `umkm-order`). Gateway `3000` belum memasang binding `ORDER`; route `/orders*` tetap `503 SERVICE_NOT_CONFIGURED` sampai binding dipasang.
