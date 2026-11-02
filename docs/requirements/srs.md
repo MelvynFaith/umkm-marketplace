@@ -307,7 +307,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 | NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Draft | Sebagian (Auth; Order sebagian diimplementasikan; Payment belum) |
 | NFR-DOC-02 | Skema GraphQL (SDL) beserta contoh query dan mutation | M | Draft | Sebagian (SDL dan koleksi Postman) |
 | NFR-DOC-03 | README berisi cara akses sistem, daftar endpoint, dan cara autentikasi | M | Draft | Sebagian |
-| NFR-DOC-04 | Daftar environment variable untuk penguji dengan nilai placeholder | M | Draft | Sebagian |
+| NFR-DOC-04 | Daftar environment variable untuk penguji dengan nilai placeholder | M | Draft | Sebagian (Catalog: `.dev.vars.example` dan README dengan petunjuk setup lokal) |
 | NFR-DOC-05 | Dokumentasi API dapat dibuka secara interaktif (Swagger UI / Apollo Sandbox) | S | Draft | Ada |
 
 ### 6.6 Observabilitas (OBS)
@@ -323,7 +323,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
 | NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Draft | Sebagian (Auth, Catalog, Order, gateway, frontend) |
-| NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (data demo lokal) |
+| NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (Catalog: buyer, seller, admin, partner key, fixture toko/produk, dan koleksi Postman lokal) |
 | NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Draft | Belum |
 | NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Ada (test Catalog mencantumkan ID kebutuhan) |
 
