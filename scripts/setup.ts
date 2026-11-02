@@ -26,6 +26,11 @@ if (!await exists(localPath)) {
     orderClientSecret: randomBytes(32).toString('hex'),
     partnerKey: randomBytes(32).toString('hex'),
     partnerExpiresAt: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+    demoActors: {
+      buyer: { sub: 'demo:buyer', role: 'buyer', scope: 'read:catalog' },
+      seller: { sub: 'demo:seller-d', role: 'seller', scope: 'read:catalog write:catalog' },
+      admin: { sub: 'demo:admin', role: 'admin', scope: 'manage:accounts' },
+    },
   };
   await writeFile(localPath, JSON.stringify(state, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
 }
