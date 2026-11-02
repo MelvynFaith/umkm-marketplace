@@ -99,7 +99,10 @@ function ProductImage({
     ? "/products/kopi-rumpun-arabika.png"
     : product.id === "p-2" && product.shop.id === "shop-other"
       ? "/products/kaos-laras-katun.png"
-      : "/product-placeholder.svg";
+      : ((product.shop.id === "shop-d" && /^demo-food-0[1-9]$/.test(product.id) && product.category === "FOOD") ||
+          (product.shop.id === "shop-other" && /^demo-clothing-0[1-9]$/.test(product.id) && product.category === "CLOTHING"))
+        ? `/products/${product.id}.png`
+        : "/product-placeholder.svg";
   return (
     <div className={`product-image ${className}`}>
       <img

@@ -1,0 +1,115 @@
+{
+  "tool": "Built-in imagegen",
+  "created": "2026-11-02",
+  "promptTemplate": "Use case: product-mockup. Asset type: square ecommerce product photograph for fictional Indonesian UMKM brand. Subject: SUBJECT. Warm off-white neutral studio background, soft natural side light, realistic fabric or packaging texture, product fully visible centered with generous margins, restrained professional catalog photography, no people, no badges, no price, no watermark, no unrelated props. Coffee may include a few beans beside package. Produce one single product image, not a collage.",
+  "products": [
+    {
+      "id": "demo-food-01",
+      "name": "Kopi Rumpun Robusta 200 g",
+      "subject": "upright kraft coffee pouch, botanical coffee branch label reading RUMPUN, ROBUSTA, 200 g",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-food-02",
+      "name": "Kopi Rumpun Arabika 500 g",
+      "subject": "large upright cream coffee pouch, botanical coffee branch label reading RUMPUN, ARABIKA, 500 g",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-food-03",
+      "name": "Kopi Rumpun Robusta 500 g",
+      "subject": "large upright dark brown kraft coffee pouch, label reading RUMPUN, ROBUSTA, 500 g",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-food-04",
+      "name": "Kopi Rumpun Blend 200 g",
+      "subject": "upright warm beige coffee pouch, label reading RUMPUN, BLEND, 200 g",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-food-05",
+      "name": "Kopi Rumpun Tubruk 100 g",
+      "subject": "small upright kraft ground coffee pouch, label reading RUMPUN, TUBRUK, 100 g",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-food-06",
+      "name": "Kopi Rumpun Arabika 100 g",
+      "subject": "small upright ivory coffee pouch, botanical label reading RUMPUN, ARABIKA, 100 g",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-food-07",
+      "name": "Kopi Rumpun Robusta 100 g",
+      "subject": "small upright brown kraft coffee pouch, label reading RUMPUN, ROBUSTA, 100 g",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-food-08",
+      "name": "Kopi Rumpun Blend 500 g",
+      "subject": "large upright sand colored coffee pouch, label reading RUMPUN, BLEND, 500 g",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-food-09",
+      "name": "Kopi Rumpun Drip Bag 5 Sachet",
+      "subject": "one small rectangular coffee box beside five individually wrapped drip coffee sachets, label reading RUMPUN, DRIP BAG, 5 SACHET",
+      "shopId": "shop-d"
+    },
+    {
+      "id": "demo-clothing-01",
+      "name": "Kaos Laras Katun Putih",
+      "subject": "one plain white cotton short sleeve crew neck t-shirt, small LARAS neck label, neatly laid flat",
+      "shopId": "shop-other"
+    },
+    {
+      "id": "demo-clothing-02",
+      "name": "Kaos Laras Katun Hitam",
+      "subject": "one plain black cotton short sleeve crew neck t-shirt, small LARAS neck label, neatly laid flat",
+      "shopId": "shop-other"
+    },
+    {
+      "id": "demo-clothing-03",
+      "name": "Kemeja Laras Linen",
+      "subject": "one natural beige linen short sleeve collared button shirt, small LARAS neck label, neatly laid flat",
+      "shopId": "shop-other"
+    },
+    {
+      "id": "demo-clothing-04",
+      "name": "Kemeja Laras Lengan Panjang",
+      "subject": "one muted light blue long sleeve collared button shirt, small LARAS neck label, neatly laid flat",
+      "shopId": "shop-other"
+    },
+    {
+      "id": "demo-clothing-05",
+      "name": "Blus Laras Katun",
+      "subject": "one dusty rose cotton blouse, modest round neck, short sleeves, small LARAS neck label, neatly laid flat",
+      "shopId": "shop-other"
+    },
+    {
+      "id": "demo-clothing-06",
+      "name": "Celana Laras Chino",
+      "subject": "one pair tan chino trousers, complete waistband and both full length legs visible, neatly laid flat",
+      "shopId": "shop-other"
+    },
+    {
+      "id": "demo-clothing-07",
+      "name": "Rok Laras Midi",
+      "subject": "one olive green A-line midi skirt, complete waistband and hem visible, neatly laid flat",
+      "shopId": "shop-other"
+    },
+    {
+      "id": "demo-clothing-08",
+      "name": "Jaket Laras Kanvas",
+      "subject": "one navy canvas zip jacket, long sleeves, small LARAS neck label, neatly laid flat",
+      "shopId": "shop-other"
+    },
+    {
+      "id": "demo-clothing-09",
+      "name": "Tunik Laras Polos",
+      "subject": "one modest plain cream long sleeve tunic with long straight hem, small LARAS neck label, neatly laid flat",
+      "shopId": "shop-other"
+    }
+  ]
+}

@@ -58,4 +58,4 @@ FR-CAT-02 baru mencakup update, belum pembuatan/penghapusan produk. Pembuatan to
 
 ## Data contoh tambahan
 
-Migrasi `003_demo_catalog_assortment.sql` menambahkan 18 produk fiktif sehingga tersedia 10 Makanan dan 10 Pakaian pada database demo awal. Jalankan `npm run db:migrate` untuk penyimpanan PostgreSQL. Migrasi dapat diulang tanpa menimpa nama, harga, stok, atau reservasi yang sudah diubah seller. Mode memory untuk tes tetap memakai dua fixture awal. Produk tambahan memakai ilustrasi pengganti sampai gambar produknya tersedia. Jumlah 10 adalah data demo, bukan batas jumlah produk dalam kontrak API.
+Migrasi `003_demo_catalog_assortment.sql` menambahkan 18 produk fiktif sehingga tersedia 10 Makanan dan 10 Pakaian pada database demo awal. Jalankan `npm run db:migrate` untuk penyimpanan PostgreSQL. Migrasi dapat diulang tanpa menimpa nama, harga, stok, atau reservasi yang sudah diubah seller. Mode memory untuk tes tetap memakai dua fixture awal. Produk tambahan memiliki ilustrasi masing-masing di `frontend/public/products/`, dipetakan berdasarkan ID produk dan toko demo. Jumlah 10 adalah data demo, bukan batas jumlah produk dalam kontrak API.
