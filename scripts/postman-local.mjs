@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { parseEnv } from 'node:util';
 import { issueToken, hashSecret } from '../packages/security/src/index.ts';
 import { recordPostmanRun } from './postman-report.ts';
@@ -25,12 +26,26 @@ async function buildEnvironment() {
   const partner = JSON.parse(catalog.PARTNER_KEYS_JSON || '[]').find(key => key.hash === partnerHash);
   check(partner?.shopId === 'shop-d' && partner.scope === 'write:stock' && !partner.revoked && Date.parse(partner.expiresAt) > Date.now(), 'LOCAL_PARTNER_KEY_INVALID_OR_EXPIRED');
   const clientHash = await hashSecret(local.orderClientSecret);
-  check(JSON.parse(auth.SERVICE_CLIENTS_JSON || '[]').some(client => client.clientId === 'order-service' && client.secretHash === clientHash && client.scopes?.includes('read:catalog')), 'LOCAL_SERVICE_CLIENT_MISMATCH');
+  check(JSON.parse(auth.SERVICE_CLIENTS_JSON || '[]').some(client => client.clientId === 'order-service' && client.secretHash === clientHash &&
+    ['read:catalog', 'reserve:stock', 'commit:stock', 'release:stock'].every(scope => client.scopes?.includes(scope))), 'LOCAL_SERVICE_CLIENT_MISMATCH');
   const environment = await json('postman/sesi-08.local.example.postman_environment.json');
+  const demoActors = local.demoActors || {
+    buyer: { sub: 'demo:buyer', role: 'buyer', scope: 'read:catalog' },
+    seller: { sub: 'demo:seller-d', role: 'seller', scope: 'read:catalog write:catalog' },
+    admin: { sub: 'demo:admin', role: 'admin', scope: 'manage:accounts' },
+  };
+  const expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
   const values = {
     auth_base_url: 'http://127.0.0.1:3001', catalog_base_url: 'http://127.0.0.1:3002',
-    buyer_token: await issueToken({ sub: 'demo:buyer', role: 'buyer', scope: 'read:catalog' }, auth),
-    seller_token: await issueToken({ sub: 'demo:seller-d', role: 'seller', scope: 'read:catalog write:catalog' }, auth),
+    buyer_token: await issueToken(demoActors.buyer, auth),
+    seller_token: await issueToken(demoActors.seller, auth),
+    admin_token: await issueToken(demoActors.admin, auth),
+    lifecycle_seller_token: await issueToken({
+      sub: `postman:seller:${randomUUID()}`, role: 'seller', scope: 'read:catalog write:catalog',
+    }, auth),
+    partner_key_expires_at: expiresAt,
+    release_order_id: randomUUID(),
+    commit_order_id: randomUUID(),
     partner_api_key: local.partnerKey, service_client_id: 'order-service', service_client_secret: local.orderClientSecret,
     service_token: '',
   };
@@ -76,7 +91,7 @@ async function main() {
     await mkdir('.local', { recursive: true });
     await writeFile(environmentPath, JSON.stringify(environment, null, 2) + '\n', { mode: 0o600 });
     console.log('Environment demo dibuat otomatis: .local/postman-sesi08.environment.json');
-    console.log('Import bersama koleksi postman/sesi-08.postman_collection.json. JWT demo berlaku 15 menit.');
+    console.log('Import postman/sesi-08.postman_collection.json dan postman/catalog-lifecycle.postman_collection.json. JWT demo berlaku 15 menit.');
     return;
   }
   await recordPostmanRun(async report => {
@@ -88,6 +103,8 @@ async function main() {
     report.stage = 'collection';
     const { default: newman } = await import('newman');
     const collection = await json('postman/sesi-08.postman_collection.json');
+    const lifecycle = await json('postman/catalog-lifecycle.postman_collection.json');
+    collection.item.push(...lifecycle.item);
     const folders = collection.item.filter(folder => !folder.name.startsWith('90 ')).map(folder => folder.name);
     const expectedRequests = collection.item.filter(folder => folders.includes(folder.name)).reduce((total, folder) => total + folder.item.length, 0);
     const summary = await new Promise((resolve, reject) => {
