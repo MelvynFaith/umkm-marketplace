@@ -80,7 +80,7 @@ function browserReply(c: AuthContext, origin: string, data: object) {
   const message = JSON.stringify({ type: 'umkm:login', ...data }).replaceAll('<', '\\u003c');
   // The opener closes this window after validating the message. Closing here can
   // race delivery and cause the opener to report a cancelled login.
-  return c.html(`<!doctype html><html lang="id"><meta charset="utf-8"><title>Login Pasar UMKM</title><body><p>Proses login selesai. Kembali ke jendela Pasar UMKM.</p><script nonce="${nonce}">if(window.opener){window.opener.postMessage(${message},${JSON.stringify(origin)});}</script></body></html>`);
+  return c.html(`<!doctype html><html lang="id"><meta charset="utf-8"><title>Login ZENTA</title><body><p>Proses login selesai. Kembali ke jendela ZENTA.</p><script nonce="${nonce}">if(window.opener){window.opener.postMessage(${message},${JSON.stringify(origin)});}</script></body></html>`);
 }
 
 export function createAuthApp(dependencies: AuthDependencies = {}) {

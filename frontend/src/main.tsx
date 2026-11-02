@@ -535,7 +535,7 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
   return (
     <section className="login-layout">
       <div className="login-intro">
-        <div className="auth-brand-mark" aria-hidden="true"><img src="/brand/pasar-umkm-mark.svg" alt="" width="112" height="112" /><span>Pasar <strong>UMKM</strong></span></div>
+        <div className="auth-brand-mark" aria-hidden="true"><img src="/brand/zenta-mark.svg" alt="" width="112" height="112" /><span><strong>ZENTA</strong></span></div>
         <h1>
           Dekat dengan{" "}
           <br />
@@ -554,7 +554,7 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
           <Icon name="bag" size={30} />
         </span>
         <h2>{register ? "Daftar akun" : "Selamat datang kembali"}</h2>
-        <p>{register ? "Mulai jelajahi produk lokal dengan akun Google-mu." : "Masuk ke Pasar UMKM dengan akun Google."}</p>
+        <p>{register ? "Mulai jelajahi produk lokal dengan akun Google-mu." : "Masuk ke ZENTA dengan akun Google."}</p>
         {auth.session ? (
           <>
             <Notice>
@@ -591,7 +591,7 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
             </p>
             {register && <p className="login-note">Sudah pernah masuk dengan Google? Akun yang sama tetap digunakan.</p>}
             <p className="auth-switch">
-              {register ? "Sudah punya akun? " : "Baru di Pasar UMKM? "}
+              {register ? "Sudah punya akun? " : "Baru di ZENTA? "}
               <a href={register ? "#/masuk" : "#/daftar"}>{register ? "Masuk" : "Daftar"}</a>
             </p>
           </>
@@ -1056,7 +1056,7 @@ function App() {
   useEffect(() => { if (categoryRoute) { setSearch(""); setDraftSearch(""); } }, [categoryRoute]);
   const seller = auth.session?.role === "seller";
   useEffect(() => {
-    document.title = `${route === "/profil" ? "Profil Saya" : route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · Pasar UMKM`;
+    document.title = `${route === "/profil" ? "Profil Saya" : route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · ZENTA`;
   }, [route]);
   function submitSearch(e: FormEvent) {
     e.preventDefault();
@@ -1084,12 +1084,12 @@ function App() {
       </div>
       <header className="site-header">
         <div className="container header-content">
-          <a className="brand" href="#/" aria-label="Pasar UMKM beranda">
+          <a className="brand" href="#/" aria-label="ZENTA beranda">
             <span className="brand-symbol">
-              <img src="/brand/pasar-umkm-mark.svg" alt="" width="40" height="40" />
+              <img src="/brand/zenta-mark.svg" alt="" width="40" height="40" />
             </span>
             <span>
-              Pasar <strong>UMKM</strong>
+              <strong>ZENTA</strong>
             </span>
           </a>
           {authPage && <span className="auth-page-label">{route === "/daftar" ? "Daftar" : "Masuk"}</span>}
@@ -1228,7 +1228,7 @@ function App() {
           <div className="footer-top">
             <div>
               <a href="#/" className="footer-brand">
-                Pasar UMKM
+                ZENTA
               </a>
               <p>Temukan produk lokal untuk keseharianmu.</p>
             </div>
@@ -1243,7 +1243,7 @@ function App() {
             </div>
           </div>
           <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} Pasar UMKM.</span>
+            <span>© {new Date().getFullYear()} ZENTA.</span>
             <span>Dibangun untuk mendukung UMKM Indonesia.</span>
           </div>
         </div>

@@ -73,7 +73,7 @@ export function SellerApplication({ session, login }: { session: Session; login:
     finally { setBusy(false); }
   }
   return <section className="onboarding-panel" aria-busy={loading || busy}>
-    <h1>Pengajuan seller</h1><p>Ajukan usahamu untuk membuka toko di Pasar UMKM.</p>
+    <h1>Pengajuan seller</h1><p>Ajukan usahamu untuk membuka toko di ZENTA.</p>
     {loading ? <p role="status">Memuat pengajuan…</p> : <>
       {error && <div role="alert"><p>{error}</p><button className="button outline" onClick={() => setReload(v => v + 1)}>Muat ulang pengajuan</button></div>}
       {application && <div className="onboarding-status">

@@ -38,7 +38,7 @@ async function start() {
         throw new Error("Endpoint di luar layanan Auth tidak diizinkan.");
       if (["/auth/login", "/auth/callback"].includes(url.pathname))
         throw new Error(
-          "Alur Google memakai redirect dan cookie. Jalankan login melalui tombol Masuk dengan Google di website Pasar UMKM.",
+          "Alur Google memakai redirect dan cookie. Jalankan login melalui tombol Masuk dengan Google di website ZENTA.",
         );
       request.credentials = "omit";
       return request;

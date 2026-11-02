@@ -1,4 +1,4 @@
-# Frontend Pasar UMKM
+# Frontend ZENTA
 
 React, TypeScript, dan Vite. Warna mengikuti HTML referensi pengguna: biru `#1565C0`, putih, teks `#212121`, teks sekunder `#616161`, border `#E0E0E0`, dan footer abu-abu `#F5F5F5`. CSS dibangun lokal; tidak memakai Tailwind CDN. Foto ilustrasi mengikuti referensi pengguna, dengan fallback SVG lokal.
 
@@ -17,7 +17,7 @@ Pada terminal kedua:
 npm run dev:frontend
 ```
 
-Buka [Pasar UMKM lokal](http://127.0.0.1:5173/). Auth memakai port 3001 dan Catalog 3002. Proxy Vite `/api/catalog/graphql` meneruskan request ke Catalog lokal tanpa membuka CORS ke origin sembarang. `npm run dev` menggunakan konfigurasi lokal yang sudah ada; jangan menjalankan setup ulang untuk sekadar membuka frontend.
+Buka [ZENTA lokal](http://127.0.0.1:5173/). Auth memakai port 3001 dan Catalog 3002. Proxy Vite `/api/catalog/graphql` meneruskan request ke Catalog lokal tanpa membuka CORS ke origin sembarang. `npm run dev` menggunakan konfigurasi lokal yang sudah ada; jangan menjalankan setup ulang untuk sekadar membuka frontend.
 
 Untuk gateway sesi 09 gunakan `npm run dev:session09` lalu `npm run dev:frontend:gateway`. Frontend tetap di port 5173, tetapi login dan GraphQL melalui gateway port 3000; callback Google lokal menjadi `http://127.0.0.1:3000/auth/callback`.
 

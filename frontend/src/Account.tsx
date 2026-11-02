@@ -62,7 +62,7 @@ function SellerStores({ token }: { token: string }) {
 }
 export function AccountProfile({ session, account }: { session: Session; account: ReturnType<typeof useAccountProfile> }) {
   return <section className="profile-page" aria-labelledby="profile-title">
-    <header><span className="eyebrow">AKUN SAYA</span><h1 id="profile-title">Profil Saya</h1><p>Informasi akun yang kamu gunakan di Pasar UMKM.</p></header>
+    <header><span className="eyebrow">AKUN SAYA</span><h1 id="profile-title">Profil Saya</h1><p>Informasi akun yang kamu gunakan di ZENTA.</p></header>
     {account.loading ? <p role="status">Memuat profil…</p> : account.error ? <div role="alert"><p>{account.error}</p><button className="button outline" onClick={account.reload}>Muat ulang profil</button></div> : account.profile && <>
       <div className="profile-identity"><span className="profile-avatar" aria-hidden="true">{account.profile.displayName.slice(0, 1).toLocaleUpperCase("id")}</span><div><h2>{account.profile.displayName}</h2><span className="profile-role">{roleLabel(account.profile.role)}</span></div></div>
       <dl className="profile-fields"><div><dt>Nama</dt><dd>{account.profile.displayName}</dd></div><div><dt>Email Google</dt><dd>{account.profile.email}</dd></div><div><dt>Peran akun</dt><dd>{roleLabel(account.profile.role)}</dd></div><div><dt>ID pengguna</dt><dd>{account.profile.id}</dd></div></dl>

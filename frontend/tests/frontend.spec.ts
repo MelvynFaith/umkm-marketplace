@@ -249,7 +249,7 @@ test('API docs publish actual local-service OpenAPI and SDL contracts', async ({
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');
   expect(await sdl.text()).toContain('myProducts(first: Int = 20');
   await page.goto('/api-docs/');
-  await expect(page.getByRole('heading', { name: 'Jelajahi API Pasar UMKM' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Jelajahi API ZENTA' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Buka Swagger UI', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Buka Apollo Sandbox', exact: true })).toBeVisible();
 });
@@ -288,7 +288,7 @@ test("separate registration and login routes stay clear on desktop and mobile", 
   const account = page.getByRole('navigation', { name: 'Akun', exact: true });
   await account.getByRole('link', { name: 'Daftar', exact: true }).click();
   await expect(page).toHaveURL(/#\/daftar$/);
-  await expect(page).toHaveTitle(/Daftar.*Pasar UMKM/);
+  await expect(page).toHaveTitle(/Daftar.*ZENTA/);
   await expect(page.getByRole('heading', { name: 'Daftar akun', exact: true })).toBeVisible();
   await expect(page.getByText('Akun baru otomatis terdaftar sebagai pembeli.', { exact: false })).toBeVisible();
   await page.screenshot({ path: '.local/registration-desktop.png', fullPage: true });
