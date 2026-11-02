@@ -1,6 +1,6 @@
 import { Pool } from '@neondatabase/serverless';
 import type {
-  CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, RequestedReservationItem,
+  CatalogEnv, CatalogStore, DeleteProductResult, Product, ProductChanges, ProductFilter, ProductInput, RequestedReservationItem,
   ReservationActionResult, ReservationItem, ReserveResult, Shop, StockReservation,
 } from './types.js';
 
@@ -73,9 +73,36 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
         VALUES ($1, $2, $3) ON CONFLICT (owner_user_id) DO NOTHING
         RETURNING id, name, owner_user_id AS "ownerUserId"`, [id, name, ownerUserId]))[0] || null;
     },
+    async createProduct(id: string, ownerUserId: string, input: ProductInput) {
+      return (await database.query<Product>(`INSERT INTO catalog_products
+        (id, shop_id, category, name, price, on_hand, expiry_date, size)
+        SELECT $1, s.id, $4, $5, $6, $7, $8, $9 FROM catalog_shops s
+        WHERE s.id=$2 AND s.owner_user_id=$3
+        RETURNING id, shop_id AS "shopId", category, name, price, on_hand AS "onHand", reserved,
+          to_char(expiry_date, 'YYYY-MM-DD') AS "expiryDate", size`,
+      [id, input.shopId, ownerUserId, input.category, input.name, input.price, input.onHand, input.expiryDate ?? null, input.size ?? null]))[0] || null;
+    },
+    async deleteProduct(id, ownerUserId): Promise<DeleteProductResult> {
+      return database.transaction(async session => {
+        const owned = await session.query<{ id: string }>(`SELECT p.id FROM catalog_products p
+          JOIN catalog_shops s ON s.id=p.shop_id
+          WHERE p.id=$1 AND s.owner_user_id=$2 AND p.deleted_at IS NULL
+          FOR UPDATE OF p`, [id, ownerUserId]);
+        if (!owned.length) return 'forbidden';
+        const active = await session.query<{ has_active_reservation: boolean }>(`SELECT EXISTS (
+          SELECT 1 FROM catalog_reservation_items i
+          JOIN catalog_reservations r ON r.id=i.reservation_id
+          WHERE i.product_id=$1 AND r.status='ACTIVE'
+        ) AS has_active_reservation`, [id]);
+        if (active[0]?.has_active_reservation) return 'active-reservation';
+        const deleted = await session.query<{ id: string }>(`UPDATE catalog_products SET deleted_at=now()
+          WHERE id=$1 AND deleted_at IS NULL RETURNING id`, [id]);
+        return deleted.length ? 'deleted' : 'forbidden';
+      });
+    },
     async list(filter, limit, after, ownerUserId) {
       const values: unknown[] = [after];
-      const where = ['p.id > $1'];
+      const where = ['p.id > $1', 'p.deleted_at IS NULL'];
       if (ownerUserId !== undefined) {
         values.push(ownerUserId);
         where.push(`EXISTS (SELECT 1 FROM catalog_shops s WHERE s.id=p.shop_id AND s.owner_user_id=$${values.length})`);
@@ -89,7 +116,7 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
       return database.query<Product>(`SELECT ${columns} FROM catalog_products p WHERE ${where.join(' AND ')} ORDER BY p.id LIMIT $${values.length}`, values);
     },
     async get(id) {
-      return (await database.query<Product>(`SELECT ${columns} FROM catalog_products p WHERE p.id=$1`, [id]))[0] || null;
+      return (await database.query<Product>(`SELECT ${columns} FROM catalog_products p WHERE p.id=$1 AND p.deleted_at IS NULL`, [id]))[0] || null;
     },
     async shops(ids) {
       return database.query<Shop>('SELECT id, name, owner_user_id AS "ownerUserId" FROM catalog_shops WHERE id=ANY($1::text[])', [[...ids]]);
@@ -105,12 +132,12 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
       values.push(changes.onHand ?? null);
       const stockParam = `$${values.length}`;
       return (await database.query<Product>(`UPDATE catalog_products p SET ${assignments.join(', ')}
-        FROM catalog_shops s WHERE p.id=$1 AND p.shop_id=s.id AND s.owner_user_id=$2
+        FROM catalog_shops s WHERE p.id=$1 AND p.shop_id=s.id AND s.owner_user_id=$2 AND p.deleted_at IS NULL
         AND (${stockParam}::integer IS NULL OR ${stockParam}::integer >= p.reserved) RETURNING ${columns}`, values))[0] || null;
     },
     async updateStock(id, shopId, onHand) {
       return (await database.query<Product>(`UPDATE catalog_products p SET on_hand=$3
-        WHERE p.id=$1 AND p.shop_id=$2 AND $3>=p.reserved RETURNING ${columns}`, [id, shopId, onHand]))[0] || null;
+        WHERE p.id=$1 AND p.shop_id=$2 AND p.deleted_at IS NULL AND $3>=p.reserved RETURNING ${columns}`, [id, shopId, onHand]))[0] || null;
     },
     async reserve(orderId, reservationId, requestedItems, now) {
       try {
@@ -128,7 +155,7 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
           const ids = requestedItems.map(item => item.productId);
           const products = await session.query<Product & { shopOwnerId: string }>(`SELECT ${columns},
             s.owner_user_id AS "shopOwnerId" FROM catalog_products p
-            JOIN catalog_shops s ON s.id=p.shop_id WHERE p.id=ANY($1::text[])`, [ids]);
+            JOIN catalog_shops s ON s.id=p.shop_id WHERE p.id=ANY($1::text[]) AND p.deleted_at IS NULL`, [ids]);
           if (products.length !== requestedItems.length) throw new ReservationFailure('product-not-found');
           if (new Set(products.map(product => product.shopId)).size !== 1) throw new ReservationFailure('multiple-shops');
           const byId = new Map(products.map(product => [product.id, product]));
@@ -147,7 +174,7 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
           const shop = products[0];
           for (const item of items) {
             const updated = await session.query(`UPDATE catalog_products SET reserved=reserved+$2
-              WHERE id=$1 AND on_hand-reserved >= $2 RETURNING id`, [item.productId, item.quantity]);
+              WHERE id=$1 AND deleted_at IS NULL AND on_hand-reserved >= $2 RETURNING id`, [item.productId, item.quantity]);
             if (!updated.length) throw new ReservationFailure('stock-conflict');
           }
           await session.query(`INSERT INTO catalog_reservations
@@ -233,6 +260,7 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
     ['p-2', { id: 'p-2', shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos Laras Katun', price: 75000, onHand: 5, reserved: 0, expiryDate: null, size: 'M' }],
   ]);
   for (const product of options.extraProducts || []) products.set(product.id, { ...product });
+  const deletedProducts = new Set<string>();
   const reservationsById = new Map<string, StockReservation>();
   const reservationsByOrder = new Map<string, StockReservation>();
   function applyReservationStock(reservation: StockReservation, commit: boolean) {
@@ -252,18 +280,35 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
       shops.set(id, shop);
       return { ...shop };
     },
+    async createProduct(id: string, ownerUserId: string, input: ProductInput) {
+      if (shops.get(input.shopId)?.ownerUserId !== ownerUserId) return null;
+      const product: Product = {
+        id, shopId: input.shopId, category: input.category, name: input.name, price: input.price,
+        onHand: input.onHand, reserved: 0, expiryDate: input.expiryDate || null, size: input.size || null,
+      };
+      products.set(id, product);
+      return { ...product };
+    },
+    async deleteProduct(id, ownerUserId): Promise<DeleteProductResult> {
+      const product = products.get(id);
+      if (!product || deletedProducts.has(id) || shops.get(product.shopId)?.ownerUserId !== ownerUserId) return 'forbidden';
+      if ([...reservationsById.values()].some(reservation =>
+        reservation.status === 'ACTIVE' && reservation.items.some(item => item.productId === id))) return 'active-reservation';
+      deletedProducts.add(id);
+      return 'deleted';
+    },
     async list(filter, limit, after, ownerUserId) {
-      return [...products.values()].filter(p => p.id > after &&
+      return [...products.values()].filter(p => !deletedProducts.has(p.id) && p.id > after &&
         (ownerUserId === undefined || shops.get(p.shopId)?.ownerUserId === ownerUserId) &&
         (!filter.category || p.category === filter.category) && (!filter.shopId || p.shopId === filter.shopId) &&
         (filter.minPrice === undefined || p.price >= filter.minPrice) && (filter.maxPrice === undefined || p.price <= filter.maxPrice))
         .sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit).map(p => ({ ...p }));
     },
-    get: async id => products.has(id) ? { ...products.get(id)! } : null,
+    get: async id => products.has(id) && !deletedProducts.has(id) ? { ...products.get(id)! } : null,
     shops: async ids => ids.flatMap(id => shops.has(id) ? [{ ...shops.get(id)! }] : []),
     async update(id, ownerUserId, changes) {
       const product = products.get(id);
-      if (!product || shops.get(product.shopId)?.ownerUserId !== ownerUserId ||
+      if (!product || deletedProducts.has(id) || shops.get(product.shopId)?.ownerUserId !== ownerUserId ||
         (changes.onHand !== undefined && changes.onHand < product.reserved)) return null;
       const updated = { ...product, ...changes };
       products.set(id, updated);
@@ -271,7 +316,7 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
     },
     async updateStock(id, shopId, onHand) {
       const product = products.get(id);
-      if (!product || product.shopId !== shopId || onHand < product.reserved) return null;
+      if (!product || deletedProducts.has(id) || product.shopId !== shopId || onHand < product.reserved) return null;
       product.onHand = onHand;
       return { ...product };
     },
@@ -283,7 +328,7 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
           ? { kind: 'replay', reservation: { ...existing, items: existing.items.map(item => ({ ...item })) } }
           : { kind: 'reservation-conflict' };
       }
-      const selected = requestedItems.map(item => ({ request: item, product: products.get(item.productId) }));
+      const selected = requestedItems.map(item => ({ request: item, product: deletedProducts.has(item.productId) ? undefined : products.get(item.productId) }));
       if (selected.some(item => !item.product)) return { kind: 'product-not-found' };
       const shopIds = new Set(selected.map(item => item.product!.shopId));
       if (shopIds.size !== 1) return { kind: 'multiple-shops' };

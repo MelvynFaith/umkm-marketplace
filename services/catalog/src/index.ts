@@ -34,6 +34,10 @@ function productFields() {
     shop: (p: Product, _args: unknown, context: Context) => context.shops.load(p.shopId),
   };
 }
+function validDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !value.startsWith('0000-') &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+}
 const schema = createSchema<Context>({
   typeDefs,
   resolvers: {
@@ -69,6 +73,43 @@ const schema = createSchema<Context>({
         if (!shop) return fail('CONFLICT', 'Seller sudah memiliki toko');
         return shop;
       },
+      async createProduct(_parent, { input }: { input: {
+        shopId: string; category: Product['category']; name: string; price: number; onHand: number;
+        expiryDate?: string | null; size?: string | null;
+      } }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
+        const name = input.name.trim();
+        if (!name || name.length > 120 || !integer(input.price) || !integer(input.onHand)) {
+          return fail('BAD_USER_INPUT', 'Nama, harga, atau stok produk tidak valid');
+        }
+        let expiryDate: string | undefined;
+        let size: string | undefined;
+        if (input.category === 'FOOD') {
+          if (typeof input.expiryDate !== 'string' || !validDate(input.expiryDate) || input.size !== undefined) {
+            return fail('BAD_USER_INPUT', 'Produk FOOD memerlukan expiryDate dan tidak boleh memiliki size');
+          }
+          expiryDate = input.expiryDate;
+        } else {
+          if (input.expiryDate !== undefined || typeof input.size !== 'string' || !input.size.trim() || input.size.length > 20) {
+            return fail('BAD_USER_INPUT', 'Produk CLOTHING memerlukan size maksimal 20 karakter dan tidak boleh memiliki expiryDate');
+          }
+          size = input.size.trim();
+        }
+        const product = await ctx.store.createProduct(crypto.randomUUID(), ctx.identity.sub, {
+          shopId: input.shopId, category: input.category, name, price: input.price, onHand: input.onHand, expiryDate, size,
+        });
+        if (!product) return fail('FORBIDDEN', 'Toko tidak dapat diakses');
+        return product;
+      },
+      async deleteProduct(_parent, { id }: { id: string }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
+        const result = await ctx.store.deleteProduct(id, ctx.identity.sub);
+        if (result === 'forbidden') return fail('FORBIDDEN', 'Produk tidak dapat diakses');
+        if (result === 'active-reservation') return fail('RESERVATION_CONFLICT', 'Produk memiliki reservasi aktif');
+        return true;
+      },
       async updateProduct(_parent, { input }: { input: { id: string } & ProductChanges }, ctx) {
         if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
         if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
@@ -83,9 +124,7 @@ const schema = createSchema<Context>({
         }
         if ((changes.price !== undefined && !integer(changes.price)) || (changes.onHand !== undefined && !integer(changes.onHand))) return fail('BAD_USER_INPUT', 'Harga dan stok harus integer nonnegatif');
         if (changes.onHand !== undefined && changes.onHand < product.reserved) return fail('STOCK_CONFLICT', 'Stok tidak boleh kurang dari reserved');
-        if (changes.expiryDate !== undefined && (product.category !== 'FOOD' || !/^\d{4}-\d{2}-\d{2}$/.test(changes.expiryDate) ||
-          changes.expiryDate.startsWith('0000-') ||
-          !Number.isFinite(Date.parse(changes.expiryDate)) || new Date(changes.expiryDate).toISOString().slice(0, 10) !== changes.expiryDate)) return fail('BAD_USER_INPUT', 'expiryDate hanya untuk makanan dan harus tanggal valid');
+        if (changes.expiryDate !== undefined && (product.category !== 'FOOD' || !validDate(changes.expiryDate))) return fail('BAD_USER_INPUT', 'expiryDate hanya untuk makanan dan harus tanggal valid');
         if (changes.size !== undefined && (product.category !== 'CLOTHING' || !changes.size.trim() || changes.size.length > 20)) return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
         const updated = await ctx.store.update(id, ctx.identity.sub, changes);
         if (!updated) return fail('STOCK_CONFLICT', 'Produk berubah; ulangi permintaan');
