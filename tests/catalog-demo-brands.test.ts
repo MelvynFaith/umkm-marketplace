@@ -25,3 +25,21 @@ test('fictional demo branding migration is repeatable and preserves inventory, o
     assert.deepEqual((await db.query<DemoRow>(query)).rows, after);
   } finally { await db.close(); }
 });
+
+
+test('demo assortment provides ten products per category and preserves existing inventory on replay', async () => {
+  const db = new PGlite();
+  try {
+    for (const file of ['001_catalog.sql', '002_demo_brand_names.sql', '003_demo_catalog_assortment.sql']) {
+      await db.exec(await readFile(`services/catalog/migrations/${file}`, 'utf8'));
+    }
+    const counts = (await db.query('SELECT category,count(*)::int AS total FROM catalog_products GROUP BY category ORDER BY category')).rows;
+    assert.deepEqual(counts, [{ category: 'CLOTHING', total: 10 }, { category: 'FOOD', total: 10 }]);
+    await db.exec("UPDATE catalog_products SET name='Seller edited assortment',price=42000,on_hand=18,reserved=2 WHERE id='demo-food-01'");
+    const query = 'SELECT * FROM catalog_products ORDER BY id';
+    const before = (await db.query(query)).rows;
+    await db.exec(await readFile('services/catalog/migrations/003_demo_catalog_assortment.sql', 'utf8'));
+    assert.deepEqual((await db.query(query)).rows, before);
+    assert.equal((await db.query<{ total: number }>("SELECT count(*)::int AS total FROM catalog_products WHERE (category='FOOD' AND expiry_date IS NOT NULL AND size IS NULL) OR (category='CLOTHING' AND expiry_date IS NULL AND size IS NOT NULL)")).rows[0].total, 20);
+  } finally { await db.close(); }
+});

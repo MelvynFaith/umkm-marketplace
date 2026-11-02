@@ -388,3 +388,22 @@ test('product detail shows real shop products, accessible image zoom and respons
   await expect(page.locator('.product-facts')).toContainText('Ukuran');
   await expect(page.locator('.product-facts')).not.toContainText('Tanggal kedaluwarsa');
 });
+
+test('detail category breadcrumb opens a filtered catalog and survives refresh for both categories', async ({ page }) => {
+  for (const [id, label, path, product] of [
+    ['p-1', 'Makanan', '/kategori/makanan', 'Kopi Rumpun Arabika 200 g'],
+    ['p-2', 'Pakaian', '/kategori/pakaian', 'Kaos Laras Katun'],
+  ]) {
+    await page.goto(`/#/produk/${id}`);
+    await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`#${path}$`));
+    await expect(page.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.product-card')).toHaveCount(1);
+    await expect(page.locator('.product-card')).toContainText(product);
+    await page.reload();
+    await expect(page.locator('.product-card')).toHaveCount(1);
+    await expect(page.locator('.product-card')).toContainText(product);
+    await page.getByRole('button', { name: 'Semua Produk', exact: true }).click();
+    await expect(page.locator('.product-card')).toHaveCount(2);
+  }
+});

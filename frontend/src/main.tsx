@@ -282,12 +282,14 @@ function useProducts(token?: string) {
 function Catalog({
   search,
   clearSearch,
+  initialCategory = "ALL",
 }: {
   search: string;
   clearSearch: () => void;
+  initialCategory?: string;
 }) {
   const { products, loading, error, reload } = useProducts();
-  const [category, setCategory] = useState("ALL"),
+  const [category, setCategory] = useState(initialCategory),
     [sort, setSort] = useState("default"),
     [visible, setVisible] = useState(8);
   useEffect(() => setVisible(8), [category, sort, search]);
@@ -469,7 +471,7 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
       <nav className="breadcrumb" aria-label="Breadcrumb">
         <a href="#/">Katalog</a>
         <span>/</span>
-        <span>{categoryLabel(product.category)}</span>
+        <a href={product.category === "FOOD" ? "#/kategori/makanan" : "#/kategori/pakaian"}>{categoryLabel(product.category)}</a>
         <span>/</span>
         <span>{product.name}</span>
       </nav>
@@ -483,7 +485,7 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
             <figcaption className="image-caption">Gambar ilustrasi · merek demo fiktif</figcaption>
           </figure>
           <div className="detail-info">
-            <span className="detail-category">{categoryLabel(product.category)}</span>
+            <a className="detail-category" href={product.category === "FOOD" ? "#/kategori/makanan" : "#/kategori/pakaian"}>{categoryLabel(product.category)}</a>
             <h1>{product.name}</h1>
             <button className="detail-shop" onClick={() => document.getElementById('informasi-toko')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icon name="bag" size={18} />{product.shop.name}<Icon name="arrow" size={14} /></button>
             <div className="detail-price-panel"><span>Harga produk</span><p className="detail-price">{rupiah(product.price)}</p></div>
@@ -1056,6 +1058,8 @@ function App() {
     route = useRoute();
   const [search, setSearch] = useState(""),
     [draftSearch, setDraftSearch] = useState("");
+  const categoryRoute = route === "/kategori/makanan" ? "FOOD" : route === "/kategori/pakaian" ? "CLOTHING" : undefined;
+  useEffect(() => { if (categoryRoute) { setSearch(""); setDraftSearch(""); } }, [categoryRoute]);
   const seller = auth.session?.role === "seller";
   useEffect(() => {
     document.title = `${route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · Pasar UMKM`;
@@ -1146,7 +1150,7 @@ function App() {
       </header>
       <div className="nav-border">
         <nav className="container main-nav" aria-label="Navigasi utama">
-          <a href="#/" className={route === "/" ? "active" : ""}>
+          <a href="#/" className={route === "/" || categoryRoute ? "active" : ""}>
             <Icon name="grid" size={16} />
             Katalog Produk
           </a>
@@ -1177,9 +1181,11 @@ function App() {
             </button>
           </div>
         )}
-        {route === "/" ? (
+        {route === "/" || categoryRoute ? (
           <Catalog
-            search={search}
+            key={route}
+            initialCategory={categoryRoute}
+            search={categoryRoute ? "" : search}
             clearSearch={() => {
               setSearch("");
               setDraftSearch("");

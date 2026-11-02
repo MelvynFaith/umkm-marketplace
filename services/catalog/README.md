@@ -55,3 +55,7 @@ PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}`. Scope y
 ## Batas Tahap Ini
 
 FR-CAT-02 baru mencakup update, belum pembuatan/penghapusan produk. Pembuatan toko, akun persisten, operasi reserve/commit/release, checkout, worker event, gateway publik, dan frontend dikerjakan berikutnya. Field reserved disediakan untuk kontrak data, tetapi tahap ini tidak mengklaim proses reservasi sudah tersedia. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
+
+## Data contoh tambahan
+
+Migrasi `003_demo_catalog_assortment.sql` menambahkan 18 produk fiktif sehingga tersedia 10 Makanan dan 10 Pakaian pada database demo awal. Jalankan `npm run db:migrate` untuk penyimpanan PostgreSQL. Migrasi dapat diulang tanpa menimpa nama, harga, stok, atau reservasi yang sudah diubah seller. Mode memory untuk tes tetap memakai dua fixture awal. Produk tambahan memakai ilustrasi pengganti sampai gambar produknya tersedia. Jumlah 10 adalah data demo, bukan batas jumlah produk dalam kontrak API.
