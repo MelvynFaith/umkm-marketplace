@@ -17,7 +17,7 @@ import {
   type Product,
 } from "./api";
 import { useAuth } from "./auth";
-import { AccountMenu, AccountProfile, useAccountProfile } from "./Account";
+import { AccountMenu, AccountProfile, roleLabel, useAccountProfile } from "./Account";
 import { SellerApplication, AdminApplications } from './onboarding';
 import { HeroCarousel } from "./HeroCarousel";
 import "./styles.css";
@@ -559,11 +559,11 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
           <>
             <Notice>
               Kamu sudah masuk sebagai{" "}
-              {auth.session.role === "seller" ? "seller" : "pengguna"}.
+              {roleLabel(auth.session.role).toLocaleLowerCase("id")}.
             </Notice>
             <a
               className="button"
-              href={auth.session.role === "seller" ? "#/seller" : "#/"}
+              href={auth.session.role === "admin" ? "#/admin" : auth.session.role === "seller" ? "#/seller" : "#/"}
             >
               Lanjutkan <Icon name="arrow" size={17} />
             </a>
