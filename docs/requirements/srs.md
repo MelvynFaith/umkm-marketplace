@@ -53,7 +53,7 @@ Output akhir adalah satu laporan gabungan per sistem dalam format jurnal ilmiah,
 | Prototipe | Kode tersedia untuk lingkungan lokal saja, belum di-deploy |
 | Belum | Belum ada kode |
 
-Kolom Implementasi diperiksa terhadap kode `main` pada 2026-10-30. Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Won't untuk saat ini).
+Kolom Implementasi diperiksa terhadap kode `main` pada 2026-11-02. Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Won't untuk saat ini).
 
 ### 1.5 Fokus Sesi 09
 
@@ -181,11 +181,11 @@ Topik mewajibkan GraphQL sebagai protokol, bukan library tertentu. Implementasi 
 | FR-AUTH-02 | Setelah login, Auth Service menerbitkan JWT access token berisi ID pengguna, role, dan scope | M | Draft | Ada |
 | FR-AUTH-03 | Sistem mendukung role `buyer`, `seller`, dan `admin` | M | Draft | Ada (role dari konfigurasi server) |
 | FR-AUTH-04 | Auth Service menyediakan endpoint JWKS agar service lain dapat memverifikasi token | S | Draft | Ada |
-| FR-AUTH-05 | Auth Service menerbitkan token OAuth2 Client Credentials untuk komunikasi antar service | S | Draft | Sebagian (hanya scope `read:catalog`) |
-| FR-AUTH-06 | Auth menyimpan pengguna di database miliknya. Login Google pertama membuat pengguna dengan role `buyer` | M | Draft | Belum (registry masih JSON di konfigurasi) |
-| FR-AUTH-07 | Pembeli mengajukan diri menjadi seller dengan data toko. Satu pengguna memiliki paling banyak satu pengajuan aktif | M | Draft | Belum |
-| FR-AUTH-08 | Admin melihat, menyetujui, atau menolak pengajuan seller, serta menangguhkan pengguna. Perubahan role berlaku pada token berikutnya | M | Draft | Belum |
-| FR-AUTH-09 | Admin pertama ditetapkan lewat konfigurasi server (daftar Google subject), bukan lewat request | M | Draft | Sebagian (registry JSON) |
+| FR-AUTH-05 | Auth Service menerbitkan token OAuth2 Client Credentials untuk komunikasi antar service | S | Draft | Ada (`read:catalog`; `reserve:stock`/`commit:stock`/`release:stock` hanya untuk client `order-service`) |
+| FR-AUTH-06 | Auth menyimpan pengguna di database miliknya. Login Google pertama membuat pengguna dengan role `buyer` | M | Draft | Ada (database Auth di Neon) |
+| FR-AUTH-07 | Pembeli mengajukan diri menjadi seller dengan data toko. Satu pengguna memiliki paling banyak satu pengajuan aktif | M | Draft | Ada |
+| FR-AUTH-08 | Admin melihat, menyetujui, atau menolak pengajuan seller, serta menangguhkan pengguna. Perubahan role berlaku pada token berikutnya | M | Draft | Ada (termasuk reactivate) |
+| FR-AUTH-09 | Admin pertama ditetapkan lewat konfigurasi server (daftar Google subject), bukan lewat request | M | Draft | Ada (`ADMIN_GOOGLE_SUBJECTS`) |
 
 Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md).
 
@@ -248,7 +248,7 @@ Frontend adalah klien API yang sama dengan klien lain. Frontend tidak memiliki a
 | FR-UI-02 | Pengguna login dengan Google; token disimpan di memory, bukan `localStorage` | M | Draft | Ada |
 | FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Sebagian (ubah produk) |
 | FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman Midtrans, melihat status order, dan mengonfirmasi pesanan diterima | M | Draft | Belum |
-| FR-UI-05 | Admin meninjau pengajuan seller dan mengelola API key partner | S | Draft | Belum |
+| FR-UI-05 | Admin meninjau pengajuan seller dan mengelola API key partner | S | Draft | Sebagian (pengajuan seller dan suspend/reactivate; API key partner belum) |
 | FR-UI-06 | Halaman dokumentasi API interaktif (Swagger UI dan Apollo Sandbox) | S | Draft | Ada |
 
 ## 6. Kebutuhan Non-Fungsional (NFR)
@@ -261,14 +261,14 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 |---|---|---|---|---|
 | NFR-SEC-01 | Hanya API Gateway yang dapat diakses publik; service lain hanya menerima trafik dari gateway atau jaringan internal | M | Draft | Ada untuk Auth/Catalog (gateway online; ingress dan preview backend ditutup) |
 | NFR-SEC-02 | JWT ditandatangani RS256, masa berlaku pendek (draf: 15 menit), divalidasi di gateway dan di tiap service | M | Draft | Ada |
-| NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Draft | Sebagian (Catalog) |
+| NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Draft | Sebagian (Auth, Catalog, Order) |
 | NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Draft | Sebagian (rotasi dan pencabutan lewat konfigurasi) |
 | NFR-SEC-05 | Webhook pembayaran diproses hanya jika signature valid | M | Draft | Belum |
 | NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Draft | Sebagian (TLS ada; database production dan lokal masih sama) |
 | NFR-SEC-07 | GraphQL dibatasi depth dan complexity; introspection tetap aktif; mutation memerlukan scope `write:catalog` | M | Draft | Ada |
 | NFR-SEC-08 | Secret hanya disimpan di environment variable atau secret store platform | M | Draft | Ada |
 | NFR-SEC-09 | mTLS antar service didemonstrasikan di Docker Compose atau dibahas sebagai rancangan | C | Draft | Belum |
-| NFR-SEC-10 | Data pribadi minimal: sistem hanya menyimpan Google subject, email, dan nama tampilan. Email tidak muncul di log, respons publik, atau event | M | Draft | Sebagian (tidak ada penyimpanan pengguna) |
+| NFR-SEC-10 | Data pribadi minimal: sistem hanya menyimpan Google subject, email, dan nama tampilan. Email tidak muncul di log, respons publik, atau event | M | Draft | Sebagian (Auth menyimpan subject, email dan nama tampilan; event Order tanpa email; audit log belum) |
 | NFR-SEC-11 | Sebelum repository dibuat publik, seluruh riwayat Git lolos [pemeriksaan publikasi](../project/publication-checklist.md) | M | Draft | Belum |
 
 ### 6.2 Performa (PERF)
@@ -296,15 +296,15 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-API-01 | API REST memenuhi Richardson Maturity Model Level 2: resource jamak, HTTP method sesuai makna, status code akurat | M | Draft | Sebagian (Auth) |
-| NFR-API-02 | Error memakai format JSON yang konsisten di semua service, termasuk `404` untuk path tidak dikenal di gateway | M | Draft | Sebagian (Auth, Catalog, gateway) |
+| NFR-API-01 | API REST memenuhi Richardson Maturity Model Level 2: resource jamak, HTTP method sesuai makna, status code akurat | M | Draft | Sebagian (Auth, Order) |
+| NFR-API-02 | Error memakai format JSON yang konsisten di semua service, termasuk `404` untuk path tidak dikenal di gateway | M | Draft | Sebagian (Auth, Catalog, Order, gateway) |
 | NFR-API-03 | Kontrak API ditulis sebelum implementasi (contract-first) | S | Draft | Sebagian |
 
 ### 6.5 Dokumentasi (DOC)
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Draft | Sebagian (Auth; kontrak Order tanpa implementasi) |
+| NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Draft | Sebagian (Auth; Order sebagian diimplementasikan; Payment belum) |
 | NFR-DOC-02 | Skema GraphQL (SDL) beserta contoh query dan mutation | M | Draft | Sebagian (SDL dan koleksi Postman) |
 | NFR-DOC-03 | README berisi cara akses sistem, daftar endpoint, dan cara autentikasi | M | Draft | Sebagian |
 | NFR-DOC-04 | Daftar environment variable untuk penguji dengan nilai placeholder | M | Draft | Sebagian |
@@ -315,17 +315,17 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
 | NFR-OBS-01 | Setiap service menyediakan endpoint health check | M | Draft | Ada |
-| NFR-OBS-02 | Log terstruktur dengan correlation ID yang diteruskan dari gateway ke service dan event | S | Draft | Sebagian (gateway) |
+| NFR-OBS-02 | Log terstruktur dengan correlation ID yang diteruskan dari gateway ke service dan event | S | Draft | Sebagian (gateway; Order meneruskan correlation ID ke Catalog dan event) |
 | NFR-OBS-03 | Pemantauan ketersediaan dan error API (lab 12) | S | Draft | Belum |
 
 ### 6.7 Testabilitas (TEST)
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Draft | Sebagian (Auth, Catalog, gateway, frontend) |
+| NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Draft | Sebagian (Auth, Catalog, Order, gateway, frontend) |
 | NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (data demo lokal) |
 | NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Draft | Belum |
-| NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Belum |
+| NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Sebagian (test baru mencantumkan ID kebutuhan) |
 
 ## 7. Alur Utama (Use Case)
 
@@ -503,4 +503,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-10-30 | 0.4 | Tambah kebutuhan gateway sesi 09 dan traceability tanpa mengganti ID SRS; bedakan tugas rancangan dari kandidat implementasi lokal; perjelas batas retry NFR-REL-02 dan pertanyaan integrasi Q-11. Semua rincian baru menunggu review kelompok |
 | 2026-10-30 | 0.5 | Tambah gambaran sistem, glosarium, alur utama, model data, antarmuka eksternal, dan kolom Implementasi. Tambah C-11, FR-AUTH-06 sampai 09, FR-ORD-09/10, FR-UI-01 sampai 06, NFR-SEC-10/11, NFR-REL-06, NFR-TEST-04, Q-12/13. FR-ORD-04 `Changed`: tambah status `SHIPPED`. Frontend masuk lingkup. Semua usulan baru menunggu review kelompok |
 | 2026-10-30 | 0.6 | ADR-0006 Accepted dengan detail implementasi Workers. NFR-REL-03/04/05 menjadi `Accepted`; Q-09 terjawab |
-| 2026-11-02 | 0.7 | Kolom Implementasi Order: FR-ORD-02/03/05/07/08 `Prototipe`, NFR-REL-03/05 `Sebagian` (checkout dan pembacaan order lokal dengan mock Catalog). Status kesepakatan tidak berubah |
+| 2026-11-02 | 0.7 | Kolom Implementasi diperiksa ulang terhadap `main`. Order: FR-ORD-02/03/05/07/08 `Prototipe`, NFR-REL-03/05 `Sebagian` (checkout dan pembacaan order lokal dengan mock Catalog). Auth: FR-AUTH-05 sampai 09 `Ada` (database pengguna, pengajuan seller, administrasi, scope reservasi). FR-UI-05, NFR-SEC-03/10, NFR-API-01/02, NFR-DOC-01, NFR-OBS-02 dan NFR-TEST-01/04 diperbarui. Status kesepakatan tidak berubah |

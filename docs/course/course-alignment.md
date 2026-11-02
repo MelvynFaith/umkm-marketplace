@@ -2,7 +2,7 @@
 
 Dokumen ini memetakan materi [Web Service](https://webservice.philipus.my.id/) yang sudah diajarkan ke keputusan proyek. Tujuannya memastikan proyek tetap relevan dengan mata kuliah dan memudahkan penulisan laporan.
 
-**Terakhir ditinjau:** 2026-10-30 (sesi 09 dan lab 09 sudah terbit; lab 10 sampai 14 belum terbit).
+**Terakhir ditinjau:** 2026-11-02 (sesi 10 dan lab 09 sudah terbit; lab 10 sampai 14 belum terbit).
 
 ## Sesi Kuliah
 
@@ -17,6 +17,7 @@ Dokumen ini memetakan materi [Web Service](https://webservice.philipus.my.id/) y
 | [07](https://webservice.philipus.my.id/kuliah/sesi-07) | Perbandingan arsitektur, kerangka 4 pertanyaan | Kerangka wajib untuk justifikasi protokol di laporan 4.3 | C-06, [ADR-0003](../architecture/adr/0003-katalog-graphql.md) |
 | [08](https://webservice.philipus.my.id/kuliah/sesi-08) | OAuth2, API key, mTLS, kick-off proyek | Authorization Code + PKCE, Client Credentials, API key partner, mTLS opsional | NFR-SEC-*, [rancangan keamanan](../security/rancangan-keamanan-awal.md) |
 | [09](https://webservice.philipus.my.id/kuliah/sesi-09) | API gateway & reverse proxy: routing, rate limit, autentikasi di tepi, aggregation, BFF, risiko SPOF | Gateway tipis di depan semua service; service tetap memverifikasi token dan izin per data | [rancangan gateway](../architecture/gateway-design.md), [ADR-0008](../architecture/adr/0008-session-09-gateway.md) |
+| [10](https://webservice.philipus.my.id/kuliah/sesi-10) | Arsitektur microservices: kapan memecah monolith, database per service, service discovery, load balancing dengan health check, circuit breaker (timeout, retry, fallback) | Database Neon terpisah per service; discovery lewat nama service binding dan load balancing oleh platform; health check tiap service. Saat Catalog tidak tersedia, Order memakai timeout 3 detik dan fallback `503 CATALOG_UNAVAILABLE` yang aman diulang dengan `Idempotency-Key`; circuit breaker belum ada. Jika order gagal disimpan setelah stok direservasi, Order melepas reservasi (kompensasi) | NFR-REL-01/03/06, NFR-OBS-01, [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md), [Order](../../services/order/README.md) |
 
 ### Kerangka 4 Pertanyaan (Sesi 07)
 
