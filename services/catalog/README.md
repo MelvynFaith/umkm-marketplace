@@ -146,3 +146,5 @@ Penyimpanan memory menyediakan `shop-d` dengan `p-1` (Kopi Rumpun Arabika 200 g)
 File [`.dev.vars.example`](.dev.vars.example) hanya memuat nilai lokal publik dan placeholder tanpa partner key. Untuk konfigurasi demo yang berfungsi, gunakan `npm run setup` agar secret acak dibuat secara lokal dan tidak perlu ditempelkan ke repository.
 
 Pengukuran p95 query lokal, metode, dan keterbatasan profil uji dicatat pada [laporan performa Catalog](../../docs/project/catalog-performance.md). Untuk mengulangnya, jalankan `npm run dev:catalog` lalu `npm run catalog:perf`; script hanya menerima Worker lokal dengan storage memory.
+
+Langkah persiapan migrasi, Cron expiry, dan isolasi ingress (belum dieksekusi) dicatat pada [persiapan deployment Catalog](../../docs/project/catalog-deployment-prep.md).
