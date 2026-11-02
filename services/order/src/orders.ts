@@ -1,0 +1,113 @@
+import type { Database, Query } from './database.js';
+import type { OrderItemInput, Reservation } from './catalog.js';
+
+export type OrderStatus = 'PENDING_PAYMENT' | 'PAID' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
+export const orderStatuses: OrderStatus[] = ['PENDING_PAYMENT', 'PAID', 'SHIPPED', 'COMPLETED', 'CANCELLED', 'EXPIRED'];
+export interface OrderRecord {
+  id: string; status: OrderStatus; buyerId: string; shopId: string; sellerId: string;
+  items: { productId: string; name: string; unitPrice: number; quantity: number; subtotal: number }[];
+  totalAmount: number; currency: 'IDR'; expiresAt: string; createdAt: string; updatedAt: string;
+  paidAt: string | null; shippedAt: string | null; completedAt: string | null; cancelledAt: string | null;
+  cancellationReason: 'BUYER_CANCELLED' | 'PAYMENT_FAILED' | null; requiresReconciliation: boolean;
+}
+export type Claim =
+  | { kind: 'start'; orderId: string }
+  | { kind: 'replay'; orderId: string }
+  | { kind: 'conflict' }
+  | { kind: 'busy' };
+export interface Page { orders: OrderRecord[]; nextCursor: string | null }
+
+// A claim is held this long; a worker that dies mid-checkout frees the key for a retry after it.
+const leaseSeconds = 30;
+const iso = (column: string) => `to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const orderColumns = `id, status, buyer_id AS "buyerId", shop_id AS "shopId", seller_id AS "sellerId",
+  total_amount AS "totalAmount", currency, ${iso('expires_at')} AS "expiresAt", ${iso('created_at')} AS "createdAt",
+  ${iso('updated_at')} AS "updatedAt", ${iso('paid_at')} AS "paidAt", ${iso('shipped_at')} AS "shippedAt",
+  ${iso('completed_at')} AS "completedAt", ${iso('cancelled_at')} AS "cancelledAt",
+  cancellation_reason AS "cancellationReason", requires_reconciliation AS "requiresReconciliation"`;
+
+export async function requestHash(items: OrderItemInput[]): Promise<string> {
+  // Item order does not change the request: Catalog reserves the same set either way.
+  const normalized = JSON.stringify([...items].sort((a, b) => a.productId < b.productId ? -1 : 1).map(i => [i.productId, i.quantity]));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function createOrders(db: Database) {
+  async function withItems(tx: Query, rows: Omit<OrderRecord, 'items'>[]): Promise<OrderRecord[]> {
+    if (!rows.length) return [];
+    const items = (await tx.query(`SELECT order_id AS "orderId", product_id AS "productId", name, unit_price AS "unitPrice", quantity, subtotal
+      FROM order_items WHERE order_id = ANY($1::uuid[]) ORDER BY product_id`, [rows.map(row => row.id)])).rows;
+    return rows.map(row => ({ ...row, items: items.filter(item => item.orderId === row.id).map(({ orderId: _, ...item }) => item) }));
+  }
+  return {
+    async claim(buyerId: string, key: string, hash: string): Promise<Claim> {
+      const inserted = await db.query(`INSERT INTO order_idempotency_keys(buyer_id, idempotency_key, request_hash, order_id, locked_until)
+        VALUES($1, $2, $3, $4, now() + make_interval(secs => $5)) ON CONFLICT DO NOTHING RETURNING order_id AS "orderId"`,
+      [buyerId, key, hash, crypto.randomUUID(), leaseSeconds]);
+      if (inserted.rows[0]) return { kind: 'start', orderId: inserted.rows[0].orderId };
+      const existing = (await db.query(`SELECT request_hash AS hash, order_id AS "orderId", state
+        FROM order_idempotency_keys WHERE buyer_id = $1 AND idempotency_key = $2`, [buyerId, key])).rows[0];
+      if (!existing) return { kind: 'busy' };
+      if (existing.hash !== hash) return { kind: 'conflict' };
+      if (existing.state === 'COMPLETED') return { kind: 'replay', orderId: existing.orderId };
+      // Take over an abandoned claim; the same orderId makes Catalog replay the same reservation.
+      const taken = await db.query(`UPDATE order_idempotency_keys SET locked_until = now() + make_interval(secs => $3)
+        WHERE buyer_id = $1 AND idempotency_key = $2 AND state = 'IN_PROGRESS' AND locked_until < now() RETURNING order_id AS "orderId"`,
+      [buyerId, key, leaseSeconds]);
+      return taken.rows[0] ? { kind: 'start', orderId: taken.rows[0].orderId } : { kind: 'busy' };
+    },
+    // Lets the next retry with this key start at once instead of waiting for the lease.
+    async unlock(buyerId: string, key: string) {
+      await db.query(`UPDATE order_idempotency_keys SET locked_until = now()
+        WHERE buyer_id = $1 AND idempotency_key = $2 AND state = 'IN_PROGRESS'`, [buyerId, key]);
+    },
+    // Used when no reservation is held for this attempt, so a retry may start over with a new orderId.
+    async forget(buyerId: string, key: string) {
+      await db.query(`DELETE FROM order_idempotency_keys WHERE buyer_id = $1 AND idempotency_key = $2 AND state = 'IN_PROGRESS'`, [buyerId, key]);
+    },
+    async create(buyerId: string, key: string, reservation: Reservation, correlationId: string): Promise<OrderRecord> {
+      return db.transaction(async tx => {
+        await tx.query(`INSERT INTO order_orders(id, buyer_id, shop_id, seller_id, reservation_id, total_amount, expires_at, commit_deadline)
+          VALUES($1, $2, $3, $4, $5, $6, $7, $8)`, [reservation.orderId, buyerId, reservation.shopId, reservation.shopOwnerId,
+          reservation.reservationId, reservation.totalAmount, reservation.expiresAt, reservation.commitDeadline]);
+        for (const item of reservation.items) {
+          await tx.query(`INSERT INTO order_items(order_id, product_id, name, unit_price, quantity, subtotal) VALUES($1, $2, $3, $4, $5, $6)`,
+            [reservation.orderId, item.productId, item.name, item.unitPrice, item.quantity, item.subtotal]);
+        }
+        const row = (await tx.query(`SELECT ${orderColumns} FROM order_orders WHERE id = $1`, [reservation.orderId])).rows[0];
+        const [order] = await withItems(tx, [row]);
+        const eventId = crypto.randomUUID();
+        const event = {
+          eventId, type: 'order.created', version: 1, occurredAt: order.createdAt, correlationId, producer: 'order-service',
+          aggregateId: order.id, aggregateVersion: 1, data: {
+            orderId: order.id, buyerId, shopId: order.shopId, reservationId: reservation.reservationId,
+            items: order.items, totalAmount: order.totalAmount, currency: order.currency, expiresAt: order.expiresAt,
+          },
+        };
+        await tx.query(`INSERT INTO order_outbox(event_id, event_type, aggregate_id, payload) VALUES($1, 'order.created', $2, $3)`,
+          [eventId, order.id, JSON.stringify(event)]);
+        const completed = await tx.query(`UPDATE order_idempotency_keys SET state = 'COMPLETED'
+          WHERE buyer_id = $1 AND idempotency_key = $2 AND order_id = $3 AND state = 'IN_PROGRESS' RETURNING order_id`, [buyerId, key, order.id]);
+        if (!completed.rows[0]) throw new Error('IDEMPOTENCY_CLAIM_LOST');
+        return order;
+      });
+    },
+    async get(id: string): Promise<OrderRecord | undefined> {
+      const row = (await db.query(`SELECT ${orderColumns} FROM order_orders WHERE id = $1`, [id])).rows[0];
+      return row ? (await withItems(db, [row]))[0] : undefined;
+    },
+    // Ownership is part of the WHERE clause, so filtering happens before pagination (FR-ORD-05).
+    async list(owner: { column: 'buyer_id' | 'seller_id'; id: string }, filter: { status?: OrderStatus; limit: number; after?: [string, string] }): Promise<Page> {
+      const rows = (await db.query(`SELECT ${orderColumns}, to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
+        FROM order_orders WHERE ${owner.column} = $1 AND ($2::text IS NULL OR status = $2)
+          AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
+        ORDER BY created_at DESC, id DESC LIMIT $5`,
+      [owner.id, filter.status ?? null, filter.after?.[0] ?? null, filter.after?.[1] ?? null, filter.limit + 1])).rows;
+      const page = rows.slice(0, filter.limit);
+      const last = page.at(-1);
+      const nextCursor = rows.length > filter.limit && last ? JSON.stringify([last.cursorAt, last.id]) : null;
+      return { orders: await withItems(db, page.map(({ cursorAt: _, ...row }) => row)), nextCursor };
+    },
+  };
+}

@@ -1,11 +1,68 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { verifyToken, type Identity, type SecurityEnv } from '../../../packages/security/src/index.js';
+import { bindingCatalog, CatalogUnavailable, type Catalog, type CatalogBindings, type OrderItemInput } from './catalog.js';
+import { postgresDatabase, type Database } from './database.js';
+import { createOrders, orderStatuses, requestHash, type OrderRecord, type OrderStatus } from './orders.js';
 
-export interface OrderEnv {
+// Business routes report 503 until JWT, database and Catalog settings exist, so the health-only deployment keeps working.
+export interface OrderEnv extends Partial<SecurityEnv>, CatalogBindings {
   APP_ENV: 'development' | 'test' | 'production';
+  ORDER_DATABASE_URL?: string;
 }
+export interface OrderDependencies { database?: Database; catalog?: Catalog }
 interface Variables { correlationId: string }
+type OrderContext = Context<{ Bindings: OrderEnv; Variables: Variables }>;
+class OrderError extends Error {
+  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, readonly code: string, message: string) { super(message); }
+}
+const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 
-export function createOrderApp() {
+function links(order: OrderRecord, identity: Identity) {
+  const self = `/orders/${order.id}`;
+  const result: Record<string, { href: string; method: 'GET' | 'POST' }> = { self: { href: self, method: 'GET' } };
+  const buyer = identity.role === 'buyer';
+  if (buyer && order.status === 'PENDING_PAYMENT') {
+    result.pay = { href: `/payments?orderId=${order.id}`, method: 'GET' };
+    result.cancel = { href: `${self}/cancel`, method: 'POST' };
+  }
+  if (identity.role === 'seller' && order.status === 'PAID') result.ship = { href: `${self}/ship`, method: 'POST' };
+  if (buyer && order.status === 'SHIPPED') result.complete = { href: `${self}/complete`, method: 'POST' };
+  return result;
+}
+// sellerId stays internal; the contract exposes the shop, not the owner's account ID.
+function present(order: OrderRecord, identity: Identity) {
+  const { sellerId: _, ...visible } = order;
+  return { ...visible, _links: links(order, identity) };
+}
+function visibleTo(order: OrderRecord | undefined, identity: Identity): order is OrderRecord {
+  return !!order && ((identity.role === 'buyer' && order.buyerId === identity.sub) || (identity.role === 'seller' && order.sellerId === identity.sub));
+}
+function parseItems(body: unknown): OrderItemInput[] {
+  const invalid = () => new OrderError(400, 'BAD_REQUEST', 'Body order tidak valid');
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => key !== 'items')) throw invalid();
+  const items = (body as { items?: unknown }).items;
+  if (!Array.isArray(items) || items.length < 1 || items.length > 20) throw invalid();
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => key !== 'productId' && key !== 'quantity')) throw invalid();
+    const { productId, quantity } = item as Record<string, unknown>;
+    if (typeof productId !== 'string' || productId.length < 1 || productId.length > 100 || seen.has(productId)) throw invalid();
+    if (!Number.isInteger(quantity) || (quantity as number) < 1 || (quantity as number) > 100) throw invalid();
+    seen.add(productId);
+  }
+  return items.map(({ productId, quantity }) => ({ productId, quantity }));
+}
+function parseCursor(value: string): [string, string] {
+  try {
+    const decoded = JSON.parse(atob(value.replaceAll('-', '+').replaceAll('_', '/')));
+    if (Array.isArray(decoded) && decoded.length === 2 && !Number.isNaN(Date.parse(decoded[0])) && uuid.test(decoded[1])) return decoded as [string, string];
+  } catch { /* falls through to the error below */ }
+  throw new OrderError(400, 'BAD_REQUEST', 'Cursor tidak valid');
+}
+const encodeCursor = (value: string) => btoa(value).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+
+export function createOrderApp(dependencies: OrderDependencies = {}) {
   const app = new Hono<{ Bindings: OrderEnv; Variables: Variables }>();
   app.use('*', async (c, next) => {
     const provided = c.req.header('X-Correlation-ID');
@@ -16,10 +73,116 @@ export function createOrderApp() {
     c.header('Cache-Control', 'no-store');
   });
   const error = (code: string, message: string, id: string) => ({ error: { code, message, correlationId: id } });
+
+  async function authenticate(c: OrderContext): Promise<Identity> {
+    const { JWT_ISSUER, JWT_AUDIENCE, JWT_PUBLIC_JWK } = c.env;
+    if (!JWT_ISSUER || !JWT_AUDIENCE || !JWT_PUBLIC_JWK) throw new OrderError(503, 'SERVICE_UNAVAILABLE', 'Konfigurasi token Order belum tersedia');
+    const token = /^Bearer ([^\s]+)$/i.exec(c.req.header('Authorization') || '')?.[1];
+    if (!token) throw new OrderError(401, 'UNAUTHENTICATED', 'Token diperlukan');
+    try { return await verifyToken(token, { JWT_ISSUER, JWT_AUDIENCE, JWT_PUBLIC_JWK }); }
+    catch { throw new OrderError(401, 'UNAUTHENTICATED', 'Token tidak valid'); }
+  }
+  async function withOrders<T>(env: OrderEnv, work: (orders: ReturnType<typeof createOrders>) => Promise<T>): Promise<T> {
+    let db: Database;
+    try {
+      if (!dependencies.database && !env.ORDER_DATABASE_URL) throw new Error();
+      db = dependencies.database || postgresDatabase(env.ORDER_DATABASE_URL!);
+    } catch { throw new OrderError(503, 'SERVICE_UNAVAILABLE', 'Database Order belum tersedia'); }
+    try { return await work(createOrders(db)); }
+    finally { if (!dependencies.database) await db.close().catch(() => {}); }
+  }
+
   // Liveness only; it does not prove Neon, Catalog or Queues are reachable.
   app.get('/health', c => c.json({ service: 'order', status: 'ok' }));
+
+  app.post('/orders', bodyLimit({ maxSize: 64 * 1024, onError: c => c.json(error('BODY_TOO_LARGE', 'Body melebihi 64 KiB', c.get('correlationId')), 413) }), async c => {
+    const correlationId = c.get('correlationId');
+    const identity = await authenticate(c);
+    if (identity.role !== 'buyer') throw new OrderError(403, 'FORBIDDEN', 'Hanya buyer yang dapat membuat order');
+    const key = c.req.header('Idempotency-Key');
+    if (!key || !uuid.test(key)) throw new OrderError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Header Idempotency-Key berupa UUID wajib diisi');
+    if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new OrderError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Gunakan application/json');
+    let body: unknown;
+    try { body = await c.req.json(); } catch { throw new OrderError(400, 'BAD_REQUEST', 'Body bukan JSON yang valid'); }
+    const items = parseItems(body);
+    const catalog = dependencies.catalog || bindingCatalog(c.env);
+    const hash = await requestHash(items);
+    return withOrders(c.env, async orders => {
+      const created = (order: OrderRecord, replayed: boolean) => {
+        c.header('Location', `/orders/${order.id}`);
+        if (replayed) c.header('Idempotent-Replayed', 'true');
+        return c.json(present(order, identity), 201);
+      };
+      const claim = await orders.claim(identity.sub, key, hash);
+      if (claim.kind === 'conflict') throw new OrderError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key sudah dipakai untuk body lain');
+      if (claim.kind === 'busy') throw new OrderError(409, 'REQUEST_IN_PROGRESS', 'Request dengan key ini masih diproses; ulangi beberapa saat lagi');
+      if (claim.kind === 'replay') {
+        const order = await orders.get(claim.orderId);
+        if (!order) throw new Error('IDEMPOTENT_ORDER_MISSING');
+        return created(order, true);
+      }
+      let result;
+      try { result = await catalog.reserve(claim.orderId, items, correlationId); }
+      catch (failure) {
+        // The reservation may exist; keep the orderId so a retry replays it instead of reserving twice.
+        await orders.unlock(identity.sub, key);
+        if (failure instanceof CatalogUnavailable) throw new OrderError(503, 'CATALOG_UNAVAILABLE', 'Catalog tidak dapat dihubungi; ulangi dengan Idempotency-Key yang sama');
+        throw failure;
+      }
+      if (!result.ok) {
+        await orders.forget(identity.sub, key);
+        if (result.status === 409 && result.code === 'STOCK_CONFLICT') throw new OrderError(409, 'STOCK_CONFLICT', 'Stok tidak cukup');
+        if (result.status === 400 && ['PRODUCT_NOT_FOUND', 'MULTIPLE_SHOPS', 'BAD_REQUEST'].includes(result.code)) throw new OrderError(400, result.code, 'Item order ditolak Catalog');
+        throw new Error('UNEXPECTED_CATALOG_REJECTION');
+      }
+      const { reservation } = result;
+      if (reservation.status !== 'ACTIVE' || Date.parse(reservation.expiresAt) <= Date.now()) {
+        // A late retry found an old reservation that can no longer be paid; start over on the next attempt.
+        await catalog.release(reservation.reservationId, reservation.orderId, correlationId).catch(() => {});
+        await orders.forget(identity.sub, key);
+        throw new OrderError(503, 'CATALOG_UNAVAILABLE', 'Reservasi sebelumnya sudah berakhir; ulangi checkout');
+      }
+      try { return created(await orders.create(identity.sub, key, reservation, correlationId), false); }
+      catch (failure) {
+        // Compensate (ADR-0006). If release also fails, Catalog's expiry job frees the stock after commitDeadline.
+        const released = await catalog.release(reservation.reservationId, reservation.orderId, correlationId).then(() => true, () => false);
+        await (released ? orders.forget(identity.sub, key) : orders.unlock(identity.sub, key)).catch(() => {});
+        throw failure;
+      }
+    });
+  });
+
+  app.get('/orders', async c => {
+    const identity = await authenticate(c);
+    if (identity.role !== 'buyer' && identity.role !== 'seller') throw new OrderError(403, 'FORBIDDEN', 'Role tidak diizinkan');
+    const status = c.req.query('status'), limitText = c.req.query('limit'), cursor = c.req.query('cursor');
+    if (status !== undefined && !orderStatuses.includes(status as OrderStatus)) throw new OrderError(400, 'BAD_REQUEST', 'Status tidak valid');
+    const limit = limitText === undefined ? 20 : Number(limitText);
+    if (!/^\d+$/.test(limitText ?? '20') || limit < 1 || limit > 50) throw new OrderError(400, 'BAD_REQUEST', 'Limit harus 1 sampai 50');
+    if (cursor !== undefined && cursor.length > 512) throw new OrderError(400, 'BAD_REQUEST', 'Cursor tidak valid');
+    const after = cursor === undefined ? undefined : parseCursor(cursor);
+    const owner = { column: identity.role === 'buyer' ? 'buyer_id' as const : 'seller_id' as const, id: identity.sub };
+    const page = await withOrders(c.env, orders => orders.list(owner, { status: status as OrderStatus | undefined, limit, after }));
+    return c.json({
+      nodes: page.orders.map(order => present(order, identity)),
+      pageInfo: { hasNextPage: page.nextCursor !== null, nextCursor: page.nextCursor && encodeCursor(page.nextCursor) },
+    });
+  });
+
+  app.get('/orders/:orderId', async c => {
+    const identity = await authenticate(c);
+    const id = c.req.param('orderId');
+    // Unknown, malformed and other users' orders look the same to the caller.
+    const order = uuid.test(id) ? await withOrders(c.env, orders => orders.get(id)) : undefined;
+    if (!visibleTo(order, identity)) throw new OrderError(404, 'NOT_FOUND', 'Order tidak ditemukan');
+    return c.json(present(order, identity));
+  });
+
   app.notFound(c => c.json(error('NOT_FOUND', 'Route tidak ditemukan', c.get('correlationId')), 404));
-  app.onError((_err, c) => c.json(error('INTERNAL_SERVER_ERROR', 'Kesalahan internal', c.get('correlationId')), 500));
+  app.onError((err, c) => {
+    if (err instanceof OrderError) return c.json(error(err.code, err.message, c.get('correlationId')), err.status);
+    return c.json(error('INTERNAL_SERVER_ERROR', 'Kesalahan internal', c.get('correlationId')), 500);
+  });
   return app;
 }
 

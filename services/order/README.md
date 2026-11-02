@@ -1,6 +1,6 @@
 # Order Service
 
-**Status:** Kontrak tersedia. Worker dasar tersedia (`/health`); endpoint order belum diimplementasikan. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
+**Status:** `POST /orders`, `GET /orders` dan `GET /orders/{orderId}` berjalan lokal dengan mock Catalog. Cancel, ship, complete, relay outbox dan consumer event belum. Deployment production masih health saja. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
 
 Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta reservasi stok ke Catalog secara sinkron dan berkomunikasi dengan Payment hanya lewat event (AR-02).
 
@@ -29,7 +29,26 @@ Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta
 - Pembatalan melepas reservasi di Catalog lebih dulu. Jika stok sudah di-commit oleh pembayaran, pembatalan ditolak.
 - Order `SHIPPED` selesai otomatis 3 hari setelah dikirim jika pembeli tidak mengonfirmasi ([ADR-0009](../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md)).
 
-Jalankan lokal dengan `npm run dev:order` (port `3003`, Worker `umkm-order`). Gateway `3000` belum memasang binding `ORDER`; route `/orders*` tetap `503 SERVICE_NOT_CONFIGURED` sampai binding dipasang.
+## Implementasi
+
+| Bagian | Isi |
+|---|---|
+| JWT | Order memverifikasi JWT sendiri (`JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_PUBLIC_JWK`), tidak hanya mengandalkan gateway |
+| Checkout | Klaim `Idempotency-Key` per buyer dengan `orderId` tetap, reservasi ke Catalog, lalu order, item dan outbox `order.created` dalam satu transaksi |
+| Kegagalan Catalog | Timeout atau error `503 CATALOG_UNAVAILABLE`; retry dengan key yang sama memakai `orderId` yang sama sehingga reservasi tidak ganda. `STOCK_CONFLICT`, `PRODUCT_NOT_FOUND` dan `MULTIPLE_SHOPS` diteruskan dan key dapat dipakai lagi |
+| Kompensasi | Jika order gagal disimpan, Order melepas reservasi. Jika pelepasan juga gagal, Cron Catalog membersihkan reservasi setelah `commitDeadline` |
+| Pembacaan | Buyer melihat order miliknya, seller melihat order tokonya (`shopOwnerId` dari reservasi). Order lain mendapat `404` |
+| Konfigurasi | Tanpa JWT, database atau binding Catalog, route bisnis menjawab `503`, bukan terbuka tanpa pemeriksaan |
+
+Client Catalog (`src/catalog.ts`) memanggil Auth `/auth/token` lewat binding `AUTH` dengan scope `reserve:stock release:stock`, lalu Catalog lewat binding `CATALOG` dengan timeout 3 detik. Kedua binding belum dipasang di `wrangler.jsonc` karena endpoint reservasi Catalog belum ada; tes memakai mock yang mengikuti [internal-openapi.yaml](../catalog/internal-openapi.yaml).
+
+## Menjalankan Lokal
+
+1. Salin [.dev.vars.example](.dev.vars.example) menjadi `services/order/.dev.vars`. Isi `JWT_PUBLIC_JWK` dengan nilai yang sama seperti `services/catalog/.dev.vars`, dan `ORDER_DATABASE_URL` dengan database Order.
+2. Jalankan `npm run dev:order` (port `3003`, Worker `umkm-order`).
+3. Tes otomatis tidak memerlukan Neon: `tests/order-api.test.ts` memakai PGlite, mock Catalog dan gateway asli.
+
+Gateway production baru memasang binding health Order. Route bisnis `/orders*` lewat gateway tetap `503 SERVICE_NOT_CONFIGURED` sampai binding `ORDER` dipasang.
 
 ## Database
 

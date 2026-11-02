@@ -1,5 +1,12 @@
 # Placeholders only. Copy to services/order/.dev.vars; never commit real values.
+# Public key from Auth (same value as services/catalog/.dev.vars after npm run setup).
+JWT_PUBLIC_JWK='{"kty":"RSA","kid":"replace-with-public-key","n":"replace","e":"AQAB"}'
 # Order uses its own Neon database; never reuse the Auth or Catalog connection.
+# Pooled URL with sslmode=verify-full for the Worker.
+ORDER_DATABASE_URL=""
 # Direct (non -pooler) URL with sslmode=verify-full, used only by npm run db:order:migrate.
 ORDER_DIRECT_DATABASE_URL=""
 ORDER_DATABASE_NAME="umkm_order"
+# Client Credentials for the Catalog reservation API; Auth registers the hash of this secret.
+ORDER_CLIENT_ID="order-service"
+ORDER_CLIENT_SECRET=""
