@@ -39,7 +39,7 @@ CREATE INDEX order_orders_shipped_at ON order_orders(shipped_at) WHERE status = 
 CREATE TABLE order_items (
   order_id uuid NOT NULL REFERENCES order_orders(id) ON DELETE RESTRICT,
   product_id text NOT NULL CHECK (char_length(product_id) BETWEEN 1 AND 100),
-  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 200),
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 120),
   unit_price integer NOT NULL CHECK (unit_price >= 0),
   quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND 100),
   subtotal integer NOT NULL CHECK (subtotal = unit_price * quantity),
