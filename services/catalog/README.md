@@ -9,6 +9,7 @@ Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. S
 - Interface `Product` memiliki tipe `FoodProduct` dengan expiryDate dan `ClothingProduct` dengan size. Toko, produk dan stok dapat dibaca dalam satu query; relasi toko memakai DataLoader per request.
 - Query produk mendukung filter kategori, toko, rentang harga, serta cursor pagination; first default 20, maksimum 50.
 - Query `myProducts` memerlukan seller dengan scope `write:catalog` dan memfilter produk berdasarkan pemilik toko di penyimpanan sebelum pagination. Parameter pemilik tidak diterima dari klien.
+- Mutation `createShop(input)` memerlukan seller dengan scope `write:catalog`, mengambil pemilik dari subject token, memangkas nama, dan menolak toko kedua untuk seller yang sama.
 - Mutation `updateProduct(input)` memerlukan seller, scope write:catalog, dan userId pemilik toko dari penyimpanan. Header shop/role dari klien tidak menjadi otoritas.
 - `PATCH /partner/products/:id/stock` hanya menerima body `{"onHand":10}`. API key harus valid, memiliki scope write:stock, belum expired/dicabut, dan terikat toko produk. Penulisan stok tidak boleh di bawah reserved.
 - Input body dibatasi 64 KiB. Query biasa dibatasi depth 8 dan cost 1.000; perkalian ukuran halaman, alias dan fragment dihitung. Introspection mempunyai budget terpisah yang menerima query standar Apollo Sandbox.
@@ -26,6 +27,14 @@ query {
       ... on FoodProduct { expiryDate }
     }
     pageInfo { hasNextPage endCursor }
+  }
+}
+```
+
+```graphql
+mutation {
+  createShop(input: { name: "Kedai Baru" }) {
+    id name
   }
 }
 ```
@@ -54,7 +63,7 @@ PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}`. Scope y
 
 ## Batas Tahap Ini
 
-FR-CAT-02 baru mencakup update, belum pembuatan/penghapusan produk. Pembuatan toko, akun persisten, operasi reserve/commit/release, checkout, worker event, gateway publik, dan frontend dikerjakan berikutnya. Field reserved disediakan untuk kontrak data, tetapi tahap ini tidak mengklaim proses reservasi sudah tersedia. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
+FR-CAT-01 kini mendukung pembuatan satu toko per seller; pembaruan detail toko belum tersedia. FR-CAT-02 baru mencakup update, belum pembuatan/penghapusan produk. Operasi reserve/commit/release, checkout, worker event, gateway publik, dan frontend dikerjakan berikutnya. Field reserved disediakan untuk kontrak data, tetapi tahap ini tidak mengklaim proses reservasi sudah tersedia. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
 
 ## Data contoh tambahan
 
