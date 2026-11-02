@@ -15,14 +15,14 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 
 | Komponen | Protokol | Status |
 |---|---|---|
-| API Gateway | HTTP (proxy), service bindings | Sesi 09 lokal: routing, JWT/JWKS, rate limit dan correlation ID |
-| Auth Service | REST + Google OIDC/PKCE | Login Google asli serta JWT buyer/seller pada Catalog terverifikasi lokal pada 2026-10-26 |
-| Catalog Service | GraphQL Yoga | Query publik, introspection dan keamanan update produk tersedia |
-| Order Service | REST | Direncanakan |
-| Payment Service | REST + webhook | Direncanakan |
-| Frontend | React + Vite | Katalog publik, login Google dan pengelolaan produk seller tersedia; checkout dan halaman admin direncanakan |
+| API Gateway | HTTP (proxy), service bindings | Online: routing, JWT/JWKS dan role, rate limit, correlation ID; route Order/Payment disiapkan |
+| Auth Service | REST + Google OIDC/PKCE | Online: login Google, JWT, database pengguna, pengajuan seller, approve/reject/suspend/reactivate oleh admin, Client Credentials |
+| Catalog Service | GraphQL Yoga | Online: query publik, introspection, update produk seller, API stok partner; reservasi stok belum (kontrak tersedia) |
+| Order Service | REST | Checkout idempoten dan pembacaan order berjalan lokal dengan mock Catalog; online baru health |
+| Payment Service | REST + webhook | Belum dimulai; schema event tersedia |
+| Frontend | React + Vite | Online (ZENTA): katalog, detail produk, login, akun, pengelolaan produk seller, halaman admin; checkout belum |
 | Message broker | Cloudflare Queues | Dipilih untuk tahap berikutnya; belum diimplementasikan |
-| Database | PostgreSQL (Neon) | Migrasi dan query publik Catalog melalui Neon asli terverifikasi lokal pada 2026-10-26 |
+| Database | PostgreSQL (Neon) | Auth dan Catalog memakai Neon; migrasi Order tersedia, database Order belum dibuat |
 
 ## Struktur Repository
 
@@ -31,9 +31,9 @@ Arsitektur usulan (draf) ada di [docs/architecture/overview.md](docs/architectur
 ├─ gateway/        # API Gateway sistem kelompok
 ├─ services/       # Auth, Catalog, Order, Payment
 ├─ frontend/       # Katalog publik, Google login dan pengelolaan seller
-├─ packages/       # Validasi identitas dan JWT bersama
+├─ packages/       # Validasi JWT bersama dan JSON Schema event
 ├─ scripts/        # Setup lokal, dev, demo, migrasi
-├─ tests/          # Test keamanan sesi 08 dan gateway sesi 09
+├─ tests/          # Test service, kontrak, migrasi dan gateway
 ├─ infra/          # Docker Compose dan konfigurasi deployment
 ├─ docs/           # Requirements, arsitektur, ADR, keamanan, timeline, laporan
 └─ .github/        # CI, template issue dan pull request

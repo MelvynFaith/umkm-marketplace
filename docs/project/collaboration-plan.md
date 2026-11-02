@@ -28,7 +28,7 @@ Alasan pembagian:
 
 - Bambang sudah membangun fondasi Auth, Catalog, gateway dan frontend. Ia tetap memegang Auth + Gateway yang paling ia kuasai. Sisa pekerjaannya (database pengguna, admin, deployment terpadu) setara dengan paket lain.
 - Catalog diserahkan ke anggota lain agar pengetahuan tidak terkumpul pada satu orang. Bagian tersulitnya, reservasi stok atomik, belum dibuat.
-- Order dan Payment belum dimulai. Keduanya memuat bagian paling teknis: idempotensi, outbox/inbox, state machine, dan integrasi provider eksternal.
+- Saat pembagian (2026-10-30), Order dan Payment belum dimulai. Keduanya memuat bagian paling teknis: idempotensi, outbox/inbox, state machine, dan integrasi provider eksternal.
 
 | Tugas lintas paket | Penanggung jawab | Cadangan |
 |---|---|---|

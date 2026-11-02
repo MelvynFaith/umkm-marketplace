@@ -1,15 +1,15 @@
 # Services
 
-> **Status:** Auth dan fondasi Catalog tersedia untuk sesi 08. Order, Payment dan komunikasi event merupakan tahap lanjutan. Lihat [cakupan sesi 08](../docs/project/sesi-08-implementation.md).
+> **Status (2026-11-02):** Auth dan Catalog online. Order menjalankan checkout dan pembacaan order secara lokal dengan mock Catalog. Payment, reservasi Catalog dan queue belum diimplementasikan. Lihat kolom Implementasi di [SRS](../docs/requirements/srs.md).
 
 Setiap service punya satu tanggung jawab, di-deploy secara independen, dan menyediakan kontrak sendiri (sesi 01).
 
 | Service | Folder | Protokol | Kontrak | Tanggung jawab |
 |---|---|---|---|---|
-| Auth | [services/auth/](auth/README.md) | REST | OpenAPI 3.0.3 tersedia | Google OIDC/PKCE, JWT, JWKS, Client Credentials dasar |
-| Catalog | [services/catalog/](catalog/README.md) | GraphQL | SDL tersedia | Fondasi toko/produk kategori, query publik, update terproteksi dan API partner |
-| Order | [services/order/](order/README.md) | REST | OpenAPI 3.0.3 tersedia, implementasi belum | Pembuatan order, reservasi stok, status order; keranjang tahap berikutnya |
-| Payment | `services/payment/` | REST + webhook | OpenAPI 3.0.3 | Transaksi Midtrans, verifikasi webhook, event pembayaran |
+| Auth | [services/auth/](auth/README.md) | REST | OpenAPI 3.0.3 tersedia | Google OIDC/PKCE, JWT, JWKS, pengguna dan pengajuan seller, administrasi, Client Credentials |
+| Catalog | [services/catalog/](catalog/README.md) | GraphQL + REST internal | SDL tersedia; [kontrak reservasi](catalog/internal-openapi.yaml) belum diimplementasikan | Toko/produk per kategori, query publik, update terproteksi, API partner, reservasi stok |
+| Order | [services/order/](order/README.md) | REST | OpenAPI 3.0.3 tersedia; create, list dan detail diimplementasikan | Pembuatan order, orkestrasi reservasi stok, status order; keranjang tahap berikutnya |
+| Payment | `services/payment/` (belum ada) | REST + webhook | Belum ada; [schema event](../packages/events/README.md) tersedia | Transaksi Midtrans, verifikasi webhook, event pembayaran |
 
 Order dan Payment tidak saling memanggil secara sinkron. Keduanya berkomunikasi lewat event, lihat [katalog event](../docs/architecture/events.md) dan [ADR-0004](../docs/architecture/adr/0004-order-payment-event-driven.md).
 
