@@ -294,8 +294,8 @@ function Catalog({
   const { products, loading, error, reload } = useProducts();
   const [category, setCategory] = useState(initialCategory),
     [sort, setSort] = useState("default"),
-    [visible, setVisible] = useState(8);
-  useEffect(() => setVisible(8), [category, sort, search]);
+    [visible, setVisible] = useState(10);
+  useEffect(() => setVisible(10), [category, sort, search]);
   const filtered = products.filter(
     (p) =>
       (category === "ALL" || p.category === category) &&
@@ -401,7 +401,7 @@ function Catalog({
               <div className="load-more">
                 <button
                   className="button outline"
-                  onClick={() => setVisible((x) => x + 8)}
+                  onClick={() => setVisible((x) => x + 10)}
                 >
                   Muat Lebih Banyak <Icon name="arrow" size={16} />
                 </button>
