@@ -488,23 +488,16 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
             <figcaption className="image-caption">Gambar ilustrasi · merek demo fiktif</figcaption>
           </figure>
           <div className="detail-info">
-            <a className="detail-category" href={product.category === "FOOD" ? "#/kategori/makanan" : "#/kategori/pakaian"}>{categoryLabel(product.category)}</a>
             <h1>{product.name}</h1>
             <button className="detail-shop" onClick={() => document.getElementById('informasi-toko')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icon name="bag" size={18} />{product.shop.name}<Icon name="arrow" size={14} /></button>
             <div className="detail-price-panel"><span>Harga produk</span><p className="detail-price">{rupiah(product.price)}</p></div>
             <span className={`availability ${product.available === 0 ? "sold-out" : ""}`}><Icon name={product.available ? "check" : "box"} size={16} />{product.available ? `Tersedia ${product.available} produk` : "Stok habis"}</span>
-            <div className="detail-highlights"><div><span>Kategori</span><strong>{categoryLabel(product.category)}</strong></div><div><span>{product.category === 'CLOTHING' ? 'Ukuran' : 'Kedaluwarsa'}</span><strong>{product.size || (product.expiryDate ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(product.expiryDate)) : '—')}</strong></div></div>
-            <p className="subtle-text">Lihat spesifikasi dan informasi toko sebelum menentukan pilihanmu.</p>
+            <div className="detail-actions">
+              <a href="#/" className="button outline">Kembali ke katalog <Icon name="arrow" size={16} /></a>
+              {editLink && <a className="text-link seller-detail-link" href="#/seller">Kelola produk toko saya <Icon name="arrow" size={16} /></a>}
+            </div>
           </div>
-          <aside className="detail-summary" aria-label="Ringkasan produk">
-            <h2>Ketersediaan produk</h2>
-            <div className="summary-product"><Icon name="box" size={23} /><span>{product.name}</span></div>
-            <div className="summary-row"><span>Stok tersedia</span><strong>{product.available}</strong></div>
-            <div className="summary-row summary-price"><span>Harga satuan</span><strong>{rupiah(product.price)}</strong></div>
-            <a href="#/" className="button outline">Lanjut jelajahi katalog <Icon name="arrow" size={16} /></a>
-            {editLink && <a className="text-link seller-detail-link" href="#/seller">Kelola produk toko saya <Icon name="arrow" size={16} /></a>}
-            <p className="subtle-text">Harga dan stok mengikuti katalog toko.</p>
-          </aside>
+
         </div>
         <nav className="detail-sections-nav" aria-label="Bagian detail produk">
           <button onClick={() => document.getElementById('spesifikasi-produk')?.scrollIntoView({ behavior: 'smooth' })}>Spesifikasi produk</button>
@@ -515,12 +508,8 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
           <section className="detail-section" id="spesifikasi-produk">
             <h2>Spesifikasi produk</h2>
             <dl className="product-facts">
-              <div><dt>Nama produk</dt><dd>{product.name}</dd></div>
-              <div><dt>Kategori</dt><dd>{categoryLabel(product.category)}</dd></div>
-              <div><dt>Stok tersedia</dt><dd>{product.available}</dd></div>
               {product.expiryDate && <div><dt>Tanggal kedaluwarsa</dt><dd>{new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(product.expiryDate))}</dd></div>}
               {product.size && <div><dt>Ukuran</dt><dd>{product.size}</dd></div>}
-              <div><dt>Toko</dt><dd>{product.shop.name}</dd></div>
             </dl>
           </section>
           <section className="detail-section detail-store" id="informasi-toko">
