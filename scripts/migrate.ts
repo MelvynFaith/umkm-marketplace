@@ -17,7 +17,7 @@ try {
   await client.query('BEGIN');
   for (const name of files) await client.query(await readFile(`${directory}/${name}`, 'utf8'));
   await client.query('COMMIT');
-  console.log('Migrasi Catalog selesai. Periksa tabel catalog_shops dan catalog_products di SQL Editor Neon.');
+  console.log('Migrasi Catalog selesai. Periksa tabel shops, products, dan reservations di SQL Editor Neon.');
 } catch (error) {
   await client.query('ROLLBACK').catch(() => {});
   const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'MIGRATION_FAILED';

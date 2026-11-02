@@ -7,7 +7,9 @@ import { GraphQLError, Kind, parse, validate, valueFromASTUntyped, type Document
 import { hasScope, matchesSecret, verifyToken, type Identity } from '../../../packages/security/src/index.js';
 import { createStore } from './store.js';
 import { typeDefs } from './schema.js';
-import type { CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, Shop } from './types.js';
+import type {
+  CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, RequestedReservationItem, Shop,
+} from './types.js';
 
 interface Context {
   identity?: Identity;
@@ -144,6 +146,45 @@ async function readBody(request: Request): Promise<string | null> {
   return new TextDecoder().decode(buffer);
 }
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function parseReserveRequest(value: unknown): { orderId: string; items: RequestedReservationItem[] } | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  if (Object.keys(body).sort().join(',') !== 'items,orderId' || typeof body.orderId !== 'string' ||
+    !uuid.test(body.orderId) || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 20) return null;
+  const quantities = new Map<string, number>();
+  for (const value of body.items) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const item = value as Record<string, unknown>;
+    if (Object.keys(item).sort().join(',') !== 'productId,quantity' || typeof item.productId !== 'string' ||
+      !item.productId.trim() || item.productId.length > 100 || item.productId !== item.productId.trim() ||
+      !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100) return null;
+    const quantity = (quantities.get(item.productId) || 0) + Number(item.quantity);
+    if (quantity > 100) return null;
+    quantities.set(item.productId, quantity);
+  }
+  return {
+    orderId: body.orderId,
+    items: [...quantities].map(([productId, quantity]) => ({ productId, quantity })).sort((a, b) => a.productId.localeCompare(b.productId)),
+  };
+}
+function parseReservationAction(value: unknown): { orderId: string } | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  return Object.keys(body).length === 1 && Object.keys(body)[0] === 'orderId' &&
+    typeof body.orderId === 'string' && uuid.test(body.orderId) ? { orderId: body.orderId } : null;
+}
+
+async function authorizeService(request: Request, env: CatalogEnv, scope: string): Promise<'UNAUTHENTICATED' | 'FORBIDDEN' | null> {
+  const authorization = request.headers.get('Authorization');
+  const token = authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
+  if (!token) return 'UNAUTHENTICATED';
+  let identity: Identity;
+  try { identity = await verifyToken(token, { ...env, JWT_AUDIENCE: 'umkm-api' }); }
+  catch { return 'UNAUTHENTICATED'; }
+  return identity.role === 'service' && hasScope(identity, scope) ? null : 'FORBIDDEN';
+}
+
 export function createCatalogApp(options: { store?: CatalogStore } = {}) {
   const app = new Hono<{ Bindings: CatalogEnv; Variables: Variables }>();
   let developmentStore: CatalogStore | undefined;
@@ -178,6 +219,62 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
     return c.html(servicePage('catalog', c.env));
   });
   app.get('/health', c => c.json({ service: 'catalog', status: 'ok', storage: c.env.CATALOG_STORAGE }));
+  app.post('/internal/reservations', async c => {
+    const correlationId = c.get('correlationId');
+    const authorization = await authorizeService(c.req.raw, c.env, 'reserve:stock');
+    if (authorization) return c.json(error(authorization, authorization === 'UNAUTHENTICATED' ? 'Token layanan diperlukan' : 'Scope tidak diizinkan', correlationId), authorization === 'UNAUTHENTICATED' ? 401 : 403);
+    if (!c.req.header('Content-Type')?.toLowerCase().startsWith('application/json')) return c.json(error('BAD_REQUEST', 'Gunakan application/json', correlationId), 400);
+    const text = await readBody(c.req.raw);
+    if (text === null) return c.json(error('BODY_TOO_LARGE', 'Body maksimal 64 KiB', correlationId), 413);
+    let body: unknown;
+    try { body = JSON.parse(text); } catch { return c.json(error('BAD_REQUEST', 'Body JSON tidak valid', correlationId), 400); }
+    const input = parseReserveRequest(body);
+    if (!input) return c.json(error('BAD_REQUEST', 'orderId dan items tidak valid', correlationId), 400);
+    const store = storeFor(c.env);
+    try {
+      const result = await store.reserve(input.orderId, crypto.randomUUID(), input.items, new Date());
+      if (result.kind === 'created') return c.json(result.reservation, 201);
+      if (result.kind === 'replay') return c.json(result.reservation, 200);
+      const errors = {
+        'stock-conflict': ['STOCK_CONFLICT', 'Stok tidak mencukupi', 409],
+        'reservation-conflict': ['RESERVATION_CONFLICT', 'orderId sudah digunakan untuk item berbeda', 409],
+        'product-not-found': ['PRODUCT_NOT_FOUND', 'Produk tidak ditemukan', 400],
+        'multiple-shops': ['MULTIPLE_SHOPS', 'Semua item harus berasal dari satu toko', 400],
+      } as const;
+      const [code, message, status] = errors[result.kind];
+      return c.json(error(code, message, correlationId), status);
+    } finally { if (!options.store && c.env.CATALOG_STORAGE === 'postgres') await store.close(); }
+  });
+  for (const action of ['commit', 'release'] as const) {
+    app.post(`/internal/reservations/:reservationId/${action}`, async c => {
+      const correlationId = c.get('correlationId');
+      const scope = action === 'commit' ? 'commit:stock' : 'release:stock';
+      const authorization = await authorizeService(c.req.raw, c.env, scope);
+      if (authorization) return c.json(error(authorization, authorization === 'UNAUTHENTICATED' ? 'Token layanan diperlukan' : 'Scope tidak diizinkan', correlationId), authorization === 'UNAUTHENTICATED' ? 401 : 403);
+      if (!uuid.test(c.req.param('reservationId'))) return c.json(error('BAD_REQUEST', 'reservationId harus UUID', correlationId), 400);
+      if (!c.req.header('Content-Type')?.toLowerCase().startsWith('application/json')) return c.json(error('BAD_REQUEST', 'Gunakan application/json', correlationId), 400);
+      const text = await readBody(c.req.raw);
+      if (text === null) return c.json(error('BODY_TOO_LARGE', 'Body maksimal 64 KiB', correlationId), 413);
+      let body: unknown;
+      try { body = JSON.parse(text); } catch { return c.json(error('BAD_REQUEST', 'Body JSON tidak valid', correlationId), 400); }
+      const input = parseReservationAction(body);
+      if (!input) return c.json(error('BAD_REQUEST', 'orderId tidak valid', correlationId), 400);
+      const store = storeFor(c.env);
+      try {
+        const result = await store.actOnReservation(c.req.param('reservationId'), input.orderId, action, new Date());
+        if (result.kind === 'success') return c.json(result.reservation, 200);
+        const errors = {
+          'not-found': ['NOT_FOUND', 'Reservasi tidak ditemukan', 404],
+          'order-mismatch': ['NOT_FOUND', 'Reservasi tidak ditemukan', 404],
+          released: ['RESERVATION_RELEASED', 'Reservasi sudah dilepas', 409],
+          expired: ['RESERVATION_EXPIRED', 'Reservasi sudah kedaluwarsa', 409],
+          committed: ['RESERVATION_COMMITTED', 'Reservasi sudah di-commit', 409],
+        } as const;
+        const [code, message, status] = errors[result.kind];
+        return c.json(error(code, message, correlationId), status);
+      } finally { if (!options.store && c.env.CATALOG_STORAGE === 'postgres') await store.close(); }
+    });
+  }
   app.post('/graphql', async c => {
     const id = c.get('correlationId');
     let identity: Identity | undefined;
@@ -241,4 +338,12 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
   return app;
 }
 
-export default createCatalogApp();
+const catalogApp = createCatalogApp();
+export default {
+  fetch: catalogApp.fetch.bind(catalogApp),
+  async scheduled(_controller: ScheduledController, env: CatalogEnv) {
+    const store = createStore(env);
+    try { await store.expireReservations(new Date()); }
+    finally { await store.close(); }
+  },
+};

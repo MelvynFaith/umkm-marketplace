@@ -15,6 +15,30 @@ export interface Product {
 }
 export interface ProductFilter { category?: Category; shopId?: string; minPrice?: number; maxPrice?: number }
 export interface ProductChanges { name?: string; price?: number; onHand?: number; expiryDate?: string; size?: string }
+export interface RequestedReservationItem { productId: string; quantity: number }
+export interface ReservationItem {
+  productId: string; name: string; unitPrice: number; quantity: number; subtotal: number;
+}
+export type ReservationStatus = 'ACTIVE' | 'COMMITTED' | 'RELEASED' | 'EXPIRED';
+export interface StockReservation {
+  reservationId: string;
+  orderId: string;
+  shopId: string;
+  shopOwnerId: string;
+  status: ReservationStatus;
+  items: ReservationItem[];
+  totalAmount: number;
+  currency: 'IDR';
+  createdAt: string;
+  expiresAt: string;
+  commitDeadline: string;
+}
+export type ReserveResult =
+  | { kind: 'created' | 'replay'; reservation: StockReservation }
+  | { kind: 'stock-conflict' | 'reservation-conflict' | 'product-not-found' | 'multiple-shops' };
+export type ReservationActionResult =
+  | { kind: 'success'; reservation: StockReservation }
+  | { kind: 'not-found' | 'order-mismatch' | 'released' | 'expired' | 'committed' };
 export interface CatalogStore {
   createShop(id: string, name: string, ownerUserId: string): Promise<Shop | null>;
   list(filter: ProductFilter, limit: number, after: string, ownerUserId?: string): Promise<Product[]>;
@@ -22,5 +46,8 @@ export interface CatalogStore {
   shops(ids: readonly string[]): Promise<Shop[]>;
   update(id: string, ownerUserId: string, changes: ProductChanges): Promise<Product | null>;
   updateStock(id: string, shopId: string, onHand: number): Promise<Product | null>;
+  reserve(orderId: string, reservationId: string, items: RequestedReservationItem[], now: Date): Promise<ReserveResult>;
+  actOnReservation(reservationId: string, orderId: string, action: 'commit' | 'release', now: Date): Promise<ReservationActionResult>;
+  expireReservations(now: Date): Promise<number>;
   close(): Promise<void>;
 }
