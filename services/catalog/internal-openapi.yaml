@@ -3,7 +3,7 @@ info:
   title: Marketplace UMKM - Catalog Internal Reservation API
   version: 0.1.0
   description: >-
-    Kontrak internal reservasi stok (FR-CAT-06, NFR-REL-04). Endpoint belum diimplementasikan.
+    API internal reservasi stok (FR-CAT-06, NFR-REL-04).
     Hanya dipanggil Order Service lewat service binding; gateway tidak menerbitkan route ini.
     Catalog menjadi penentu pemenang antara pembayaran (commit) dan pembatalan (release): untuk satu
     reservasi hanya satu dari keduanya yang berhasil (ADR-0006). Path `/internal` bukan kontrol keamanan;
@@ -23,8 +23,10 @@ paths:
       description: >-
         Catalog mengambil harga dan toko dari datanya sendiri, lalu menaikkan `reserved` setiap produk dengan
         update bersyarat dalam satu transaksi. Jika satu item gagal, seluruh reservasi dibatalkan.
-        Reservasi berlaku 15 menit (`expiresAt`). Request ulang dengan `orderId` dan item yang sama
-        mengembalikan reservasi yang sudah ada dengan status `200`, apa pun statusnya, tanpa mengubah stok lagi.
+        Reservasi berlaku 15 menit (`expiresAt`) dan dapat di-commit sampai `commitDeadline` (10 menit sesudahnya).
+        ProductId duplikat digabungkan sebelum validasi idempotensi; hasil dibandingkan secara kanonis berdasarkan
+        productId dan quantity. Request ulang dengan `orderId` dan item yang sama mengembalikan reservasi yang
+        sudah ada dengan status `200`, apa pun statusnya, tanpa mengubah stok lagi.
       security:
         - serviceToken: ['reserve:stock']
       parameters:
@@ -64,11 +66,12 @@ paths:
               schema: { $ref: '#/components/schemas/Reservation' }
         '400':
           description: >-
-            Body tidak valid atau productId ganda (`BAD_REQUEST`), produk tidak ada (`PRODUCT_NOT_FOUND`),
+            Body tidak valid (`BAD_REQUEST`), produk tidak ada (`PRODUCT_NOT_FOUND`),
             atau produk berasal dari lebih dari satu toko (`MULTIPLE_SHOPS`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
@@ -106,6 +109,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Reservation' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -143,6 +147,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Reservation' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -195,7 +200,8 @@ components:
           type: array
           minItems: 1
           maxItems: 20
-          description: Setiap productId muncul paling banyak satu kali
+          description: >-
+            ProductId duplikat digabungkan; jumlah gabungan untuk satu productId harus maksimal 100.
           items: { $ref: '#/components/schemas/ReserveItem' }
     ReserveItem:
       type: object
@@ -258,6 +264,11 @@ components:
   responses:
     BadRequest:
       description: Body tidak valid (`BAD_REQUEST`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    PayloadTooLarge:
+      description: Body request melebihi 64 KiB (`BODY_TOO_LARGE`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }

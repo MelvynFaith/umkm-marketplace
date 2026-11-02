@@ -1,7 +1,229 @@
 import { Pool } from '@neondatabase/serverless';
-import type { CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, Shop } from './types.js';
+import type {
+  CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, RequestedReservationItem,
+  ReservationActionResult, ReservationItem, ReserveResult, Shop, StockReservation,
+} from './types.js';
 
-export function createMemoryStore(): CatalogStore {
+type Row = Record<string, unknown>;
+export interface CatalogQuerySession {
+  query<Result extends object = Row>(sql: string, values?: unknown[]): Promise<(Result & Row)[]>;
+}
+export interface CatalogDatabase extends CatalogQuerySession {
+  transaction<Result>(run: (session: CatalogQuerySession) => Promise<Result>): Promise<Result>;
+  close(): Promise<void>;
+}
+
+type ReserveFailure = Extract<ReserveResult, { kind: 'stock-conflict' | 'reservation-conflict' | 'product-not-found' | 'multiple-shops' }>['kind'];
+class ReservationFailure extends Error {
+  constructor(readonly kind: ReserveFailure) { super(kind); }
+}
+
+const iso = (date: Date) => date.toISOString();
+const reservationItemKey = (items: RequestedReservationItem[]) => JSON.stringify(
+  [...items].sort((a, b) => a.productId.localeCompare(b.productId)).map(({ productId, quantity }) => [productId, quantity]),
+);
+
+function snapshot(
+  reservation: Omit<StockReservation, 'items' | 'currency'>,
+  items: ReservationItem[],
+): StockReservation {
+  return { ...reservation, items, currency: 'IDR' };
+}
+
+async function loadReservation(session: CatalogQuerySession, row: Row): Promise<StockReservation> {
+  const items = await session.query<ReservationItem>(`SELECT product_id AS "productId", name,
+    unit_price AS "unitPrice", quantity, subtotal FROM catalog_reservation_items
+    WHERE reservation_id=$1 ORDER BY product_id`, [row.id as string]);
+  return snapshot({
+    reservationId: row.id as string,
+    orderId: row.order_id as string,
+    shopId: row.shop_id as string,
+    shopOwnerId: row.shop_owner_id as string,
+    status: row.status as StockReservation['status'],
+    totalAmount: Number(row.total_amount),
+    createdAt: row.created_at as string,
+    expiresAt: row.expires_at as string,
+    commitDeadline: row.commit_deadline as string,
+  }, items);
+}
+
+async function loadById(session: CatalogQuerySession, id: string, lock = false): Promise<StockReservation | null> {
+  const rows = await session.query(`SELECT id, order_id, shop_id, shop_owner_id, status, total_amount,
+    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+    to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at,
+    to_char(commit_deadline AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS commit_deadline
+    FROM catalog_reservations WHERE id=$1${lock ? ' FOR UPDATE' : ''}`, [id]);
+  return rows[0] ? loadReservation(session, rows[0]) : null;
+}
+
+async function releaseReservationStock(session: CatalogQuerySession, reservation: StockReservation, commit: boolean): Promise<void> {
+  for (const item of reservation.items) {
+    const updated = await session.query(`UPDATE catalog_products SET
+      reserved=reserved-$2${commit ? ', on_hand=on_hand-$2' : ''}
+      WHERE id=$1 AND reserved >= $2${commit ? ' AND on_hand >= $2' : ''}
+      RETURNING id`, [item.productId, item.quantity]);
+    if (!updated.length) throw new Error('Reservation stock invariant violated');
+  }
+}
+
+export function createPostgresStoreWithDatabase(database: CatalogDatabase): CatalogStore {
+  return {
+    async createShop(id, name, ownerUserId) {
+      return (await database.query<Shop>(`INSERT INTO catalog_shops(id, name, owner_user_id)
+        VALUES ($1, $2, $3) ON CONFLICT (owner_user_id) DO NOTHING
+        RETURNING id, name, owner_user_id AS "ownerUserId"`, [id, name, ownerUserId]))[0] || null;
+    },
+    async list(filter, limit, after, ownerUserId) {
+      const values: unknown[] = [after];
+      const where = ['p.id > $1'];
+      if (ownerUserId !== undefined) {
+        values.push(ownerUserId);
+        where.push(`EXISTS (SELECT 1 FROM catalog_shops s WHERE s.id=p.shop_id AND s.owner_user_id=$${values.length})`);
+      }
+      for (const [name, column, operator] of [
+        ['category', 'p.category', '='], ['shopId', 'p.shop_id', '='], ['minPrice', 'p.price', '>='], ['maxPrice', 'p.price', '<='],
+      ] as const) if (filter[name] !== undefined) {
+        values.push(filter[name]); where.push(`${column} ${operator} $${values.length}`);
+      }
+      values.push(limit);
+      return database.query<Product>(`SELECT ${columns} FROM catalog_products p WHERE ${where.join(' AND ')} ORDER BY p.id LIMIT $${values.length}`, values);
+    },
+    async get(id) {
+      return (await database.query<Product>(`SELECT ${columns} FROM catalog_products p WHERE p.id=$1`, [id]))[0] || null;
+    },
+    async shops(ids) {
+      return database.query<Shop>('SELECT id, name, owner_user_id AS "ownerUserId" FROM catalog_shops WHERE id=ANY($1::text[])', [[...ids]]);
+    },
+    async update(id, ownerUserId, changes) {
+      const values: unknown[] = [id, ownerUserId];
+      const assignments: string[] = [];
+      const fields = { name: 'name', price: 'price', onHand: 'on_hand', expiryDate: 'expiry_date', size: 'size' } as const;
+      for (const key of Object.keys(fields) as (keyof ProductChanges)[]) if (changes[key] !== undefined) {
+        values.push(changes[key]); assignments.push(`${fields[key]}=$${values.length}`);
+      }
+      if (!assignments.length) throw new Error('Tidak ada perubahan');
+      values.push(changes.onHand ?? null);
+      const stockParam = `$${values.length}`;
+      return (await database.query<Product>(`UPDATE catalog_products p SET ${assignments.join(', ')}
+        FROM catalog_shops s WHERE p.id=$1 AND p.shop_id=s.id AND s.owner_user_id=$2
+        AND (${stockParam}::integer IS NULL OR ${stockParam}::integer >= p.reserved) RETURNING ${columns}`, values))[0] || null;
+    },
+    async updateStock(id, shopId, onHand) {
+      return (await database.query<Product>(`UPDATE catalog_products p SET on_hand=$3
+        WHERE p.id=$1 AND p.shop_id=$2 AND $3>=p.reserved RETURNING ${columns}`, [id, shopId, onHand]))[0] || null;
+    },
+    async reserve(orderId, reservationId, requestedItems, now) {
+      try {
+        return await database.transaction(async session => {
+          await session.query('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)', [orderId]);
+          const existingRows = await session.query(`SELECT id FROM catalog_reservations WHERE order_id=$1 FOR UPDATE`, [orderId]);
+          if (existingRows[0]) {
+            const existing = await loadById(session, existingRows[0].id as string);
+            if (!existing) throw new Error('Reservation disappeared while locked');
+            const previous = existing.items.map(({ productId, quantity }) => ({ productId, quantity }));
+            if (reservationItemKey(previous) !== reservationItemKey(requestedItems)) throw new ReservationFailure('reservation-conflict');
+            return { kind: 'replay', reservation: existing };
+          }
+
+          const ids = requestedItems.map(item => item.productId);
+          const products = await session.query<Product & { shopOwnerId: string }>(`SELECT ${columns},
+            s.owner_user_id AS "shopOwnerId" FROM catalog_products p
+            JOIN catalog_shops s ON s.id=p.shop_id WHERE p.id=ANY($1::text[])`, [ids]);
+          if (products.length !== requestedItems.length) throw new ReservationFailure('product-not-found');
+          if (new Set(products.map(product => product.shopId)).size !== 1) throw new ReservationFailure('multiple-shops');
+          const byId = new Map(products.map(product => [product.id, product]));
+          const items: ReservationItem[] = requestedItems.map(item => {
+            const product = byId.get(item.productId);
+            if (!product) throw new ReservationFailure('product-not-found');
+            return {
+              productId: product.id, name: product.name, unitPrice: product.price,
+              quantity: item.quantity, subtotal: product.price * item.quantity,
+            };
+          });
+          const totalAmount = items.reduce((total, item) => total + item.subtotal, 0);
+          const createdAt = iso(now);
+          const expiresAt = iso(new Date(now.getTime() + 15 * 60 * 1000));
+          const commitDeadline = iso(new Date(now.getTime() + 25 * 60 * 1000));
+          const shop = products[0];
+          for (const item of items) {
+            const updated = await session.query(`UPDATE catalog_products SET reserved=reserved+$2
+              WHERE id=$1 AND on_hand-reserved >= $2 RETURNING id`, [item.productId, item.quantity]);
+            if (!updated.length) throw new ReservationFailure('stock-conflict');
+          }
+          await session.query(`INSERT INTO catalog_reservations
+            (id, order_id, shop_id, shop_owner_id, status, total_amount, created_at, expires_at, commit_deadline)
+            VALUES ($1,$2,$3,$4,'ACTIVE',$5,$6,$7,$8)`,
+          [reservationId, orderId, shop.shopId, shop.shopOwnerId, totalAmount, createdAt, expiresAt, commitDeadline]);
+          for (const item of items) {
+            await session.query(`INSERT INTO catalog_reservation_items
+              (reservation_id, product_id, name, unit_price, quantity, subtotal) VALUES ($1,$2,$3,$4,$5,$6)`,
+            [reservationId, item.productId, item.name, item.unitPrice, item.quantity, item.subtotal]);
+          }
+          return {
+            kind: 'created',
+            reservation: snapshot({
+              reservationId, orderId, shopId: shop.shopId, shopOwnerId: shop.shopOwnerId,
+              status: 'ACTIVE', totalAmount, createdAt, expiresAt, commitDeadline,
+            }, items),
+          };
+        });
+      } catch (error) {
+        if (error instanceof ReservationFailure) return { kind: error.kind };
+        throw error;
+      }
+    },
+    async actOnReservation(reservationId, orderId, action, now): Promise<ReservationActionResult> {
+      return database.transaction(async session => {
+        const reservation = await loadById(session, reservationId, true);
+        if (!reservation) return { kind: 'not-found' };
+        if (reservation.orderId !== orderId) return { kind: 'order-mismatch' };
+        if (action === 'commit') {
+          if (reservation.status === 'COMMITTED') return { kind: 'success', reservation };
+          if (reservation.status === 'RELEASED') return { kind: 'released' };
+          if (reservation.status === 'EXPIRED') return { kind: 'expired' };
+          if (now.getTime() > Date.parse(reservation.commitDeadline)) {
+            await releaseReservationStock(session, reservation, false);
+            const expired = await session.query(`UPDATE catalog_reservations SET status='EXPIRED'
+              WHERE id=$1 AND status='ACTIVE' RETURNING id`, [reservationId]);
+            if (!expired.length) throw new Error('Reservation state changed while locked');
+            return { kind: 'expired' };
+          }
+          await releaseReservationStock(session, reservation, true);
+          const updated = await session.query(`UPDATE catalog_reservations SET status='COMMITTED'
+            WHERE id=$1 AND status='ACTIVE' RETURNING id`, [reservationId]);
+          if (!updated.length) throw new Error('Reservation state changed while locked');
+          return { kind: 'success', reservation: { ...reservation, status: 'COMMITTED' } };
+        }
+        if (reservation.status === 'COMMITTED') return { kind: 'committed' };
+        if (reservation.status === 'RELEASED' || reservation.status === 'EXPIRED') return { kind: 'success', reservation };
+        await releaseReservationStock(session, reservation, false);
+        const updated = await session.query(`UPDATE catalog_reservations SET status='RELEASED'
+          WHERE id=$1 AND status='ACTIVE' RETURNING id`, [reservationId]);
+        if (!updated.length) throw new Error('Reservation state changed while locked');
+        return { kind: 'success', reservation: { ...reservation, status: 'RELEASED' } };
+      });
+    },
+    async expireReservations(now) {
+      return database.transaction(async session => {
+        const due = await session.query(`SELECT id FROM catalog_reservations
+          WHERE status='ACTIVE' AND commit_deadline < $1
+          ORDER BY commit_deadline LIMIT 100 FOR UPDATE SKIP LOCKED`, [iso(now)]);
+        for (const row of due) {
+          const reservation = await loadById(session, row.id as string);
+          if (!reservation) throw new Error('Reservation disappeared while locked');
+          await releaseReservationStock(session, reservation, false);
+          const updated = await session.query(`UPDATE catalog_reservations SET status='EXPIRED'
+            WHERE id=$1 AND status='ACTIVE' RETURNING id`, [reservation.reservationId]);
+          if (!updated.length) throw new Error('Reservation state changed while locked');
+        }
+        return due.length;
+      });
+    },
+    close: () => database.close(),
+  };
+}
+
+export function createMemoryStore(options: { extraProducts?: Product[] } = {}): CatalogStore {
   const shops = new Map<string, Shop>([
     ['shop-d', { id: 'shop-d', name: 'Kedai Rumpun', ownerUserId: 'demo:seller-d' }],
     ['shop-other', { id: 'shop-other', name: 'Rumah Laras', ownerUserId: 'demo:seller-other' }],
@@ -10,6 +232,19 @@ export function createMemoryStore(): CatalogStore {
     ['p-1', { id: 'p-1', shopId: 'shop-d', category: 'FOOD', name: 'Kopi Rumpun Arabika 200 g', price: 35000, onHand: 10, reserved: 0, expiryDate: '2027-12-31', size: null }],
     ['p-2', { id: 'p-2', shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos Laras Katun', price: 75000, onHand: 5, reserved: 0, expiryDate: null, size: 'M' }],
   ]);
+  for (const product of options.extraProducts || []) products.set(product.id, { ...product });
+  const reservationsById = new Map<string, StockReservation>();
+  const reservationsByOrder = new Map<string, StockReservation>();
+  function applyReservationStock(reservation: StockReservation, commit: boolean) {
+    for (const item of reservation.items) {
+      const product = products.get(item.productId);
+      if (!product || product.reserved < item.quantity || (commit && product.onHand < item.quantity)) {
+        throw new Error('Reservation stock invariant violated');
+      }
+      product.reserved -= item.quantity;
+      if (commit) product.onHand -= item.quantity;
+    }
+  }
   return {
     async createShop(id, name, ownerUserId) {
       if ([...shops.values()].some(shop => shop.ownerUserId === ownerUserId)) return null;
@@ -40,6 +275,73 @@ export function createMemoryStore(): CatalogStore {
       product.onHand = onHand;
       return { ...product };
     },
+    async reserve(orderId, reservationId, requestedItems, now) {
+      const existing = reservationsByOrder.get(orderId);
+      if (existing) {
+        const previous = existing.items.map(({ productId, quantity }) => ({ productId, quantity }));
+        return reservationItemKey(previous) === reservationItemKey(requestedItems)
+          ? { kind: 'replay', reservation: { ...existing, items: existing.items.map(item => ({ ...item })) } }
+          : { kind: 'reservation-conflict' };
+      }
+      const selected = requestedItems.map(item => ({ request: item, product: products.get(item.productId) }));
+      if (selected.some(item => !item.product)) return { kind: 'product-not-found' };
+      const shopIds = new Set(selected.map(item => item.product!.shopId));
+      if (shopIds.size !== 1) return { kind: 'multiple-shops' };
+      if (selected.some(({ request, product }) => product!.onHand - product!.reserved < request.quantity)) return { kind: 'stock-conflict' };
+      const items = selected.map(({ request, product }) => ({
+        productId: product!.id, name: product!.name, unitPrice: product!.price,
+        quantity: request.quantity, subtotal: product!.price * request.quantity,
+      }));
+      const createdAt = iso(now);
+      const expiresAt = iso(new Date(now.getTime() + 15 * 60 * 1000));
+      const commitDeadline = iso(new Date(now.getTime() + 25 * 60 * 1000));
+      const shop = shops.get([...shopIds][0]!);
+      if (!shop) return { kind: 'product-not-found' };
+      const reservation = snapshot({
+        reservationId, orderId, shopId: shop.id, shopOwnerId: shop.ownerUserId, status: 'ACTIVE',
+        totalAmount: items.reduce((total, item) => total + item.subtotal, 0), createdAt, expiresAt, commitDeadline,
+      }, items);
+      for (const item of items) products.get(item.productId)!.reserved += item.quantity;
+      reservationsById.set(reservationId, reservation);
+      reservationsByOrder.set(orderId, reservation);
+      return { kind: 'created', reservation: { ...reservation, items: reservation.items.map(item => ({ ...item })) } };
+    },
+    async actOnReservation(reservationId, orderId, action, now): Promise<ReservationActionResult> {
+      const reservation = reservationsById.get(reservationId);
+      if (!reservation) return { kind: 'not-found' };
+      if (reservation.orderId !== orderId) return { kind: 'order-mismatch' };
+      if (action === 'commit') {
+        if (reservation.status === 'COMMITTED') return { kind: 'success', reservation: { ...reservation } };
+        if (reservation.status === 'RELEASED') return { kind: 'released' };
+        if (reservation.status === 'EXPIRED') return { kind: 'expired' };
+        if (now.getTime() > Date.parse(reservation.commitDeadline)) {
+          applyReservationStock(reservation, false);
+          reservation.status = 'EXPIRED';
+          return { kind: 'expired' };
+        }
+        applyReservationStock(reservation, true);
+        reservation.status = 'COMMITTED';
+        return { kind: 'success', reservation: { ...reservation } };
+      }
+      if (reservation.status === 'COMMITTED') return { kind: 'committed' };
+      if (reservation.status === 'RELEASED' || reservation.status === 'EXPIRED') {
+        return { kind: 'success', reservation: { ...reservation } };
+      }
+      applyReservationStock(reservation, false);
+      reservation.status = 'RELEASED';
+      return { kind: 'success', reservation: { ...reservation } };
+    },
+    async expireReservations(now) {
+      let expired = 0;
+      for (const reservation of reservationsById.values()) {
+        if (reservation.status !== 'ACTIVE' || now.getTime() <= Date.parse(reservation.commitDeadline)) continue;
+        applyReservationStock(reservation, false);
+        reservation.status = 'EXPIRED';
+        expired++;
+        if (expired === 100) break;
+      }
+      return expired;
+    },
     close: async () => {},
   };
 }
@@ -52,49 +354,29 @@ export function createPostgresStore(connectionString: string): CatalogStore {
   const url = new URL(connectionString);
   if (url.searchParams.get('sslmode') !== 'verify-full') throw new Error('CATALOG_DATABASE_URL wajib sslmode=verify-full');
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 5000 });
-  return {
-    async createShop(id: string, name: string, ownerUserId: string) {
-      return (await pool.query<Shop>(`INSERT INTO catalog_shops(id, name, owner_user_id)
-        VALUES ($1, $2, $3) ON CONFLICT (owner_user_id) DO NOTHING
-        RETURNING id, name, owner_user_id AS "ownerUserId"`, [id, name, ownerUserId])).rows[0] || null;
-    },
-    async list(filter: ProductFilter, limit: number, after: string, ownerUserId?: string) {
-      const values: unknown[] = [after];
-      const where = ['p.id > $1'];
-      if (ownerUserId !== undefined) {
-        values.push(ownerUserId);
-        where.push(`EXISTS (SELECT 1 FROM catalog_shops s WHERE s.id=p.shop_id AND s.owner_user_id=$${values.length})`);
+  const query = async <Result extends object = Row>(sql: string, values: unknown[] = []) => (await pool.query<Result & Row>(sql, values)).rows;
+  const database: CatalogDatabase = {
+    query,
+    async transaction(run) {
+      const client = await pool.connect();
+      const session: CatalogQuerySession = {
+        query: async <Result extends object = Row>(sql: string, values: unknown[] = []) => (await client.query<Result & Row>(sql, values)).rows,
+      };
+      try {
+        await client.query('BEGIN');
+        const result = await run(session);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
       }
-      for (const [name, column, operator] of [
-        ['category', 'p.category', '='], ['shopId', 'p.shop_id', '='], ['minPrice', 'p.price', '>='], ['maxPrice', 'p.price', '<='],
-      ] as const) if (filter[name] !== undefined) {
-        values.push(filter[name]); where.push(`${column} ${operator} $${values.length}`);
-      }
-      values.push(limit);
-      return (await pool.query<Product>(`SELECT ${columns} FROM catalog_products p WHERE ${where.join(' AND ')} ORDER BY p.id LIMIT $${values.length}`, values)).rows;
     },
-    get: async id => (await pool.query<Product>(`SELECT ${columns} FROM catalog_products p WHERE p.id=$1`, [id])).rows[0] || null,
-    shops: async ids => (await pool.query<Shop>('SELECT id, name, owner_user_id AS "ownerUserId" FROM catalog_shops WHERE id=ANY($1::text[])', [ids])).rows,
-    async update(id: string, ownerUserId: string, changes: ProductChanges) {
-      const values: unknown[] = [id, ownerUserId];
-      const assignments: string[] = [];
-      const fields = { name: 'name', price: 'price', onHand: 'on_hand', expiryDate: 'expiry_date', size: 'size' } as const;
-      for (const key of Object.keys(fields) as (keyof ProductChanges)[]) if (changes[key] !== undefined) {
-        values.push(changes[key]); assignments.push(`${fields[key]}=$${values.length}`);
-      }
-      if (!assignments.length) throw new Error('Tidak ada perubahan');
-      // Ownership and stock invariant are checked in the UPDATE itself, not only in the resolver.
-      // Use an explicit stock parameter to avoid relying on value equality with another changed field.
-      values.push(changes.onHand ?? null);
-      const stockParam = `$${values.length}`;
-      return (await pool.query<Product>(`UPDATE catalog_products p SET ${assignments.join(', ')}
-        FROM catalog_shops s WHERE p.id=$1 AND p.shop_id=s.id AND s.owner_user_id=$2
-        AND (${stockParam}::integer IS NULL OR ${stockParam}::integer >= p.reserved) RETURNING ${columns}`, values)).rows[0] || null;
-    },
-    updateStock: async (id, shopId, onHand) => (await pool.query<Product>(`UPDATE catalog_products p SET on_hand=$3
-      WHERE p.id=$1 AND p.shop_id=$2 AND $3>=p.reserved RETURNING ${columns}`, [id, shopId, onHand])).rows[0] || null,
     close: () => pool.end(),
   };
+  return createPostgresStoreWithDatabase(database);
 }
 
 export function createStore(env: CatalogEnv): CatalogStore {
