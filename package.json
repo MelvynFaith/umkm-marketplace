@@ -49,6 +49,7 @@
     "postman:online:test": "node scripts/postman-online.mjs run",
     "demo:online": "node scripts/demo-online.mjs",
     "db:auth:migrate": "tsx scripts/auth-db.ts migrate",
+    "db:order:migrate": "tsx scripts/order-db.ts migrate",
     "db:auth:import": "tsx scripts/auth-db.ts import"
   },
   "overrides": {

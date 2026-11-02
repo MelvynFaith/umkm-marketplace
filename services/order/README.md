@@ -30,3 +30,21 @@ Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta
 - Order `SHIPPED` selesai otomatis 3 hari setelah dikirim jika pembeli tidak mengonfirmasi ([ADR-0009](../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md)).
 
 Jalankan lokal dengan `npm run dev:order` (port `3003`, Worker `umkm-order`). Gateway `3000` belum memasang binding `ORDER`; route `/orders*` tetap `503 SERVICE_NOT_CONFIGURED` sampai binding dipasang.
+
+## Database
+
+Order memakai database Neon sendiri, terpisah dari Auth dan Catalog. Skema ada di [migrations/001_orders.sql](migrations/001_orders.sql) dan diperiksa oleh `tests/order-migration.test.ts` dengan PGlite.
+
+| Tabel | Isi |
+|---|---|
+| `order_orders` | Order, status, `expiresAt`/`commitDeadline` dari reservasi, `seller_id` pemilik toko saat checkout, `version` untuk `aggregateVersion` event |
+| `order_items` | Snapshot nama dan harga dari Catalog; `subtotal = unit_price * quantity` |
+| `order_idempotency_keys` | Satu baris per buyer dan `Idempotency-Key`, beserta hash body dan `order_id` yang ditetapkan sebelum Catalog dipanggil |
+| `order_outbox` | Event `order.created`/`order.cancelled` yang ditulis dalam transaksi yang sama dengan perubahan order |
+| `order_inbox` | Event payment yang sudah diproses, unik per `(consumer_name, event_id)` |
+
+Migrasi:
+
+1. Salin [.dev.vars.example](.dev.vars.example) menjadi `services/order/.dev.vars`, lalu isi `ORDER_DIRECT_DATABASE_URL` (koneksi direct, bukan `-pooler`, dengan `sslmode=verify-full`) dan `ORDER_DATABASE_NAME`.
+2. Jalankan `npm run db:order:migrate` untuk dry run tanpa menghubungi database.
+3. Jalankan `npm run db:order:migrate -- --apply`. Migrasi yang sudah diterapkan dilewati; migrasi yang isinya berubah ditolak (`MIGRATION_CHECKSUM_CHANGED`).
