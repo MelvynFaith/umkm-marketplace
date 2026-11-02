@@ -1,6 +1,6 @@
 # Pengujian Sistem Kelompok C
 
-> **Status:** Placeholder. Detail sistem Kelompok C belum diterima.
+> **Status:** Daftar pertanyaan dan templat catatan wawancara tersedia. Wawancara belum dilakukan.
 
 Untuk mata kuliah Software Testing, Kelompok D menguji sistem milik **Kelompok C**. Sistem marketplace Kelompok D sendiri diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
@@ -11,21 +11,37 @@ Untuk mata kuliah Software Testing, Kelompok D menguji sistem milik **Kelompok C
 - Keamanan data sensitif, termasuk autentikasi dan pembatasan akses sesuai mekanisme mTLS/OAuth2 yang diterapkan
 - Ketepatan notifikasi jadwal asinkron dan perlindungan data penerimanya
 
-Batasan arsitektur minimal yang juga berlaku untuk Kelompok C: minimal 2 service, 1 komunikasi asinkron, 1 keamanan lanjutan, 1 protokol selain REST. Test plan final mengikuti kontrak dan dokumentasi sistem yang diberikan Kelompok C; jangan mengasumsikan endpoint atau teknologi tertentu sebelum diterima.
+Batasan arsitektur minimal yang juga berlaku untuk Kelompok C: minimal 2 service, 1 komunikasi asinkron, 1 keamanan lanjutan, 1 protokol selain REST. Jangan mengasumsikan endpoint atau teknologi tertentu sebelum dijelaskan oleh Kelompok C.
 
-## Rencana Isi Folder
+## Aturan Penyusunan Test Plan
 
-| Dokumen | Target | Rubrik |
-|---|---|---|
-| Test plan | Sesi 10 (rancangan), sesi 11 (final) | 20% |
-| Test case design | Sesi 11 | 25% |
-| Hasil eksekusi pengujian (fungsional, performa, keamanan) | Sesi 13 | 25% |
-| Bug report (di issue tracker Kelompok C) | Sesi 13 sampai 14 | 20% |
-| Retest dan verifikasi | Sesi 14 | 10% |
+- Dosen menetapkan bahwa rancangan test plan **sepenuhnya berasal dari wawancara** dengan Kelompok C. Kami tidak membaca kode atau dokumen Kelompok C sebelum rancangan selesai.
+- Struktur test plan mengikuti 13 komponen IEEE Std 829-2008 pada [materi Software Testing sesi 7](https://testing.philipus.my.id/sesi7). Test scenario, test case dan traceability matrix juga mengikuti materi tersebut.
+- Teknik desain test case mengikuti black-box testing [sesi 5](https://testing.philipus.my.id/sesi5.html); jenis pengujian mengikuti [sesi 3](https://testing.philipus.my.id/sesi3.html). Eksekusi mencakup pengujian fungsional, performa dan keamanan sesuai [ketentuan proyek](https://webservice.philipus.my.id/kuliah/sesi-08).
 
-## Informasi yang Dibutuhkan dari Kelompok C
+## Alur Kerja
 
-- [ ] Rancangan keamanan sesi 08 milik Kelompok C
+1. Wawancara memakai [daftar pertanyaan](pertanyaan-wawancara.md). Jawaban dicatat pada [catatan wawancara](catatan-wawancara.md) dengan nomor yang sama.
+2. Kebutuhan dari jawaban diberi REQ-ID pada catatan wawancara, lalu Kelompok C mengonfirmasinya secara tertulis.
+3. Test plan disusun hanya dari catatan wawancara yang sudah dikonfirmasi. Pertanyaan yang belum terjawab masuk ke bagian Risks & Contingencies.
+4. Test scenario, test case dan traceability matrix diturunkan dari REQ-ID tersebut.
+
+## Dokumen
+
+| Dokumen | Isi | Target | Rubrik |
+|---|---|---|---|
+| [pertanyaan-wawancara.md](pertanyaan-wawancara.md) | 70 pertanyaan per komponen test plan | Sebelum wawancara | - |
+| [catatan-wawancara.md](catatan-wawancara.md) | Jawaban, daftar kebutuhan ber-ID, pertanyaan terbuka, riwayat konfirmasi | Setelah wawancara | - |
+| Test plan | Rancangan dari catatan wawancara | Sesi 10 (rancangan), sesi 11 (final) | 20% |
+| Test case design | Test scenario, test case, traceability matrix | Sesi 11 | 25% |
+| Hasil eksekusi pengujian (fungsional, performa, keamanan) | | Sesi 13 | 25% |
+| Bug report (di issue tracker Kelompok C) | | Sesi 13 sampai 14 | 20% |
+| Retest dan verifikasi | | Sesi 14 | 10% |
+
+## Serah Terima dari Kelompok C untuk Eksekusi
+
+Butir berikut dibutuhkan saat eksekusi pengujian (sesi 12 dan sesudahnya), bukan untuk menyusun rancangan test plan:
+
 - [ ] URL deployment dan README (paling lambat sesi 12)
 - [ ] Spesifikasi OpenAPI dan skema GraphQL atau file `.proto`
 - [ ] Daftar environment variable dan akun uji
