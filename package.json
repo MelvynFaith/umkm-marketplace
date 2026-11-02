@@ -23,6 +23,7 @@
     "verify:google": "tsx scripts/verify-google-catalog.ts",
     "postman:prepare": "tsx scripts/postman-local.mjs prepare",
     "postman:test": "tsx scripts/postman-local.mjs run",
+    "postman:auth-admin": "tsx scripts/postman-auth-admin.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
