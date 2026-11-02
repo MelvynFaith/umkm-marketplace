@@ -76,3 +76,9 @@ test('error responses share the gateway error envelope', () => {
     }
   }
 });
+
+test('FR-ORD-05, FR-ORD-09: a reservation names the shop owner so Order can authorize the seller', () => {
+  const reservation = spec.components.schemas.Reservation;
+  assert.ok(reservation.required.includes('shopOwnerId'));
+  assert.equal(byId.reserveStock.responses['201'].content['application/json'].example.shopOwnerId, 'demo:seller-d');
+});

@@ -123,7 +123,7 @@ Contoh body `POST /orders`:
 Klien tidak mengirim `buyerId`, `shopId`, harga, total, role, atau status sebagai nilai otoritatif. Order mengambil buyer dari JWT dan identitas toko/harga dari Catalog. Field tambahan tidak dikenal ditolak oleh kontrak final, bukan digunakan diam-diam.
 
 1. Buyer mengirim UUID `Idempotency-Key`; Order mengklaim key secara atomik dengan unique constraint per buyer, hash body yang telah dinormalisasi, dan satu orderId stabil sebelum memanggil Catalog. Retry/proses yang pulih memakai orderId tersebut; tidak membuat identitas reservasi baru untuk key sama.
-2. Order meminta Catalog melakukan cek harga dan reservasi secara atomik. Catalog mengembalikan reservationId, shopId, snapshot harga, total IDR dan expiresAt.
+2. Order meminta Catalog melakukan cek harga dan reservasi secara atomik. Catalog mengembalikan reservationId, shopId, shopOwnerId (pemilik toko, untuk akses seller), snapshot harga, total IDR dan expiresAt.
 3. Order menyimpan snapshot item, status `PENDING_PAYMENT`, reservationId dan event outbox dalam transaksi lokal.
 4. Order menjawab `201` dengan ID, status dan expiresAt; respons tidak menunggu transaksi Midtrans tersedia.
 5. Relay mengirim `order.created` dari outbox; Payment membuat atau melanjutkan transaksi secara idempoten.
