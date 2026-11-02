@@ -325,7 +325,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 | NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Draft | Sebagian (Auth, Catalog, Order, gateway, frontend) |
 | NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (data demo lokal) |
 | NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Draft | Belum |
-| NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Sebagian (test baru mencantumkan ID kebutuhan) |
+| NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Ada (test Catalog mencantumkan ID kebutuhan) |
 
 ## 7. Alur Utama (Use Case)
 
