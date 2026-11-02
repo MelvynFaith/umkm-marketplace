@@ -129,3 +129,18 @@ FR-CAT-01 mendukung pembuatan satu toko per seller; pembaruan detail toko belum 
 ## Data contoh tambahan
 
 Migrasi `003_demo_catalog_assortment.sql` menambahkan 18 produk fiktif sehingga tersedia 10 Makanan dan 10 Pakaian pada database demo awal. Jalankan `npm run db:migrate` untuk penyimpanan PostgreSQL. Migrasi dapat diulang tanpa menimpa nama, harga, stok, atau reservasi yang sudah diubah seller. Mode memory untuk tes tetap memakai dua fixture awal. Produk tambahan memiliki ilustrasi masing-masing di `frontend/public/products/`, dipetakan berdasarkan ID produk dan toko demo. Jumlah 10 adalah data demo, bukan batas jumlah produk dalam kontrak API.
+
+## Akun dan Data Demo Lokal
+
+Dari root repository, jalankan `npm run setup` sebelum menyalin atau mengedit konfigurasi lokal. Setup membuat identitas dan key sintetis untuk development; jangan gunakan konfigurasi ini pada deployment bersama. Jangan commit `.dev.vars`, `.local/development.json`, atau `.local/postman-sesi08.environment.json`.
+
+| Peran | Identitas demo | Akses dan data |
+|---|---|---|
+| Buyer | `demo:buyer` | JWT dengan role `buyer` dan scope `read:catalog`; membaca katalog publik. |
+| Seller | `demo:seller-d` | JWT dengan role `seller` dan scope `read:catalog write:catalog`; memiliki `shop-d` (Kedai Rumpun) dan produk `p-1`. |
+| Admin | `demo:admin` | JWT dengan role `admin` dan scope `manage:accounts`; dapat menguji issue/rotate/revoke partner key. |
+| Partner | Key acak lokal, bukan akun/JWT | Scope `write:stock`, terikat ke `shop-d`, dan berlaku 90 hari. Setup hanya menaruh hash di `PARTNER_KEYS_JSON`; nilai key mentah berada di file lokal yang diabaikan Git. |
+
+Penyimpanan memory menyediakan `shop-d` dengan `p-1` (Kopi Rumpun Arabika 200 g) serta toko pembanding `shop-other` dengan `p-2` (Kaos Laras Katun). Untuk PostgreSQL, jalankan migrasi Catalog berurutan; migrasi `003_demo_catalog_assortment.sql` menambah katalog fiktif. Koleksi Postman menggunakan seller lifecycle dengan subject unik agar skenario pembuatan toko tidak mengubah fixture seller di atas. Gunakan `npm run postman:prepare` untuk membuat environment Postman lokal yang berisi token dan partner key demo; jangan bagikan atau commit hasilnya.
+
+File [`.dev.vars.example`](.dev.vars.example) hanya memuat nilai lokal publik dan placeholder tanpa partner key. Untuk konfigurasi demo yang berfungsi, gunakan `npm run setup` agar secret acak dibuat secara lokal dan tidak perlu ditempelkan ke repository.
