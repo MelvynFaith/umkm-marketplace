@@ -10,6 +10,8 @@ Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. S
 - Query produk mendukung filter kategori, toko, rentang harga, serta cursor pagination; first default 20, maksimum 50.
 - Query `myProducts` memerlukan seller dengan scope `write:catalog` dan memfilter produk berdasarkan pemilik toko di penyimpanan sebelum pagination. Parameter pemilik tidak diterima dari klien.
 - Mutation `createShop(input)` memerlukan seller dengan scope `write:catalog`, mengambil pemilik dari subject token, memangkas nama, dan menolak toko kedua untuk seller yang sama.
+- Mutation `createProduct(input)` memerlukan pemilik toko dengan scope `write:catalog`; harga/stok berupa integer nonnegatif dan atribut produk mengikuti kategori FOOD atau CLOTHING.
+- Mutation `deleteProduct(id)` melakukan soft delete, menyembunyikan produk dari query publik, dan menolak penghapusan selama ada reservasi `ACTIVE`.
 - Mutation `updateProduct(input)` memerlukan seller, scope write:catalog, dan userId pemilik toko dari penyimpanan. Header shop/role dari klien tidak menjadi otoritas.
 - `POST /internal/reservations`, `/commit`, dan `/release` memerlukan token Client Credentials dengan role `service`, audience `umkm-api`, dan scope per operasi. Route ini tidak diterbitkan gateway. Reserve menggabungkan productId duplikat, membatasi seluruh item pada satu toko, dan membandingkan replay secara kanonis.
 - Reservasi mempertahankan stok selama 15 menit; commit diterima sampai `commitDeadline` (25 menit sejak dibuat). Commit mengurangi `onHand` dan `reserved`; release/expiry hanya mengurangi `reserved`. Cron tiap menit membersihkan reservasi yang melewati deadline.
@@ -38,6 +40,28 @@ mutation {
   createShop(input: { name: "Kedai Baru" }) {
     id name
   }
+}
+```
+
+```graphql
+mutation {
+  createProduct(input: {
+    shopId: "shop-d"
+    category: FOOD
+    name: "Roti Baru"
+    price: 25000
+    onHand: 4
+    expiryDate: "2027-01-01"
+  }) {
+    id name category price onHand available
+    ... on FoodProduct { expiryDate }
+  }
+}
+```
+
+```graphql
+mutation {
+  deleteProduct(id: "product-id")
 }
 ```
 
@@ -77,7 +101,7 @@ PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}`. Scope y
 
 ## Batas Tahap Ini
 
-FR-CAT-01 mendukung pembuatan satu toko per seller; pembaruan detail toko belum tersedia. FR-CAT-02 baru mencakup update, belum pembuatan/penghapusan produk. Order belum terhubung ke operasi reservasi. Worker Catalog menyediakan endpoint internal reserve/commit/release dan Cron expiry; service binding serta pengujian deployment tetap perlu dilakukan. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
+FR-CAT-01 mendukung pembuatan satu toko per seller; pembaruan detail toko belum tersedia. FR-CAT-02 mendukung pembuatan, update, dan soft delete produk; riwayat reservasi tetap utuh dan produk dengan reservasi aktif tidak dapat dihapus. Order belum terhubung ke operasi reservasi. Worker Catalog menyediakan endpoint internal reserve/commit/release dan Cron expiry; service binding serta pengujian deployment tetap perlu dilakukan. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
 
 ## Data contoh tambahan
 

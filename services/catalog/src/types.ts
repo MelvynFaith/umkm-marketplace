@@ -13,6 +13,11 @@ export interface Product {
   id: string; shopId: string; category: Category; name: string; price: number;
   onHand: number; reserved: number; expiryDate: string | null; size: string | null;
 }
+export interface ProductInput {
+  shopId: string; category: Category; name: string; price: number; onHand: number;
+  expiryDate?: string; size?: string;
+}
+export type DeleteProductResult = 'deleted' | 'forbidden' | 'active-reservation';
 export interface ProductFilter { category?: Category; shopId?: string; minPrice?: number; maxPrice?: number }
 export interface ProductChanges { name?: string; price?: number; onHand?: number; expiryDate?: string; size?: string }
 export interface RequestedReservationItem { productId: string; quantity: number }
@@ -41,6 +46,8 @@ export type ReservationActionResult =
   | { kind: 'not-found' | 'order-mismatch' | 'released' | 'expired' | 'committed' };
 export interface CatalogStore {
   createShop(id: string, name: string, ownerUserId: string): Promise<Shop | null>;
+  createProduct(id: string, ownerUserId: string, input: ProductInput): Promise<Product | null>;
+  deleteProduct(id: string, ownerUserId: string): Promise<DeleteProductResult>;
   list(filter: ProductFilter, limit: number, after: string, ownerUserId?: string): Promise<Product[]>;
   get(id: string): Promise<Product | null>;
   shops(ids: readonly string[]): Promise<Shop[]>;

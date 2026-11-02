@@ -60,6 +60,16 @@ input UpdateProductInput {
 
 input CreateShopInput { name: String! }
 
+input CreateProductInput {
+  shopId: ID!
+  category: ProductCategory!
+  name: String!
+  price: Int!
+  onHand: Int!
+  expiryDate: String
+  size: String
+}
+
 type Query {
   myProducts(first: Int = 20, after: String): ProductConnection!
   products(filter: ProductFilter, first: Int = 20, after: String): ProductConnection!
@@ -69,5 +79,7 @@ type Query {
 
 type Mutation {
   createShop(input: CreateShopInput!): Shop!
+  createProduct(input: CreateProductInput!): Product!
+  deleteProduct(id: ID!): Boolean!
   updateProduct(input: UpdateProductInput!): Product!
 }
