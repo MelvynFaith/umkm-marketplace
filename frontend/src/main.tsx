@@ -117,6 +117,55 @@ function ProductImage({
     </div>
   );
 }
+function ProductCard({ product: p }: { product: Product }) {
+  return <a className="product-card" href={`#/produk/${encodeURIComponent(p.id)}`}>
+    <ProductImage product={p} />
+    <div className="product-card-body">
+      <span className="product-category">{categoryLabel(p.category)}</span>
+      <h3 title={p.name}>{p.name}</h3>
+      <div className="card-bottom">
+        <strong>{rupiah(p.price)}</strong>
+        <p className="shop-name"><Icon name="bag" size={14} /><span>{p.shop.name}</span></p>
+        <span className={`stock ${p.available === 0 ? "sold-out" : ""}`}>
+          {p.available ? `Stok tersedia: ${p.available}` : "Stok habis"}
+        </span>
+      </div>
+    </div>
+  </a>;
+}
+
+function MoreProducts({ product }: { product: Product }) {
+  const [data, setData] = useState<{ shop: Product[]; other: Product[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setData(null); setFailed(false);
+    graphql<{ fromShop: { nodes: Product[] }; catalog: { nodes: Product[] } }>(
+      `query MoreProducts($shop: ID!) {
+        fromShop: products(filter: { shopId: $shop }, first: 5) { nodes { ${fields} } }
+        catalog: products(first: 8) { nodes { ${fields} } }
+      }`, { shop: product.shop.id }, undefined, controller.signal,
+    ).then(result => {
+      if (!controller.signal.aborted) setData({
+        shop: result.fromShop.nodes.filter(p => p.id !== product.id).slice(0, 4),
+        other: result.catalog.nodes.filter(p => p.id !== product.id && p.shop.id !== product.shop.id).slice(0, 4),
+      });
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [product.id, product.shop.id, revision]);
+  return <section className="detail-more" id="produk-toko" aria-label="Produk lainnya">
+    <div className="detail-section-heading"><div><span className="eyebrow">DARI TOKO INI</span><h2>Produk lain dari {product.shop.name}</h2></div></div>
+    {failed ? <div className="more-error" role="status">Produk lainnya belum dapat dimuat. <button className="text-link" onClick={() => setRevision(x => x + 1)}>Coba lagi</button></div>
+      : !data ? <p className="subtle-text" role="status">Memuat produk lainnya…</p>
+      : <>
+        {data.shop.length ? <div className="product-grid">{data.shop.map(p => <ProductCard key={p.id} product={p} />)}</div>
+          : <p className="detail-empty">Belum ada produk lain dari toko ini.</p>}
+        {data.other.length > 0 && <div className="other-products"><div className="detail-section-heading"><h2>Jelajahi produk lainnya</h2><a className="text-link" href="#/">Lihat katalog <Icon name="arrow" size={16} /></a></div><div className="product-grid">{data.other.map(p => <ProductCard key={p.id} product={p} />)}</div></div>}
+      </>}
+  </section>;
+}
+
 function Notice({
   children,
   danger = false,
@@ -340,28 +389,7 @@ function Catalog({
           <>
             <div className="product-grid">
               {filtered.slice(0, visible).map((p) => (
-                <a
-                  key={p.id}
-                  className="product-card"
-                  href={`#/produk/${encodeURIComponent(p.id)}`}
-                >
-                  <ProductImage product={p} />
-                  <div className="product-card-body">
-                    <span className="product-category">
-                      {categoryLabel(p.category)}
-                    </span>
-                    <h3 title={p.name}>{p.name}</h3>
-                    <div className="card-bottom">
-                      <strong>{rupiah(p.price)}</strong>
-                      <p className="shop-name"><Icon name="bag" size={14} /><span>{p.shop.name}</span></p>
-                      <span
-                        className={`stock ${p.available === 0 ? "sold-out" : ""}`}
-                      >
-                        {p.available ? `Stok tersedia: ${p.available}` : "Stok habis"}
-                      </span>
-                    </div>
-                  </div>
-                </a>
+                <ProductCard key={p.id} product={p} />
               ))}
             </div>
             {visible < filtered.length && (
@@ -393,6 +421,7 @@ function Catalog({
 }
 
 function Detail({ id, editLink }: { id: string; editLink: boolean }) {
+  const imageDialog = useRef<HTMLDialogElement>(null);
   const [product, setProduct] = useState<Product | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState<unknown>(null),
@@ -444,79 +473,65 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
         <span>/</span>
         <span>{product.name}</span>
       </nav>
-      <div className="detail-layout">
-        <div>
-          <ProductImage product={product} className="detail-photo" />
-          <p className="image-caption">
-            Gambar ilustrasi. Kopi Rumpun dan Laras Sandang adalah merek fiktif untuk demo proyek.
-          </p>
+      <article className="product-detail">
+        <div className="detail-layout">
+          <figure className="detail-gallery">
+            <button className="detail-image-button" aria-label="Perbesar gambar produk" onClick={() => imageDialog.current?.showModal()}>
+              <ProductImage product={product} className="detail-photo" />
+              <span className="image-zoom-label"><Icon name="search" size={14} /> Perbesar gambar</span>
+            </button>
+            <figcaption className="image-caption">Gambar ilustrasi · merek demo fiktif</figcaption>
+          </figure>
+          <div className="detail-info">
+            <span className="detail-category">{categoryLabel(product.category)}</span>
+            <h1>{product.name}</h1>
+            <button className="detail-shop" onClick={() => document.getElementById('informasi-toko')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icon name="bag" size={18} />{product.shop.name}<Icon name="arrow" size={14} /></button>
+            <div className="detail-price-panel"><span>Harga produk</span><p className="detail-price">{rupiah(product.price)}</p></div>
+            <span className={`availability ${product.available === 0 ? "sold-out" : ""}`}><Icon name={product.available ? "check" : "box"} size={16} />{product.available ? `Tersedia ${product.available} produk` : "Stok habis"}</span>
+            <div className="detail-highlights"><div><span>Kategori</span><strong>{categoryLabel(product.category)}</strong></div><div><span>{product.category === 'CLOTHING' ? 'Ukuran' : 'Kedaluwarsa'}</span><strong>{product.size || (product.expiryDate ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(product.expiryDate)) : '—')}</strong></div></div>
+            <p className="subtle-text">Lihat spesifikasi dan informasi toko sebelum menentukan pilihanmu.</p>
+          </div>
+          <aside className="detail-summary" aria-label="Ringkasan produk">
+            <h2>Ketersediaan produk</h2>
+            <div className="summary-product"><Icon name="box" size={23} /><span>{product.name}</span></div>
+            <div className="summary-row"><span>Stok tersedia</span><strong>{product.available}</strong></div>
+            <div className="summary-row summary-price"><span>Harga satuan</span><strong>{rupiah(product.price)}</strong></div>
+            <a href="#/" className="button outline">Lanjut jelajahi katalog <Icon name="arrow" size={16} /></a>
+            {editLink && <a className="text-link seller-detail-link" href="#/seller">Kelola produk toko saya <Icon name="arrow" size={16} /></a>}
+            <p className="subtle-text">Harga dan stok mengikuti katalog toko.</p>
+          </aside>
         </div>
-        <div className="detail-info">
-          <span className="eyebrow">{categoryLabel(product.category)}</span>
-          <h1>{product.name}</h1>
-          <p className="detail-shop">
-            <Icon name="bag" size={18} />
-            {product.shop.name}
-          </p>
-          <p className="detail-price">{rupiah(product.price)}</p>
-          <span
-            className={`availability ${product.available === 0 ? "sold-out" : ""}`}
-          >
-            {product.available ? (
-              <>
-                <Icon name="check" size={16} /> Tersedia {product.available}{" "}
-                produk
-              </>
-            ) : (
-              "Stok habis"
-            )}
-          </span>
-          <hr />
-          <h2>Informasi produk</h2>
-          <dl className="product-facts">
-            <div>
-              <dt>Kategori</dt>
-              <dd>{categoryLabel(product.category)}</dd>
-            </div>
-            <div>
-              <dt>Stok tersedia</dt>
-              <dd>{product.available}</dd>
-            </div>
-            {product.expiryDate && (
-              <div>
-                <dt>Tanggal kedaluwarsa</dt>
-                <dd>
-                  {new Intl.DateTimeFormat("id-ID", {
-                    dateStyle: "long",
-                    timeZone: "UTC",
-                  }).format(new Date(product.expiryDate))}
-                </dd>
-              </div>
-            )}
-            {product.size && (
-              <div>
-                <dt>Ukuran</dt>
-                <dd>{product.size}</dd>
-              </div>
-            )}
-            <div>
-              <dt>Toko</dt>
-              <dd>{product.shop.name}</dd>
-            </div>
-          </dl>
-          <p className="subtle-text">
-            Informasi harga dan stok mengikuti data katalog toko.
-          </p>
-          <a href="#/" className="button outline">
-            <Icon name="back" size={17} /> Kembali ke Katalog
-          </a>
-          {editLink && (
-            <a className="text-link seller-detail-link" href="#/seller">
-              Kelola produk toko saya <Icon name="arrow" size={16} />
-            </a>
-          )}
+        <nav className="detail-sections-nav" aria-label="Bagian detail produk">
+          <button onClick={() => document.getElementById('spesifikasi-produk')?.scrollIntoView({ behavior: 'smooth' })}>Spesifikasi produk</button>
+          <button onClick={() => document.getElementById('informasi-toko')?.scrollIntoView({ behavior: 'smooth' })}>Informasi toko</button>
+          <button onClick={() => document.getElementById('produk-toko')?.scrollIntoView({ behavior: 'smooth' })}>Produk lainnya</button>
+        </nav>
+        <div className="detail-bottom-layout">
+          <section className="detail-section" id="spesifikasi-produk">
+            <h2>Spesifikasi produk</h2>
+            <dl className="product-facts">
+              <div><dt>Nama produk</dt><dd>{product.name}</dd></div>
+              <div><dt>Kategori</dt><dd>{categoryLabel(product.category)}</dd></div>
+              <div><dt>Stok tersedia</dt><dd>{product.available}</dd></div>
+              {product.expiryDate && <div><dt>Tanggal kedaluwarsa</dt><dd>{new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(product.expiryDate))}</dd></div>}
+              {product.size && <div><dt>Ukuran</dt><dd>{product.size}</dd></div>}
+              <div><dt>Toko</dt><dd>{product.shop.name}</dd></div>
+            </dl>
+          </section>
+          <section className="detail-section detail-store" id="informasi-toko">
+            <span className="store-avatar"><Icon name="bag" size={28} /></span>
+            <h2>{product.shop.name}</h2>
+            <p className="subtle-text">Temukan produk yang tersedia dari toko ini.</p>
+            <button className="button outline" onClick={() => document.getElementById('produk-toko')?.scrollIntoView({ behavior: 'smooth' })}>Lihat produk toko <Icon name="arrow" size={16} /></button>
+          </section>
         </div>
-      </div>
+        <MoreProducts key={product.id} product={product} />
+      </article>
+      <dialog ref={imageDialog} className="product-image-dialog" aria-label="Gambar produk diperbesar" onClick={e => { if (e.target === e.currentTarget) imageDialog.current?.close(); }}>
+        <button className="icon-button" aria-label="Tutup gambar" onClick={() => imageDialog.current?.close()}><Icon name="close" /></button>
+        <ProductImage product={product} />
+        <p>{product.name}</p>
+      </dialog>
     </>
   );
 }

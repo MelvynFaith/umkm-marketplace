@@ -365,3 +365,26 @@ test.describe('touch banner', () => {
 });
 
 });
+
+test('product detail shows real shop products, accessible image zoom and responsive information panels', async ({ page }) => {
+  await page.goto('/#/produk/p-1');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kopi Rumpun Arabika 200 g');
+  await expect(page.getByRole('heading', { name: 'Spesifikasi produk', exact: true })).toBeVisible();
+  await expect(page.getByText('Belum ada produk lain dari toko ini.')).toBeVisible();
+  await expect(page.locator('.detail-more .product-card')).toHaveCount(1);
+  await expect(page.locator('.detail-more .product-card')).toContainText('Kaos Laras Katun');
+  await page.getByRole('button', { name: 'Perbesar gambar produk' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gambar produk diperbesar' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Perbesar gambar produk' })).toBeFocused();
+  await page.screenshot({ path: '.local/detail-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: '.local/detail-mobile.png', fullPage: true });
+  await page.locator('.detail-more .product-card').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kaos Laras Katun');
+  await expect(page.locator('.product-facts')).toContainText('Ukuran');
+  await expect(page.locator('.product-facts')).not.toContainText('Tanggal kedaluwarsa');
+});
