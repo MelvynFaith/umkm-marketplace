@@ -1,0 +1,5 @@
+# Placeholders only. Copy to services/order/.dev.vars; never commit real values.
+# Order uses its own Neon database; never reuse the Auth or Catalog connection.
+# Direct (non -pooler) URL with sslmode=verify-full, used only by npm run db:order:migrate.
+ORDER_DIRECT_DATABASE_URL=""
+ORDER_DATABASE_NAME="umkm_order"
