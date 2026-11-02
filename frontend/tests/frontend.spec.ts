@@ -44,10 +44,11 @@ test.beforeEach(async ({ page }) => {
     });
   });
 });
-async function login(page: Page, role: "buyer" | "seller", register = false) {
+async function login(page: Page, role: "buyer" | "seller", register = false, subject?: string) {
+  const userId = subject ?? (role === "seller" ? "demo:seller-d" : "demo:buyer");
   const token = await issueToken(
     {
-      sub: role === "seller" ? "demo:seller-d" : "demo:buyer",
+      sub: userId,
       role,
       scope: role === "seller" ? "read:catalog write:catalog" : "read:catalog",
     },
@@ -62,7 +63,7 @@ async function login(page: Page, role: "buyer" | "seller", register = false) {
         body: `<script>window.opener.postMessage(${JSON.stringify({ type: "umkm:login", access_token: token })},${JSON.stringify(new URL(page.url()).origin)});window.close();</script>`,
       }),
     );
-  await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ json: { id: role === 'seller' ? 'demo:seller-d' : 'demo:buyer', displayName: 'Bambang Demo', email: 'demo@example.test', role, status: 'ACTIVE' } }));
+  await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ json: { id: userId, displayName: 'Bambang Demo', email: 'demo@example.test', role, status: 'ACTIVE' } }));
   await page.goto(register ? "/#/daftar" : "/#/masuk");
   await page.getByRole("button", { name: register ? "Daftar dengan Google" : "Lanjutkan dengan Google" }).click();
   await expect(page.getByLabel("Menu akun", { exact: true })).toBeVisible();
@@ -175,6 +176,39 @@ test("seller sees only owned products and saves through the protected mutation",
       session: sessionStorage.length,
     })),
   ).toEqual({ local: 0, session: 0 });
+});
+test("seller keeps the existing shop available after deleting its last product", async ({ page }) => {
+  await login(page, "seller");
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("link", { name: "Toko Saya", exact: true }).first().click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Hapus Kopi Rumpun Arabika 200 g", exact: true }).click();
+  await expect(page.locator(".seller-table")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Kedai Rumpun" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tambah produk", exact: true })).toBeVisible();
+});
+test("FR-UI-03: seller can create a shop, add a product, and delete it through Catalog", async ({ page }) => {
+  await login(page, "seller", false, "test:seller-without-shop");
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("link", { name: "Toko Saya", exact: true }).first().click();
+
+  await page.getByLabel("Nama toko", { exact: true }).fill("Toko Siklus UI");
+  await page.getByRole("button", { name: "Buat toko", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Toko Siklus UI" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Tambah produk", exact: true }).click();
+  await page.getByLabel("Nama produk baru").fill("Produk Siklus UI");
+  await page.getByLabel("Harga (Rp)", { exact: true }).fill("18000");
+  await page.getByLabel("Stok fisik", { exact: true }).fill("4");
+  await page.getByLabel("Tanggal kedaluwarsa").fill("2027-12-31");
+  await page.getByRole("button", { name: "Simpan produk", exact: true }).click();
+  await expect(page.locator(".seller-table")).toContainText("Produk Siklus UI");
+  await expect(page.getByRole("status")).toContainText("berhasil ditambahkan");
+
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Hapus Produk Siklus UI", exact: true }).click();
+  await expect(page.locator(".seller-table")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("berhasil dihapus");
 });
 test("buyer cannot access seller screens and logout removes access", async ({
   page,
