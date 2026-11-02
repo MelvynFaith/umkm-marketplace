@@ -58,6 +58,15 @@ const schema = createSchema<Context>({
       shop: (_parent, { id }: { id: string }, ctx) => ctx.shops.load(id),
     },
     Mutation: {
+      async createShop(_parent, { input }: { input: { name: string } }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
+        const name = input.name.trim();
+        if (!name || name.length > 120) return fail('BAD_USER_INPUT', 'Nama toko harus 1 sampai 120 karakter');
+        const shop = await ctx.store.createShop(crypto.randomUUID(), name, ctx.identity.sub);
+        if (!shop) return fail('CONFLICT', 'Seller sudah memiliki toko');
+        return shop;
+      },
       async updateProduct(_parent, { input }: { input: { id: string } & ProductChanges }, ctx) {
         if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
         if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');

@@ -56,6 +56,25 @@ test('Catalog contract SDL equals the schema used at runtime', async () => {
   assert.equal(typeDefs, await readFile(new URL('../services/catalog/schema.graphql', import.meta.url), 'utf8'));
 });
 
+test('FR-CAT-01: createShop requires seller scope, trims names and enforces one shop per seller', async () => {
+  const api = client();
+  const create = 'mutation CreateShop($input:CreateShopInput!){createShop(input:$input){id name}}';
+  assert.equal((await api.gql(create, undefined, { input: { name: 'Kedai Baru' } })).body.errors[0].extensions.code, 'UNAUTHENTICATED');
+  for (const identity of [buyer, { ...seller, scope: 'read:catalog' }, { ...seller, role: 'admin' as const }]) {
+    const result = await api.gql(create, await issueToken(identity, env), { input: { name: 'Kedai Baru' } });
+    assert.equal(result.body.errors[0].extensions.code, 'FORBIDDEN');
+  }
+  const token = await issueToken({ ...seller, sub: 'demo:new-seller' }, env);
+  const created = await api.gql(create, token, { input: { name: '  Kedai Baru  ' } });
+  assert.equal(created.body.errors, undefined);
+  assert.equal(created.body.data.createShop.name, 'Kedai Baru');
+  assert.match(created.body.data.createShop.id, /^[0-9a-f-]{36}$/i);
+  assert.equal((await api.gql(create, token, { input: { name: 'Toko Kedua' } })).body.errors[0].extensions.code, 'CONFLICT');
+  for (const name of ['', '   ', 'x'.repeat(121)]) {
+    assert.equal((await api.gql(create, token, { input: { name } })).body.errors[0].extensions.code, 'BAD_USER_INPUT');
+  }
+});
+
 test('myProducts requires seller scope and applies persisted ownership before pagination', async () => {
   const api = client();
   const query = '{ myProducts(first:1) { nodes { id shop { id } } pageInfo { hasNextPage endCursor } } }';

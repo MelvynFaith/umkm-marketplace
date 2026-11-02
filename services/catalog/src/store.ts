@@ -11,6 +11,12 @@ export function createMemoryStore(): CatalogStore {
     ['p-2', { id: 'p-2', shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos Laras Katun', price: 75000, onHand: 5, reserved: 0, expiryDate: null, size: 'M' }],
   ]);
   return {
+    async createShop(id, name, ownerUserId) {
+      if ([...shops.values()].some(shop => shop.ownerUserId === ownerUserId)) return null;
+      const shop = { id, name, ownerUserId };
+      shops.set(id, shop);
+      return { ...shop };
+    },
     async list(filter, limit, after, ownerUserId) {
       return [...products.values()].filter(p => p.id > after &&
         (ownerUserId === undefined || shops.get(p.shopId)?.ownerUserId === ownerUserId) &&
@@ -47,6 +53,11 @@ export function createPostgresStore(connectionString: string): CatalogStore {
   if (url.searchParams.get('sslmode') !== 'verify-full') throw new Error('CATALOG_DATABASE_URL wajib sslmode=verify-full');
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 5000 });
   return {
+    async createShop(id: string, name: string, ownerUserId: string) {
+      return (await pool.query<Shop>(`INSERT INTO catalog_shops(id, name, owner_user_id)
+        VALUES ($1, $2, $3) ON CONFLICT (owner_user_id) DO NOTHING
+        RETURNING id, name, owner_user_id AS "ownerUserId"`, [id, name, ownerUserId])).rows[0] || null;
+    },
     async list(filter: ProductFilter, limit: number, after: string, ownerUserId?: string) {
       const values: unknown[] = [after];
       const where = ['p.id > $1'];

@@ -193,7 +193,7 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| FR-CAT-01 | Seller yang sudah disetujui membuat dan mengelola satu toko miliknya | M | Draft | Belum (toko berasal dari data seed) |
+| FR-CAT-01 | Seller yang sudah disetujui membuat dan mengelola satu toko miliknya | M | Draft | Sebagian (createShop tersedia; perubahan detail toko belum tersedia) |
 | FR-CAT-02 | Seller menambah, mengubah, dan menghapus produk hanya di tokonya sendiri | M | Draft | Sebagian (hanya ubah produk) |
 | FR-CAT-03 | Produk memiliki atribut khusus sesuai kategorinya (AR-01) | M | Draft | Ada |
 | FR-CAT-04 | Siapa pun dapat menelusuri produk dengan filter kategori, toko, dan rentang harga, serta paginasi | M | Draft | Ada |
