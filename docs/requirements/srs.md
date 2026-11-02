@@ -230,7 +230,7 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 |---|---|---|---|---|
 | FR-PTR-01 | Partner mengautentikasi diri dengan header `X-API-Key` | M | Draft | Ada |
 | FR-PTR-02 | Partner menyinkronkan stok produk hanya untuk toko yang terikat dengan API key-nya | M | Draft | Ada |
-| FR-PTR-03 | Admin menerbitkan, merotasi, dan mencabut API key partner | S | Draft | Belum (key diatur lewat konfigurasi) |
+| FR-PTR-03 | Admin menerbitkan, merotasi, dan mencabut API key partner | S | Draft | Ada (Catalog GraphQL admin; key mentah hanya dikembalikan saat diterbitkan/dirotasi) |
 
 ### 5.6 Notifikasi (NOT)
 
@@ -262,7 +262,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-SEC-01 | Hanya API Gateway yang dapat diakses publik; service lain hanya menerima trafik dari gateway atau jaringan internal | M | Draft | Ada untuk Auth/Catalog (gateway online; ingress dan preview backend ditutup) |
 | NFR-SEC-02 | JWT ditandatangani RS256, masa berlaku pendek (draf: 15 menit), divalidasi di gateway dan di tiap service | M | Draft | Ada |
 | NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Draft | Sebagian (Auth, Catalog, Order) |
-| NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Draft | Sebagian (rotasi dan pencabutan lewat konfigurasi) |
+| NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Draft | Ada untuk Catalog (hash SHA-256, scope write:stock, masa berlaku maksimal 90 hari, rotasi/pencabutan admin; PARTNER_KEYS_JSON tetap fallback) |
 | NFR-SEC-05 | Webhook pembayaran diproses hanya jika signature valid | M | Draft | Belum |
 | NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Draft | Sebagian (TLS ada; database production dan lokal masih sama) |
 | NFR-SEC-07 | GraphQL dibatasi depth dan complexity; introspection tetap aktif; mutation memerlukan scope `write:catalog` | M | Draft | Ada |

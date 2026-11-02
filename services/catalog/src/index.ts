@@ -4,7 +4,7 @@ import { servicePage, servicePageCsp } from '../../../packages/service-page.js';
 import DataLoader from 'dataloader';
 import { createSchema, createYoga } from 'graphql-yoga';
 import { GraphQLError, Kind, parse, validate, valueFromASTUntyped, type DocumentNode, type SelectionSetNode } from 'graphql';
-import { hasScope, matchesSecret, verifyToken, type Identity } from '../../../packages/security/src/index.js';
+import { hasScope, hashSecret, matchesSecret, verifyToken, type Identity } from '../../../packages/security/src/index.js';
 import { createStore } from './store.js';
 import { typeDefs } from './schema.js';
 import type {
@@ -37,6 +37,17 @@ function productFields() {
 function validDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !value.startsWith('0000-') &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+}
+const partnerKeyLifetime = 90 * 24 * 60 * 60 * 1000;
+function validPartnerKeyExpiry(value: string): boolean {
+  const expiresAt = Date.parse(value);
+  const now = Date.now();
+  return Number.isFinite(expiresAt) && new Date(expiresAt).toISOString() === value &&
+    expiresAt > now && expiresAt <= now + partnerKeyLifetime;
+}
+function newPartnerKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return `umkm_partner_${[...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 const schema = createSchema<Context>({
   typeDefs,
@@ -108,6 +119,35 @@ const schema = createSchema<Context>({
         const result = await ctx.store.deleteProduct(id, ctx.identity.sub);
         if (result === 'forbidden') return fail('FORBIDDEN', 'Produk tidak dapat diakses');
         if (result === 'active-reservation') return fail('RESERVATION_CONFLICT', 'Produk memiliki reservasi aktif');
+        return true;
+      },
+      async issuePartnerKey(_parent, { input }: { input: { shopId: string; scope: string; expiresAt: string } }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'admin') return fail('FORBIDDEN', 'Akses ditolak');
+        if (input.scope !== 'write:stock' || !validPartnerKeyExpiry(input.expiresAt)) {
+          return fail('BAD_USER_INPUT', 'Scope atau masa berlaku API key tidak valid');
+        }
+        const key = newPartnerKey();
+        const metadata = await ctx.store.issuePartnerKey({
+          id: crypto.randomUUID(), hash: await hashSecret(key), shopId: input.shopId,
+          scope: input.scope, expiresAt: input.expiresAt, revokedAt: null,
+        });
+        if (!metadata) return fail('NOT_FOUND', 'Toko tidak ditemukan');
+        return { ...metadata, key };
+      },
+      async rotatePartnerKey(_parent, { id, expiresAt }: { id: string; expiresAt: string }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'admin') return fail('FORBIDDEN', 'Akses ditolak');
+        if (!validPartnerKeyExpiry(expiresAt)) return fail('BAD_USER_INPUT', 'Masa berlaku API key tidak valid');
+        const key = newPartnerKey();
+        const metadata = await ctx.store.rotatePartnerKey(id, crypto.randomUUID(), await hashSecret(key), expiresAt);
+        if (!metadata) return fail('NOT_FOUND', 'API key tidak ditemukan atau sudah dicabut');
+        return { ...metadata, key };
+      },
+      async revokePartnerKey(_parent, { id }: { id: string }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'admin') return fail('FORBIDDEN', 'Akses ditolak');
+        if (!await ctx.store.revokePartnerKey(id)) return fail('NOT_FOUND', 'API key tidak ditemukan');
         return true;
       },
       async updateProduct(_parent, { input }: { input: { id: string } & ProductChanges }, ctx) {
@@ -353,17 +393,24 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
     let keys: { hash: string; shopId: string; scope: string; expiresAt: string; revoked?: boolean }[];
     try { keys = JSON.parse(c.env.PARTNER_KEYS_JSON || '[]'); if (!Array.isArray(keys)) throw new Error(); }
     catch { return c.json(error('CONFIGURATION_ERROR', 'Konfigurasi partner tidak tersedia', correlationId), 503); }
-    let selected: (typeof keys)[number] | undefined;
-    for (const key of keys) if (await matchesSecret(c.req.header('X-API-Key') || '', key.hash)) { selected = key; break; }
-    if (!selected || selected.revoked || selected.scope !== 'write:stock' || !selected.shopId ||
-      !Number.isFinite(Date.parse(selected.expiresAt)) || Date.now() >= Date.parse(selected.expiresAt)) return c.json(error('UNAUTHENTICATED', 'API key tidak valid atau kedaluwarsa', correlationId), 401);
-    const text = await readBody(c.req.raw);
-    if (text === null) return c.json(error('BODY_TOO_LARGE', 'Body maksimal 64 KiB', correlationId), 413);
-    let body: { onHand: number };
-    try { body = JSON.parse(text); if (!body || Object.keys(body).length !== 1 || !integer(body.onHand)) throw new Error(); }
-    catch { return c.json(error('BAD_REQUEST', 'Body hanya boleh berisi onHand integer nonnegatif', correlationId), 400); }
     const store = storeFor(c.env);
     try {
+      const suppliedKey = c.req.header('X-API-Key') || '';
+      const stored = suppliedKey ? await store.findPartnerKeyByHash(await hashSecret(suppliedKey)) : null;
+      let selected: { shopId: string; scope: string; expiresAt: string; revoked?: boolean } | undefined =
+        stored ? { shopId: stored.shopId, scope: stored.scope, expiresAt: stored.expiresAt, revoked: stored.revokedAt !== null } : undefined;
+      if (!selected) {
+        for (const key of keys) if (await matchesSecret(suppliedKey, key.hash)) { selected = key; break; }
+      }
+      if (!selected || selected.revoked || selected.scope !== 'write:stock' || !selected.shopId ||
+        !Number.isFinite(Date.parse(selected.expiresAt)) || Date.now() >= Date.parse(selected.expiresAt)) {
+        return c.json(error('UNAUTHENTICATED', 'API key tidak valid atau kedaluwarsa', correlationId), 401);
+      }
+      const text = await readBody(c.req.raw);
+      if (text === null) return c.json(error('BODY_TOO_LARGE', 'Body maksimal 64 KiB', correlationId), 413);
+      let body: { onHand: number };
+      try { body = JSON.parse(text); if (!body || Object.keys(body).length !== 1 || !integer(body.onHand)) throw new Error(); }
+      catch { return c.json(error('BAD_REQUEST', 'Body hanya boleh berisi onHand integer nonnegatif', correlationId), 400); }
       const product = await store.get(c.req.param('id'));
       if (!product || product.shopId !== selected.shopId) return c.json(error('FORBIDDEN', 'Produk tidak dapat diakses partner ini', correlationId), 403);
       if (body.onHand < product.reserved) return c.json(error('STOCK_CONFLICT', 'Stok tidak boleh kurang dari reserved', correlationId), 409);
