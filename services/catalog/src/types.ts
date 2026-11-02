@@ -16,6 +16,7 @@ export interface Product {
 export interface ProductFilter { category?: Category; shopId?: string; minPrice?: number; maxPrice?: number }
 export interface ProductChanges { name?: string; price?: number; onHand?: number; expiryDate?: string; size?: string }
 export interface CatalogStore {
+  createShop(id: string, name: string, ownerUserId: string): Promise<Shop | null>;
   list(filter: ProductFilter, limit: number, after: string, ownerUserId?: string): Promise<Product[]>;
   get(id: string): Promise<Product | null>;
   shops(ids: readonly string[]): Promise<Shop[]>;
