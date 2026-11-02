@@ -131,3 +131,5 @@ FR-CAT-01 mendukung pembuatan satu toko per seller; pembaruan detail toko belum 
 Migrasi `003_demo_catalog_assortment.sql` menambahkan 18 produk fiktif sehingga tersedia 10 Makanan dan 10 Pakaian pada database demo awal. Jalankan `npm run db:migrate` untuk penyimpanan PostgreSQL. Migrasi dapat diulang tanpa menimpa nama, harga, stok, atau reservasi yang sudah diubah seller. Mode memory untuk tes tetap memakai dua fixture awal. Produk tambahan memiliki ilustrasi masing-masing di `frontend/public/products/`, dipetakan berdasarkan ID produk dan toko demo. Jumlah 10 adalah data demo, bukan batas jumlah produk dalam kontrak API.
 
 Pengukuran p95 query lokal, metode, dan keterbatasan profil uji dicatat pada [laporan performa Catalog](../../docs/project/catalog-performance.md). Untuk mengulangnya, jalankan `npm run dev:catalog` lalu `npm run catalog:perf`; script hanya menerima Worker lokal dengan storage memory.
+
+Langkah persiapan migrasi, Cron expiry, dan isolasi ingress (belum dieksekusi) dicatat pada [persiapan deployment Catalog](../../docs/project/catalog-deployment-prep.md).
