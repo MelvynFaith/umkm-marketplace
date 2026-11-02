@@ -1,6 +1,6 @@
 # Catalog Service - Fondasi Sesi 08
 
-Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak internal reservasi stok untuk Order berada di [internal-openapi.yaml](internal-openapi.yaml).
+Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak REST reservasi internal dan sinkronisasi stok partner berada di [internal-openapi.yaml](internal-openapi.yaml).
 
 ## Perilaku yang Sudah Diimplementasikan
 
