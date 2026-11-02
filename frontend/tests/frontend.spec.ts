@@ -62,9 +62,10 @@ async function login(page: Page, role: "buyer" | "seller", register = false) {
         body: `<script>window.opener.postMessage(${JSON.stringify({ type: "umkm:login", access_token: token })},${JSON.stringify(new URL(page.url()).origin)});window.close();</script>`,
       }),
     );
+  await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ json: { id: role === 'seller' ? 'demo:seller-d' : 'demo:buyer', displayName: 'Bambang Demo', email: 'demo@example.test', role, status: 'ACTIVE' } }));
   await page.goto(register ? "/#/daftar" : "/#/masuk");
   await page.getByRole("button", { name: register ? "Daftar dengan Google" : "Lanjutkan dengan Google" }).click();
-  await expect(page.getByRole("button", { name: "Keluar" })).toBeVisible();
+  await expect(page.getByLabel("Menu akun", { exact: true })).toBeVisible();
 }
 test("public catalog filters, searches and opens real product details without login", async ({
   page,
@@ -141,6 +142,7 @@ test("seller sees only owned products and saves through the protected mutation",
   page,
 }) => {
   await login(page, "seller");
+  await page.getByLabel("Menu akun", { exact: true }).click();
   await page
     .getByRole("link", { name: "Toko Saya", exact: true })
     .first()
@@ -182,6 +184,7 @@ test("buyer cannot access seller screens and logout removes access", async ({
   await expect(
     page.getByRole("heading", { name: "Akses seller diperlukan" }),
   ).toBeVisible();
+  await page.getByLabel("Menu akun", { exact: true }).click();
   await page.getByRole("button", { name: "Keluar" }).click();
   await expect(
     page.getByRole("heading", { name: "Masuk untuk mengelola toko" }),
@@ -218,6 +221,7 @@ test('blocked popup reports a useful error without logging in', async ({ page })
 
 test('seller form rejects negative prices and confirms discarding changes', async ({ page }) => {
   await login(page, 'seller');
+  await page.getByLabel('Menu akun', { exact: true }).click();
   await page.getByRole('link', { name: 'Toko Saya', exact: true }).first().click();
   await page.getByRole('button', { name: 'Edit Kopi Rumpun Arabika 200 g' }).click();
   const input = page.getByRole('spinbutton', { name: 'Harga (Rp)', exact: true });
@@ -239,7 +243,7 @@ test('API docs publish actual local-service OpenAPI and SDL contracts', async ({
   expect(response.status()).toBe(200);
   const contract = await response.json();
   expect(contract.openapi).toBe('3.0.3');
-  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
+  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
   expect(contract.servers).toHaveLength(1);
   expect(contract.servers[0].url).toBe('http://127.0.0.1:3001');
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');
@@ -406,4 +410,48 @@ test('detail category breadcrumb opens a filtered catalog and survives refresh f
     await page.getByRole('button', { name: 'Semua Produk', exact: true }).click();
     await expect(page.locator('.product-card')).toHaveCount(2);
   }
+});
+
+
+test('account menu and profile show own identity, role and seller store, and close on Escape', async ({ page }) => {
+  await page.goto('/#/profil');
+  await expect(page.getByRole('heading', { name: 'Masuk untuk melihat profil' })).toBeVisible();
+  for (const role of ['buyer', 'seller'] as const) {
+    await login(page, role);
+    const toggle = page.getByLabel('Menu akun', { exact: true });
+    await toggle.click();
+    await expect(page.getByRole('navigation', { name: 'Menu akun pengguna' }).getByRole('link', { name: role === 'seller' ? 'Toko Saya' : 'Pengajuan Seller' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+    await expect(page.locator('.account-menu')).not.toHaveAttribute('open');
+    await toggle.click();
+    await page.getByRole('navigation', { name: 'Menu akun pengguna' }).getByRole('link', { name: 'Profil Saya' }).click();
+    await expect(page).toHaveURL(/#\/profil$/);
+    await expect(page.locator('.profile-fields')).toContainText('demo@example.test');
+    await expect(page.locator('.profile-fields')).toContainText(role === 'seller' ? 'Seller' : 'Pembeli');
+    if (role === 'seller') await expect(page.locator('.profile-store')).toContainText('Kedai Rumpun');
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: `.local/profile-${role}-mobile.png`, fullPage: true });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.screenshot({ path: `.local/profile-${role}-desktop.png`, fullPage: true });
+    await toggle.click(); await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Masuk untuk melihat profil' })).toBeVisible();
+  }
+});
+
+test('profile failure can be retried without showing stale identity', async ({ page }) => {
+  await login(page, 'buyer');
+  // Deliver another valid login after replacing the profile response.
+  await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ status: 503, json: { error: { message: 'Profil sementara tidak tersedia' } } }));
+  await page.evaluate(() => { location.hash = '/masuk'; });
+  await page.getByLabel('Menu akun', { exact: true }).click();
+  await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+  await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
+  await page.goto('/#/profil');
+  await expect(page.getByRole('alert')).toContainText('Profil sementara tidak tersedia');
+  await expect(page.locator('.profile-fields')).toHaveCount(0);
+  await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ json: { id: 'demo:buyer', displayName: 'Pulih', email: 'recovered@example.test', role: 'buyer', status: 'ACTIVE' } }));
+  await page.getByRole('button', { name: 'Muat ulang profil' }).click();
+  await expect(page.locator('.profile-fields')).toContainText('recovered@example.test');
 });

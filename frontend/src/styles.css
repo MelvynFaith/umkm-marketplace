@@ -1855,3 +1855,42 @@ select {
 @media (prefers-reduced-motion: reduce) {
   .product-detail * { scroll-behavior: auto; }
 }
+
+/* Account identity and private profile. */
+.account-menu { position: relative; }
+.account-menu summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; padding: 8px 0; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-menu summary:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+.account-avatar, .profile-avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 50%; background: #eaf2fc; color: var(--blue); font-weight: 650; }
+.account-avatar { width: 36px; height: 36px; font-size: 17px; }
+.account-menu-name { max-width: 155px; overflow-wrap: anywhere; font-size: 13px; }
+.account-menu-name small { display: block; font-size: 10px; margin-top: 3px; opacity: .8; }
+.account-dropdown { position: absolute; z-index: 20; top: calc(100% + 7px); right: 0; min-width: 200px; padding: 7px; background: white; color: #212121; border: 1px solid var(--border); border-radius: 7px; box-shadow: 0 5px 20px #00000018; }
+.account-dropdown a, .account-dropdown button { display: block; width: 100%; padding: 12px 14px; background: transparent; border: 0; text-align: left; color: inherit; font: inherit; font-size: 13px; cursor: pointer; border-radius: 4px; }
+.account-dropdown a:hover, .account-dropdown button:hover, .account-dropdown a:focus-visible, .account-dropdown button:focus-visible { background: #f2f6fc; color: var(--blue); }
+.account-dropdown button { border-top: 1px solid var(--border); border-radius: 0; }
+.profile-page { max-width: 900px; margin: 36px auto 60px; padding: 32px; border: 1px solid var(--border); border-radius: 9px; }
+.profile-page > header { padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.profile-page h1 { font-size: 28px; margin: 10px 0; }
+.profile-page h2 { font-size: 18px; overflow-wrap: anywhere; }
+.profile-page p { color: #616161; font-size: 13px; line-height: 1.8; }
+.profile-identity { display: flex; align-items: center; gap: 18px; margin: 28px 0; }
+.profile-avatar { width: 64px; height: 64px; font-size: 26px; }
+.profile-role { display: inline-block; margin-top: 6px; color: var(--blue); font-size: 12px; }
+.profile-fields { margin-bottom: 28px; }
+.profile-fields > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 20px; padding: 16px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+.profile-fields dt { color: #616161; }
+.profile-fields dd { margin: 0; overflow-wrap: anywhere; }
+.profile-security, .profile-store { padding: 22px 0; border-top: 1px solid var(--border); }
+.profile-security p, .profile-store p { margin: 10px 0 16px; }
+.profile-security .text-link { font-size: 13px; }
+.profile-store ul { padding-left: 20px; margin: 14px 0 20px; font-size: 14px; }
+.profile-page [role="alert"] { padding: 20px 0; }
+.auth-page .account-menu { color: #212121; }
+@media (max-width: 600px) {
+  .account-menu-name { max-width: 105px; font-size: 11px; }
+  .account-avatar { width: 30px; height: 30px; font-size: 14px; }
+  .profile-page { padding: 22px 18px; margin: 24px auto 40px; }
+  .profile-page h1 { font-size: 25px; }
+  .profile-fields > div { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+}

@@ -67,6 +67,32 @@ paths:
                         alg: { type: string, enum: [RS256] }
                         use: { type: string, enum: [sig] }
         '500': { $ref: '#/components/responses/InternalError' }
+  /auth/me:
+    get:
+      operationId: getOwnProfile
+      tags: [Identity]
+      summary: Membaca profil akun sendiri
+      description: Identitas ditentukan dari JWT terverifikasi, bukan parameter pengguna. Memerlukan akun aktif di database Auth dan scope read:catalog. Tidak mengembalikan Google subject atau kredensial.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Profil pemilik token dari database Auth
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, email, displayName, role, status]
+                properties:
+                  id: { type: string }
+                  email: { type: string, format: email }
+                  displayName: { type: string }
+                  role: { type: string, enum: [buyer, seller, admin] }
+                  status: { type: string, enum: [ACTIVE] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /auth/login:
     get:
       operationId: beginGoogleLogin

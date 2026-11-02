@@ -52,7 +52,7 @@ async function body(c: Context<AuthBindings>, fields: string[]) {
   return { input };
 }
 export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
-  function handler(roles: UserRole[], fields: string[] | null, run: (accounts: ReturnType<typeof createAccounts>, userId: string, c: Context<AuthBindings>, input: any) => Promise<unknown>, created = false) {
+  function handler(roles: UserRole[], fields: string[] | null, run: (accounts: ReturnType<typeof createAccounts>, userId: string, c: Context<AuthBindings>, input: any) => Promise<unknown>, created = false, scope?: string) {
     return async (c: Context<AuthBindings>) => {
       const fail = (status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, code: string, message: string) => c.json({ error: { code, message, correlationId: c.get('correlationId') } }, status);
       let caller;
@@ -61,7 +61,7 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
         if (!token) throw new Error();
         caller = await verifyToken(token, c.env);
       } catch { return fail(401, 'UNAUTHENTICATED', 'Token tidak valid atau kedaluwarsa'); }
-      if (!roles.includes(caller.role as UserRole) || !hasScope(caller, roles.includes('admin') ? 'manage:accounts' : 'read:catalog')) return fail(403, 'FORBIDDEN', 'Izin tidak sesuai');
+      if (!roles.includes(caller.role as UserRole) || !hasScope(caller, scope ?? (roles.includes('admin') ? 'manage:accounts' : 'read:catalog'))) return fail(403, 'FORBIDDEN', 'Izin tidak sesuai');
       try {
         const query = new URL(c.req.url).searchParams;
         const list = c.req.path === '/admin/seller-applications';
@@ -81,6 +81,7 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
       }
     };
   }
+  app.get('/auth/me', handler(['buyer', 'seller', 'admin'], null, (a, user) => a.profile(user), false, 'read:catalog'));
   app.post('/seller-applications', handler(['buyer'], ['shopName', 'shopDescription'], (a, user, _c, input) => a.submit(user, input), true));
   app.get('/seller-applications/me', handler(['buyer', 'seller'], null, (a, user) => a.own(user)));
   app.get('/admin/seller-applications', handler(['admin'], null, (a, user, c) => {

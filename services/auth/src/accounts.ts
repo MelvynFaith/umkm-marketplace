@@ -62,6 +62,12 @@ export function createAccounts(db: Database) {
     return user;
   }
   return {
+    profile(userId: string) {
+      return transaction(async tx => {
+        await actor(tx, userId, ['buyer', 'seller', 'admin']);
+        return (await tx.query('SELECT id, email, display_name AS "displayName", role, status FROM auth_users WHERE id=$1', [userId])).rows[0];
+      });
+    },
     login(profile: { subject: string; email: string; name: string }, admins: string[]) {
       return transaction(async tx => {
         const previous = (await tx.query('SELECT id, role, status FROM auth_users WHERE google_sub=$1', [profile.subject])).rows[0] as UserAccess | undefined;

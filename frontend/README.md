@@ -26,6 +26,7 @@ Untuk gateway sesi 09 gunakan `npm run dev:session09` lalu `npm run dev:frontend
 - `#/`: katalog publik, pencarian nama produk/toko, kategori, urutan harga, dan muat lebih banyak.
 - `#/produk/{id}`: detail produk publik dengan atribut kategori.
 - `#/masuk`: login Google melalui popup.
+- `#/profil`: profil pribadi dari `GET /auth/me`, berisi nama, email Google, peran dan ID pengguna; seller juga melihat toko dari produk miliknya. Menu akun menyediakan Profil Saya, navigasi sesuai peran, dan Keluar. Profil dibaca dari Auth dengan JWT, tidak disimpan di browser.
 - `#/seller`: ringkasan dan produk seller; form edit nama, harga, stok fisik, serta kedaluwarsa/ukuran sesuai kategori.
 
 Semua produk, toko, harga, dan stok berasal dari GraphQL. Pencarian dan urutan harga dilakukan di browser setelah seluruh halaman katalog dimuat secara berurutan; sesuai skala katalog tugas saat ini. Untuk katalog besar, perlu pencarian dan sorting pada API. Tidak ada produk fiktif sebagai pengganti respons API gagal.

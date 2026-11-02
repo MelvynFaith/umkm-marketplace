@@ -40,7 +40,7 @@ const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlatio
 
 function routeFor(path: string): Route | undefined {
   const auth: Record<string, string[]> = {
-    '/auth/login': ['GET'], '/auth/callback': ['GET'], '/auth/token': ['POST'],
+    '/auth/me': ['GET'], '/auth/login': ['GET'], '/auth/callback': ['GET'], '/auth/token': ['POST'],
     '/.well-known/jwks.json': ['GET'], '/auth/health': ['GET'],
   };
   if (Object.hasOwn(auth, path)) return { name: path, service: 'AUTH', path: path === '/auth/health' ? '/health' : path, methods: auth[path] };

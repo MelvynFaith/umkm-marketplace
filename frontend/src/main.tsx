@@ -17,6 +17,7 @@ import {
   type Product,
 } from "./api";
 import { useAuth } from "./auth";
+import { AccountMenu, AccountProfile, useAccountProfile } from "./Account";
 import { SellerApplication, AdminApplications } from './onboarding';
 import { HeroCarousel } from "./HeroCarousel";
 import "./styles.css";
@@ -1048,13 +1049,14 @@ function decodeProductId(route: string) {
 function App() {
   const auth = useAuth(),
     route = useRoute();
+  const account = useAccountProfile(auth.session);
   const [search, setSearch] = useState(""),
     [draftSearch, setDraftSearch] = useState("");
   const categoryRoute = route === "/kategori/makanan" ? "FOOD" : route === "/kategori/pakaian" ? "CLOTHING" : undefined;
   useEffect(() => { if (categoryRoute) { setSearch(""); setDraftSearch(""); } }, [categoryRoute]);
   const seller = auth.session?.role === "seller";
   useEffect(() => {
-    document.title = `${route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · Pasar UMKM`;
+    document.title = `${route === "/profil" ? "Profil Saya" : route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · Pasar UMKM`;
   }, [route]);
   function submitSearch(e: FormEvent) {
     e.preventDefault();
@@ -1117,19 +1119,7 @@ function App() {
           </form>
           <div className="account-area">
             {auth.session ? (
-              <>
-                <span className="account-role">
-                  {seller ? "Akun seller" : "Sudah masuk"}
-                </span>
-                <button
-                  className="logout-button"
-                  onClick={auth.logout}
-                  aria-label="Keluar"
-                >
-                  <Icon name="logout" size={19} />
-                  <span>Keluar</span>
-                </button>
-              </>
+              <AccountMenu session={auth.session} account={account} logout={auth.logout} />
             ) : (
               <nav className="auth-links" aria-label="Akun">
                 <a href="#/daftar" aria-current={route === "/daftar" ? "page" : undefined}>Daftar</a>
@@ -1183,6 +1173,8 @@ function App() {
               setDraftSearch("");
             }}
           />
+        ) : route === "/profil" ? (
+          auth.session ? <AccountProfile key={auth.session.sub} session={auth.session} account={account} /> : <EmptyState title="Masuk untuk melihat profil" action={<a className="button" href="#/masuk">Masuk dengan Google</a>}>Profil hanya dapat dilihat oleh pemilik akun.</EmptyState>
         ) : route === "/masuk" || route === "/daftar" ? (
           <Login auth={auth} register={route === "/daftar"} />
         ) : route === '/pengajuan-seller' || route === '/admin' ? (
@@ -1243,8 +1235,8 @@ function App() {
             <div className="footer-links">
               <a href="#/">Jelajahi Katalog</a>
               <a href="/api-docs/">Dokumentasi API</a>
-              {seller ? (
-                <a href="#/seller">Toko Saya</a>
+              {auth.session ? (
+                <a href="#/profil">Profil Saya</a>
               ) : (
                 <a href="#/masuk">Masuk ke Akun</a>
               )}

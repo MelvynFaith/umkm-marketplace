@@ -27,7 +27,7 @@ test.beforeEach(async () => {
 test.afterAll(() => pg.close());
 async function connect(page: Page, id: string, storage: 'postgres' | 'registry' = 'postgres') {
   const app = createAuthApp({ database: db });
-  await page.context().route(/^http:\/\/127\.0\.0\.1:3001\/(seller-applications|admin)/, async route => {
+  await page.context().route(/^http:\/\/127\.0\.0\.1:3001\/(auth\/me|seller-applications|admin)/, async route => {
     const response = await app.request(route.request().url(), { method: route.request().method(), headers: route.request().headers(), body: route.request().postData() }, { ...env, AUTH_STORAGE: storage });
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
   });
@@ -39,7 +39,7 @@ async function connect(page: Page, id: string, storage: 'postgres' | 'registry' 
   });
   await page.goto(frontendOrigin + '/#/masuk');
   await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
-  await expect(page.getByRole('button', { name: 'Keluar', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Menu akun', { exact: true })).toBeVisible();
 }
 
 test('FR-AUTH-07/08 FR-UI-05: buyer submits, admin approves in SQL, and next login exposes saved shop proposal to seller', async ({ page, browser }) => {

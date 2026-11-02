@@ -164,3 +164,32 @@ test('NFR-SEC-08 GW9-04: gateway forwards onboarding with verified JWT and Auth 
   assert.equal(reactivated.status, 200);
   assert.equal((await reactivated.json() as { status: string }).status, 'ACTIVE');
 });
+
+
+test('own profile is private, follows the JWT subject, excludes provider identifiers and blocks suspended accounts', async () => {
+  const app = createAuthApp({ database });
+  assert.equal((await app.request('/auth/me', {}, env)).status, 401);
+  assert.equal((await request('/auth/me', 'GET', undefined, 'service:order-service', 'service')).status, 403);
+  for (const [id, role] of [['buyer', 'buyer'], ['demo:seller-d', 'seller'], ['admin', 'admin']] as const) {
+    const response = await request('/auth/me', 'GET', undefined, id, role);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await response.json(), { id, email: `${id.replaceAll(':', '-')}@example.test`, displayName: id, role, status: 'ACTIVE' });
+  }
+  assert.equal((await request('/auth/me?userId=other')).status, 400);
+  await store().suspend('admin', 'buyer');
+  assert.equal((await request('/auth/me')).status, 403);
+  assert.equal((await request('/auth/me', 'GET', undefined, 'missing')).status, 403);
+  const unavailable = await app.request('/auth/me', { headers: { Authorization: `Bearer ${await token('admin', 'admin')}` } }, { ...env, AUTH_STORAGE: 'registry' });
+  assert.equal(unavailable.status, 503);
+});
+
+test('gateway forwards own-profile requests to Auth without exposing anonymous data', async () => {
+  const auth = createAuthApp({ database });
+  const gateway = createGatewayApp({ consume: async () => ({ allowed: true, retryAfter: 10 }), log: () => {} });
+  const bindings: GatewayEnv = { APP_ENV: 'test', AUTH: { fetch: async r => auth.fetch(r, env) }, CATALOG: { fetch: async () => new Response(null, { status: 404 }) }, RATE_LIMITER: {} as DurableObjectNamespace, JWT_ISSUER: env.JWT_ISSUER, JWT_AUDIENCE: env.JWT_AUDIENCE };
+  assert.equal((await gateway.request('/auth/me', {}, bindings)).status, 401);
+  const response = await gateway.request('/auth/me', { headers: { Authorization: `Bearer ${await token('buyer', 'buyer')}` } }, bindings);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json() as { id: string }).id, 'buyer');
+});

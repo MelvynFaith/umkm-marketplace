@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { authOrigin } from "./api";
-interface Session {
+export interface Session {
   token: string;
   role: string;
   sub: string;
