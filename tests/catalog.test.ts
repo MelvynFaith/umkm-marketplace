@@ -75,6 +75,79 @@ test('FR-CAT-01: createShop requires seller scope, trims names and enforces one 
   }
 });
 
+test('FR-CAT-02: createProduct requires seller ownership and validates category-specific attributes', async () => {
+  const store = createMemoryStore();
+  const api = client(env, createCatalogApp({ store }));
+  const create = `mutation CreateProduct($input:CreateProductInput!){createProduct(input:$input){
+    id name category price onHand reserved available
+    ... on FoodProduct { expiryDate }
+    ... on ClothingProduct { size }
+  }}`;
+  const food = {
+    shopId: 'shop-d', category: 'FOOD', name: '  Roti Baru  ', price: 25000, onHand: 4, expiryDate: '2027-01-01',
+  };
+  assert.equal((await api.gql(create, undefined, { input: food })).body.errors[0].extensions.code, 'UNAUTHENTICATED');
+  for (const identity of [buyer, other, { ...seller, scope: 'read:catalog' }, { ...seller, role: 'admin' as const }]) {
+    assert.equal((await api.gql(create, await issueToken(identity, env), { input: food })).body.errors[0].extensions.code, 'FORBIDDEN');
+  }
+  assert.equal((await api.gql(create, await issueToken(seller, env), {
+    input: { ...food, shopId: 'shop-other' },
+  })).body.errors[0].extensions.code, 'FORBIDDEN');
+  const createdFood = await api.gql(create, await issueToken(seller, env), { input: food });
+  assert.equal(createdFood.body.errors, undefined);
+  assert.equal(createdFood.body.data.createProduct.name, 'Roti Baru');
+  assert.equal(createdFood.body.data.createProduct.expiryDate, '2027-01-01');
+
+  const createdClothing = await api.gql(create, await issueToken(other, env), {
+    input: { shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos Baru', price: 0, onHand: 0, size: ' M ' },
+  });
+  assert.equal(createdClothing.body.errors, undefined);
+  assert.equal(createdClothing.body.data.createProduct.size, 'M');
+  for (const input of [
+    { ...food, expiryDate: undefined },
+    { ...food, expiryDate: '2026-02-30' },
+    { ...food, size: 'M' },
+    { ...food, name: '   ' },
+    { ...food, name: 'x'.repeat(121) },
+    { ...food, price: -1 },
+    { ...food, onHand: -1 },
+    { shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos', price: 1, onHand: 1 },
+    { shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos', price: 1, onHand: 1, size: ' ' },
+    { shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos', price: 1, onHand: 1, size: 'x'.repeat(21) },
+    { shopId: 'shop-other', category: 'CLOTHING', name: 'Kaos', price: 1, onHand: 1, size: 'M', expiryDate: '2027-01-01' },
+  ]) {
+    assert.equal((await api.gql(create, await issueToken(seller, env), { input })).body.errors[0].extensions.code, 'BAD_USER_INPUT');
+  }
+});
+
+test('FR-CAT-02, NFR-REL-04: deleteProduct preserves active reservation history and hides soft-deleted products', async () => {
+  const store = createMemoryStore();
+  const api = client(env, createCatalogApp({ store }));
+  const deleteMutation = 'mutation DeleteProduct($id:ID!){deleteProduct(id:$id)}';
+  const token = await issueToken(seller, env);
+  assert.equal((await api.gql(deleteMutation, undefined, { id: 'p-1' })).body.errors[0].extensions.code, 'UNAUTHENTICATED');
+  assert.equal((await api.gql(deleteMutation, await issueToken(buyer, env), { id: 'p-1' })).body.errors[0].extensions.code, 'FORBIDDEN');
+  assert.equal((await api.gql(deleteMutation, await issueToken(other, env), { id: 'p-1' })).body.errors[0].extensions.code, 'FORBIDDEN');
+
+  const active = await store.reserve('66666666-6666-4666-8666-666666666666', 'reservation-delete', [
+    { productId: 'p-1', quantity: 1 },
+  ], new Date());
+  assert.equal(active.kind, 'created');
+  const blocked = await api.gql(deleteMutation, token, { id: 'p-1' });
+  assert.equal(blocked.body.errors[0].extensions.code, 'RESERVATION_CONFLICT');
+  if (active.kind !== 'created') return;
+  assert.equal((await store.actOnReservation(active.reservation.reservationId, active.reservation.orderId, 'release', new Date())).kind, 'success');
+
+  assert.equal((await api.gql(deleteMutation, token, { id: 'p-1' })).body.data.deleteProduct, true);
+  assert.equal((await api.gql('{product(id:"p-1"){id}}')).body.data.product, null);
+  const publicProducts = await api.gql('{products(first:50){nodes{id}}}');
+  assert.ok(publicProducts.body.data.products.nodes.every((product: { id: string }) => product.id !== 'p-1'));
+  assert.equal((await api.gql('mutation {updateProduct(input:{id:"p-1",price:10}){id}}', token)).body.errors[0].extensions.code, 'FORBIDDEN');
+  assert.equal((await store.reserve('77777777-7777-4777-8777-777777777777', 'reservation-deleted', [
+    { productId: 'p-1', quantity: 1 },
+  ], new Date())).kind, 'product-not-found');
+});
+
 test('myProducts requires seller scope and applies persisted ownership before pagination', async () => {
   const api = client();
   const query = '{ myProducts(first:1) { nodes { id shop { id } } pageInfo { hasNextPage endCursor } } }';
