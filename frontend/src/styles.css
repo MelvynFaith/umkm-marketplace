@@ -414,20 +414,26 @@ select {
 }
 .product-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 18px;
 }
 .product-card {
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
   background: #fff;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
 .product-card:hover {
   border-color: #9e9e9e;
+  box-shadow: 0 3px 12px #0000000a;
+}
+.product-card:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
 }
 .product-image {
   position: relative;
@@ -441,17 +447,19 @@ select {
   object-fit: cover;
 }
 .product-card-body {
-  padding: 17px 16px 18px;
+  padding: 14px;
   flex: 1;
   display: flex;
   flex-direction: column;
 }
 .product-category {
   font-size: 10px;
-  color: #757575;
+  color: #616161;
   font-weight: 500;
 }
 .product-card h3 {
+  min-height: 3em;
+  overflow-wrap: anywhere;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.2px;
@@ -472,7 +480,21 @@ select {
   gap: 8px;
   flex-direction: column;
   margin-top: auto;
-  padding-top: 18px;
+  padding-top: 8px;
+}
+.product-card .shop-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.5;
+}
+.product-card .shop-name svg { flex-shrink: 0; }
+.product-card .shop-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .card-bottom strong {
   font-size: 17px;
@@ -1467,7 +1489,7 @@ select {
     font-size: 10px;
   }
   .card-bottom {
-    padding-top: 13px;
+    padding-top: 8px;
     gap: 5px;
   }
   .card-bottom strong {

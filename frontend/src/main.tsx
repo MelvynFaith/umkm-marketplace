@@ -350,14 +350,14 @@ function Catalog({
                     <span className="product-category">
                       {categoryLabel(p.category)}
                     </span>
-                    <h3>{p.name}</h3>
-                    <p className="shop-name">{p.shop.name}</p>
+                    <h3 title={p.name}>{p.name}</h3>
                     <div className="card-bottom">
                       <strong>{rupiah(p.price)}</strong>
+                      <p className="shop-name"><Icon name="bag" size={14} /><span>{p.shop.name}</span></p>
                       <span
                         className={`stock ${p.available === 0 ? "sold-out" : ""}`}
                       >
-                        {p.available ? `Stok ${p.available}` : "Stok habis"}
+                        {p.available ? `Stok tersedia: ${p.available}` : "Stok habis"}
                       </span>
                     </div>
                   </div>
