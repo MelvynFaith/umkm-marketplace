@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <title>ZENTA</title>
-  <rect width="64" height="64" rx="16" fill="#1565C0"/>
-  <path d="M17 18h30l5 12H12l5-12Z" fill="white"/>
-  <path d="m25 18-2 12m16-12 2 12" stroke="#1565C0" stroke-width="3"/>
-  <path d="M12 30c0 4 7 6 10 1 2 5 8 5 10 0 2 5 8 5 10 0 3 5 10 3 10-1" fill="white"/>
-  <path d="M18 37v10a3 3 0 0 0 3 3h22a3 3 0 0 0 3-3V37" stroke="white" stroke-width="4" stroke-linecap="round"/>
-  <path d="M26 38v3a6 6 0 0 0 12 0v-3" stroke="white" stroke-width="4" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><title>ZENTA</title><path d="M12 9h39c8 0 12 9 6 15L36 43H22l25-24H5c0-6 2-10 7-10Z" fill="#1565C0"/><path d="M51 9H12C7 9 5 13 5 19h42L58 9h-7Z" fill="#00BFE8"/><path d="M24 23h14L13 47h42c0 6-3 10-8 10H9C1 57-2 48 4 42l20-19Z" fill="#1565C0"/></svg>

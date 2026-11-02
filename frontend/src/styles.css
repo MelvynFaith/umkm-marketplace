@@ -1894,3 +1894,9 @@ select {
   .profile-page h1 { font-size: 25px; }
   .profile-fields > div { grid-template-columns: minmax(0, 1fr); gap: 7px; }
 }
+
+/* Approved ZENTA wordmark: white on blue, original blue on account pages. */
+.brand-wordmark { display: block; width: 190px; height: 64px; object-fit: contain; filter: brightness(0) invert(1); }
+.auth-page .brand-wordmark { filter: none; }
+.auth-brand-mark img { width: 250px; height: 86px; object-fit: contain; filter: brightness(0) invert(1); }
+@media (max-width: 600px) { .brand-wordmark { width: 126px; height: 43px; } }

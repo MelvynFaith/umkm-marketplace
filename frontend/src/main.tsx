@@ -535,7 +535,7 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
   return (
     <section className="login-layout">
       <div className="login-intro">
-        <div className="auth-brand-mark" aria-hidden="true"><img src="/brand/zenta-mark.svg" alt="" width="112" height="112" /><span><strong>ZENTA</strong></span></div>
+        <div className="auth-brand-mark" aria-hidden="true"><img src="/brand/zenta-logo.png" alt="" width="250" height="86" /></div>
         <h1>
           Dekat dengan{" "}
           <br />
@@ -1085,12 +1085,7 @@ function App() {
       <header className="site-header">
         <div className="container header-content">
           <a className="brand" href="#/" aria-label="ZENTA beranda">
-            <span className="brand-symbol">
-              <img src="/brand/zenta-mark.svg" alt="" width="40" height="40" />
-            </span>
-            <span>
-              <strong>ZENTA</strong>
-            </span>
+            <img className="brand-wordmark" src="/brand/zenta-logo.png" alt="ZENTA" width="190" height="64" />
           </a>
           {authPage && <span className="auth-page-label">{route === "/daftar" ? "Daftar" : "Masuk"}</span>}
           <form role="search" className="header-search" onSubmit={submitSearch}>
