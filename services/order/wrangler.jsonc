@@ -8,6 +8,8 @@
   "preview_urls": false,
   "dev": { "port": 3003, "ip": "127.0.0.1" },
   "vars": {
-    "APP_ENV": "development"
+    "APP_ENV": "development",
+    "JWT_ISSUER": "http://127.0.0.1:3001",
+    "JWT_AUDIENCE": "umkm-api"
   }
 }
