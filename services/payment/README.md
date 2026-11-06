@@ -11,6 +11,8 @@ hanya melalui event.
 
 ## Kontrak
 
+Integrasi route `/payments` dan `/webhooks/midtrans` melalui service binding gateway dijelaskan di [panduan integrasi Payment/Gateway](../../docs/project/payment-gateway-integration.md), termasuk mode lokal dan batas signature manual dengan dummy key.
+
 - REST: [openapi.yaml](openapi.yaml) (OpenAPI 3.0.3).
 - Event masuk: `order.created`, `order.cancelled` (dari Order, lewat Cloudflare Queue).
 - Event keluar: `payment.succeeded`, `payment.failed` (`DENIED`/`CANCELLED`), `payment.expired`.
@@ -26,7 +28,7 @@ Endpoint internal lain: `GET /health`, `POST /dev/run-provider-worker` dan
 
 ## Alur Event-Driven
 
-```
+```text
 Order --order.created--> Queue --> consumer Payment
                                      |  inbox dedupe (event_id)
                                      |  INSERT payment (PENDING)
@@ -85,7 +87,7 @@ nilai rahasia ke repository, issue, atau chat. Placeholder untuk C-10:
 
 Contoh isi (placeholder, bukan nilai asli):
 
-```
+```dotenv
 PAYMENT_DIRECT_DATABASE_URL=postgresql://USER:PASSWORD@HOST/DB?sslmode=verify-full
 PAYMENT_DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DB?sslmode=verify-full
 MIDTRANS_SERVER_KEY=REPLACE_ME_SERVER_KEY
@@ -111,7 +113,7 @@ APP_ENV=development
 
 Payment memakai database Neon terpisah (database-per-service, NFR-SEC-06).
 
-```
+```powershell
 npm run db:payment:status
 npm run db:payment:migrate -- --apply
 ```
