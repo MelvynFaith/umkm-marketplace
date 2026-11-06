@@ -13,6 +13,24 @@ Header credential pengguna tidak diteruskan ke webhook. Endpoint `/dev/*` dan ro
 
 ## Menjalankan lokal
 
+### Demo alur lengkap dengan mock
+
+Dari root repository jalankan:
+
+```powershell
+npm run demo:payment:local
+```
+
+Tidak perlu menjalankan Worker, mengisi `.dev.vars`, menyiapkan key Midtrans atau menyalakan Neon. Script membuat database PGlite sementara dan key JWT baru, lalu membuang database setelah selesai. Script tidak membaca konfigurasi privat.
+
+Urutan demo: event fixture `order.created` diterima consumer Payment → provider job memanggil mock Snap → status READY dan URL mock dibaca buyer lewat Gateway → signature salah ditolak → signature valid dengan konfirmasi Status API simulasi menghasilkan SUCCEEDED → outbox diterbitkan ke mock Queue. Alur juga memeriksa buyer lain ditolak serta pengulangan event order, webhook, dan relay tanpa duplikasi.
+
+Hasil aktual setiap run disimpan di `.local/payment-demo/report.md` dan `.local/payment-demo/report.json`, berisi event fixture, respons handler, correlation ID, statistik relay dan event keluaran. Bukti tidak memuat JWT, key, atau signature. Kegagalan membuat exit code nonzero; hasil PASS mensyaratkan seluruh 11 langkah selesai.
+
+Demo memakai Web Request/Response secara in-process melalui handler Gateway/Payment asli. Service binding, keputusan rate limit dan konfirmasi Status API diinjeksi untuk pengujian; Snap serta Queue memakai mock. Ini bukan socket HTTP, checkout dari frontend/Order API, Google login, transaksi Midtrans asli, atau delivery Cloudflare Queues. URL `mock.midtrans` hanya nilai fixture dan tidak perlu dibuka. Order consumer penerima `payment.succeeded` belum dijalankan dalam demo ini.
+
+### Worker lokal
+
 Siapkan konfigurasi privat Payment sesuai `services/payment/.dev.vars.example`, kemudian:
 
 ```powershell
