@@ -21,6 +21,7 @@
     "verify:auth-gateway:online": "node scripts/verify-auth-gateway-online.mjs",
     "dev:token": "tsx scripts/dev-token.ts",
     "demo": "tsx scripts/demo.ts",
+    "demo:payment:local": "tsx scripts/demo-payment-local.ts",
     "verify:google": "tsx scripts/verify-google-catalog.ts",
     "postman:prepare": "tsx scripts/postman-local.mjs prepare",
     "postman:test": "tsx scripts/postman-local.mjs run",
