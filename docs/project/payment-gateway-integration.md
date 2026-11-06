@@ -30,6 +30,8 @@ npm run typecheck
 
 Tes integrasi memakai handler Gateway/Payment asli, JWT sementara, PGlite, dan mock konfirmasi Status API. Memeriksa akses buyer, kepemilikan order, signature invalid, signature valid, perubahan status dan satu outbox meski webhook diulang. Ini bukan bukti transaksi Midtrans online.
 
+CI juga menjalankan `dev:session09 -- --payment` tanpa konfigurasi privat Payment dan memakai `PAYMENT_SMOKE_MODE=enabled` untuk smoke check. Respons yang diharapkan adalah `503 MIDTRANS_NOT_CONFIGURED` dari handler Payment asli, bukan `SERVICE_NOT_CONFIGURED` dari gateway. Mode ini khusus runtime tanpa server key; jangan menjalankannya terhadap konfigurasi privat yang sudah berisi key. Smoke check default (`stopped`) mengharapkan `502 UPSTREAM_UNAVAILABLE` karena binding ada tetapi runtime Payment tidak dijalankan; `unbound` hanya untuk gateway yang belum mempunyai binding Payment.
+
 ## Pemasangan production
 
 Pemeriksaan 6 November 2026: repo mencatat nama `umkm-payment`. Cloudflare mengembalikan `10007` (Worker tidak ditemukan) saat membaca deployment Worker tersebut pada akun yang dikonfigurasi di laptop Bambang. Karena itu binding Payment online belum dipasang; clone atau merge kode tidak otomatis membuat Worker.
