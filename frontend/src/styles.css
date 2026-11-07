@@ -1710,6 +1710,24 @@ select {
 .suspend-feedback { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--blue); border-radius: 6px; background: #f5f5f5; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .suspend-feedback.failure { border-left-color: #a52020; }
 .onboarding-panel .suspend-id-hint { color: var(--muted); font-size: 12px; margin: -8px 0 16px; }
+.admin-user-filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; align-items: end; }
+.admin-user-filters label { margin: 12px 0; min-width: 0; }
+.admin-user-filters select { display: block; margin-top: 8px; width: 100%; padding: 12px; border: 1px solid #bbb; border-radius: 6px; font: inherit; background: white; }
+.admin-user-filters .button { grid-column: 1 / -1; justify-self: start; }
+.admin-user-list { display: grid; gap: 12px; margin-top: 16px; }
+.admin-user-card { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 1px solid var(--border); border-radius: 8px; padding: 16px; min-width: 0; }
+.admin-user-card > div { min-width: 0; }
+.admin-user-card h3, .admin-user-card p { overflow-wrap: anywhere; }
+.admin-user-card p { margin: 6px 0; }
+.admin-user-card .button { flex-shrink: 0; max-width: 45%; white-space: normal; overflow-wrap: anywhere; }
+.admin-user-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.admin-manual-user { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.admin-manual-user summary { cursor: pointer; color: var(--blue); font-weight: 600; }
+@media (max-width: 650px) {
+  .admin-user-filters { grid-template-columns: 1fr; }
+  .admin-user-card { align-items: stretch; flex-direction: column; }
+  .admin-user-card .button { max-width: 100%; align-self: flex-start; }
+}
 
 /* Separate entry points for new and returning customers. */
 .auth-links { display: flex; align-items: center; gap: 14px; color: #fff; font-size: 14px; }

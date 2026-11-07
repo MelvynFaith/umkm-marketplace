@@ -59,7 +59,9 @@ async function login(page: Page, role: "buyer" | "seller", register = false) {
     .route("http://127.0.0.1:3001/auth/login?ui=1", (route) =>
       route.fulfill({
         contentType: "text/html",
-        body: `<script>window.opener.postMessage(${JSON.stringify({ type: "umkm:login", access_token: token })},${JSON.stringify(new URL(page.url()).origin)});window.close();</script>`,
+        // The application closes the popup after checking event.source. Closing it
+        // here can race delivery and make the sender unavailable in Edge.
+        body: `<script>window.opener.postMessage(${JSON.stringify({ type: "umkm:login", access_token: token })},${JSON.stringify(new URL(page.url()).origin)});</script>`,
       }),
     );
   await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ json: { id: role === 'seller' ? 'demo:seller-d' : 'demo:buyer', displayName: 'Bambang Demo', email: 'demo@example.test', role, status: 'ACTIVE' } }));
@@ -243,7 +245,7 @@ test('API docs publish actual local-service OpenAPI and SDL contracts', async ({
   expect(response.status()).toBe(200);
   const contract = await response.json();
   expect(contract.openapi).toBe('3.0.3');
-  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
+  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
   expect(contract.servers).toHaveLength(1);
   expect(contract.servers[0].url).toBe('http://127.0.0.1:3001');
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');

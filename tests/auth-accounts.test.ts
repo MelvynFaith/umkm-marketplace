@@ -38,6 +38,71 @@ async function request(path: string, method = 'GET', data?: object, id = 'buyer'
 }
 const submit = () => request('/seller-applications', 'POST', { shopName: 'Kopi Lokal', shopDescription: 'Kopi dari petani lokal' });
 
+test('Admin user directory requires active database admin and manage:accounts, with no provider identity leakage', async () => {
+  const app = createAuthApp({ database });
+  assert.equal((await app.request('/admin/users', {}, env)).status, 401);
+  for (const [id, role] of [['buyer', 'buyer'], ['demo:seller-d', 'seller'], ['service:order', 'service'], ['buyer', 'admin']] as const) {
+    assert.equal((await request('/admin/users', 'GET', undefined, id, role)).status, 403);
+  }
+  const missingScope = await app.request('/admin/users', { headers: { Authorization: `Bearer ${await token('admin', 'admin', 'read:catalog')}` } }, env);
+  assert.equal(missingScope.status, 403);
+  const response = await request('/admin/users', 'GET', undefined, 'admin', 'admin');
+  assert.equal(response.status, 200); assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  const page = await response.json() as any;
+  assert.equal(page.items.length, 5); assert.equal(page.nextCursor, null);
+  for (const user of page.items) assert.deepEqual(Object.keys(user).sort(), ['displayName', 'email', 'id', 'role', 'status']);
+  await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id='admin'");
+  assert.equal((await request('/admin/users', 'GET', undefined, 'admin', 'admin')).status, 403);
+});
+
+test('Admin user filters use literal case-insensitive name/email search and role/status intersection', async () => {
+  await pg.query("UPDATE auth_users SET display_name='Toko Café 100%_',email='Buyer@Example.test',status='SUSPENDED' WHERE id='buyer'");
+  const get = async (query: string) => (await (await request(`/admin/users?${query}`, 'GET', undefined, 'admin', 'admin')).json() as any).items;
+  assert.deepEqual((await get('q=CAF%C3%89&role=buyer&status=SUSPENDED')).map((u: any) => u.id), ['buyer']);
+  assert.equal((await get('q=BUYER%40EXAMPLE.TEST')).length, 1);
+  assert.equal((await get('q=%25_')).length, 1);
+  assert.equal((await get('q=CAF%C3%89&role=seller')).length, 0);
+  assert.equal((await get('q=%27%20OR%201%3D1--')).length, 0);
+});
+
+test('Admin user pagination preserves filters, bounds inputs and does not repeat IDs', async () => {
+  for (let index = 0; index < 23; index++) {
+    const id = `page-${String(index).padStart(2, '0')}`;
+    await pg.query("INSERT INTO auth_users(id,google_sub,email,display_name,role) VALUES($1,$1,$2,'Pengguna 日本','buyer')", [id, `${id}@example.test`]);
+  }
+  const base = '/admin/users?q=' + encodeURIComponent('日本') + '&role=buyer&status=ACTIVE&limit=7';
+  const ids: string[] = []; let cursor: string | null = null;
+  let firstCursor = '';
+  do {
+    const response = await request(base + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''), 'GET', undefined, 'admin', 'admin');
+    assert.equal(response.status, 200);
+    const result = await response.json() as any;
+    assert.ok(result.items.length <= 7); ids.push(...result.items.map((u: any) => u.id));
+    cursor = result.nextCursor; firstCursor ||= cursor || '';
+  } while (cursor);
+  assert.equal(ids.length, 23); assert.equal(new Set(ids).size, 23);
+  assert.deepEqual(ids, [...ids].sort());
+  const changed = '/admin/users?q=different&cursor=' + encodeURIComponent(firstCursor);
+  assert.equal((await request(changed, 'GET', undefined, 'admin', 'admin')).status, 400);
+  for (const query of ['limit=0', 'limit=51', 'limit=1&limit=2', 'q=a&q=b', 'role=service', 'status=DELETED', 'userId=buyer', 'cursor=garbage', 'cursor=', 'q=%00', 'q=' + 'a'.repeat(121)]) {
+    assert.equal((await request(`/admin/users?${query}`, 'GET', undefined, 'admin', 'admin')).status, 400, query);
+  }
+});
+
+test('Gateway forwards admin directory filters and blocks buyer or malformed access without leaking data', async () => {
+  const auth = createAuthApp({ database });
+  const gateway = createGatewayApp({ consume: async () => ({ allowed: true, retryAfter: 10 }), log: () => {} });
+  const bindings: GatewayEnv = { APP_ENV: 'test', AUTH: { fetch: async r => auth.fetch(r, env) },
+    CATALOG: { fetch: async () => new Response(null, { status: 404 }) }, RATE_LIMITER: {} as DurableObjectNamespace,
+    JWT_ISSUER: env.JWT_ISSUER, JWT_AUDIENCE: env.JWT_AUDIENCE };
+  const call = async (role: 'buyer' | 'admin') => gateway.request('/admin/users?q=buyer&role=buyer&status=ACTIVE&limit=1',
+    { headers: { Authorization: `Bearer ${await token(role, role)}` } }, bindings);
+  assert.equal((await call('buyer')).status, 403);
+  const response = await call('admin'); assert.equal(response.status, 200);
+  assert.deepEqual((await response.json() as any).items.map((u: any) => u.id), ['buyer']);
+  assert.equal((await gateway.request('/admin/users', { method: 'POST' }, bindings)).status, 405);
+});
+
 test('Admin reactivation preserves seller identity, restores login and rejects unauthorized or invalid transitions', async () => {
   const id = 'demo:seller-d', path = `/admin/users/${id}/reactivate`;
   await store().suspend('admin', id);

@@ -412,6 +412,65 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/users:
+    get:
+      operationId: listAdminUsers
+      tags: [Administration]
+      summary: Daftar dan pencarian pengguna oleh admin
+      description: >-
+        Memerlukan JWT admin dengan manage:accounts serta akun admin ACTIVE di database.
+        Pencarian literal nama/email tanpa membedakan huruf besar-kecil; filter digabung dengan AND.
+        Urutan id menaik, cursor mengikat q/role/status; perubahan filter memerlukan halaman pertama.
+        Tidak mengembalikan Google subject atau token. Tidak menyediakan snapshot data lintas halaman.
+      security: [{ bearerAuth: [] }]
+      x-allowed-roles: [admin]
+      x-required-scope: manage:accounts
+      x-storage-required: postgres
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 120, default: '' }
+        - in: query
+          name: role
+          schema: { type: string, enum: ['', buyer, seller, admin], default: '' }
+        - in: query
+          name: status
+          schema: { type: string, enum: ['', ACTIVE, SUSPENDED], default: '' }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - in: query
+          name: cursor
+          schema: { type: string, minLength: 1, maxLength: 2048 }
+      responses:
+        '200':
+          description: Halaman pengguna; Cache-Control no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor]
+                properties:
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, displayName, email, role, status]
+                      properties:
+                        id: { type: string, maxLength: 200 }
+                        displayName: { type: string, maxLength: 120 }
+                        email: { type: string, format: email, maxLength: 320 }
+                        role: { type: string, enum: [buyer, seller, admin] }
+                        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /admin/users/{userId}/suspend:
     post:
       security:
