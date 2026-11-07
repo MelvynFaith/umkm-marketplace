@@ -2,6 +2,7 @@ import { Pool } from '@neondatabase/serverless';
 
 export type UserRole = 'buyer' | 'seller' | 'admin';
 export interface UserAccess { id: string; role: UserRole; status: 'ACTIVE' | 'SUSPENDED' }
+export interface UserFilters { q: string; role: string; status: string }
 export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export interface Application {
   id: string; userId: string; shopName: string; shopDescription: string; status: ApplicationStatus;
@@ -62,6 +63,21 @@ export function createAccounts(db: Database) {
     return user;
   }
   return {
+    users(adminId: string, filters: UserFilters, limit: number, after?: string) {
+      return transaction(async tx => {
+        await actor(tx, adminId, ['admin']);
+        const rows = (await tx.query(`SELECT id, email, display_name AS "displayName", role, status
+          FROM auth_users WHERE ($1 = '' OR strpos(lower(display_name),lower($1)) > 0 OR strpos(lower(email),lower($1)) > 0)
+          AND ($2 = '' OR role = $2) AND ($3 = '' OR status = $3)
+          AND ($4::text IS NULL OR id > $4) ORDER BY id ASC LIMIT $5`,
+        [filters.q, filters.role, filters.status, after ?? null, limit + 1])).rows;
+        const items = rows.slice(0, limit);
+        const nextCursor = rows.length > limit ? btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({
+          after: items.at(-1)!.id, ...filters,
+        })))) : null;
+        return { items, nextCursor };
+      });
+    },
     profile(userId: string) {
       return transaction(async tx => {
         await actor(tx, userId, ['buyer', 'seller', 'admin']);

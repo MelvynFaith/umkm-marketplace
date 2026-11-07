@@ -65,7 +65,7 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
       try {
         const query = new URL(c.req.url).searchParams;
         const list = c.req.path === '/admin/seller-applications';
-        const allowed = list ? ['status', 'limit', 'cursor'] : [];
+        const allowed = c.req.path === '/admin/users' ? ['q', 'role', 'status', 'limit', 'cursor'] : list ? ['status', 'limit', 'cursor'] : [];
         for (const key of query.keys()) if (!allowed.includes(key) || query.getAll(key).length !== 1) throw bad();
         let input: any = {};
         if (fields) {
@@ -82,6 +82,27 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
     };
   }
   app.get('/auth/me', handler(['buyer', 'seller', 'admin'], null, (a, user) => a.profile(user), false, 'read:catalog'));
+  app.get('/admin/users', handler(['admin'], null, (a, user, c) => {
+    const query = new URL(c.req.url).searchParams;
+    const filters = { q: (query.get('q') ?? '').trim(), role: query.get('role') ?? '', status: query.get('status') ?? '' };
+    const rawLimit = query.get('limit') ?? '20';
+    if ([...filters.q].length > 120 || /[\u0000-\u001f\u007f]/.test(filters.q) ||
+      !['', 'buyer', 'seller', 'admin'].includes(filters.role) || !['', 'ACTIVE', 'SUSPENDED'].includes(filters.status) ||
+      !/^\d+$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 50) throw bad();
+    let after: string | undefined;
+    if (query.has('cursor')) {
+      try {
+        const raw = query.get('cursor')!;
+        if (!raw || raw.length > 2048) throw bad();
+        const decoded = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(raw), char => char.charCodeAt(0))));
+        if (!decoded || Object.keys(decoded).sort().join(',') !== 'after,q,role,status' ||
+          typeof decoded.after !== 'string' || !decoded.after || [...decoded.after].length > 200 ||
+          /[\u0000-\u001f\u007f]/.test(decoded.after) || decoded.q !== filters.q || decoded.role !== filters.role || decoded.status !== filters.status) throw bad();
+        after = decoded.after;
+      } catch { throw bad(); }
+    }
+    return a.users(user, filters, Number(rawLimit), after);
+  }));
   app.post('/seller-applications', handler(['buyer'], ['shopName', 'shopDescription'], (a, user, _c, input) => a.submit(user, input), true));
   app.get('/seller-applications/me', handler(['buyer', 'seller'], null, (a, user) => a.own(user)));
   app.get('/admin/seller-applications', handler(['admin'], null, (a, user, c) => {

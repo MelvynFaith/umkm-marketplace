@@ -108,6 +108,7 @@ test('admin custom dialogs preview rejection reasons and require confirmation be
   await rejection.getByRole('button', { name: 'Ya, tolak pengajuan' }).click();
   await expect(page.getByText('Tidak ada pengajuan menunggu.')).toBeVisible();
   expect((await pg.query<any>('SELECT status FROM auth_seller_applications')).rows[0].status).toBe('REJECTED');
+  await page.getByText('Kelola melalui ID pengguna', { exact: true }).click();
   await page.getByLabel('ID pengguna', { exact: true }).fill('unknown-user');
   await page.getByRole('button', { name: 'Tangguhkan pengguna', exact: true }).click();
   await page.getByRole('dialog', { name: 'Tangguhkan pengguna?' }).getByRole('button', { name: 'Ya, tangguhkan', exact: true }).click();
@@ -140,6 +141,69 @@ test('admin custom dialogs preview rejection reasons and require confirmation be
   await page.screenshot({ path: '.local/admin-reactivate-success.png', fullPage: true });
 });
 
+
+test('admin directory searches, filters and paginates; confirms status changes on the selected account', async ({ page }) => {
+  await pg.query("UPDATE auth_users SET display_name='Bambang Admin' WHERE id='ui-admin'");
+  await pg.query("UPDATE auth_users SET display_name='Pembeli Utama' WHERE id='ui-buyer'");
+  for (let index = 0; index < 21; index++) {
+    const id = `directory-${String(index).padStart(2, '0')}`;
+    await pg.query("INSERT INTO auth_users(id,google_sub,email,display_name,role) VALUES($1,$1,$2,$3,'seller')", [id, `${id}@example.test`, `Toko ${index}`]);
+  }
+  await connect(page, 'ui-admin'); await page.goto('/#/admin');
+  const directory = page.getByRole('region', { name: 'Daftar pengguna', exact: true });
+  await expect(directory.getByRole('article')).toHaveCount(20);
+  await directory.getByRole('button', { name: 'Pengguna berikutnya', exact: true }).click();
+  await expect(directory.getByText('Halaman 2', { exact: true })).toBeVisible();
+  await expect(directory.getByRole('article')).toHaveCount(3);
+  await expect(directory.getByRole('button', { name: 'Tangguhkan Bambang Admin' })).toBeDisabled();
+  await directory.getByRole('button', { name: 'Pengguna sebelumnya', exact: true }).click();
+  await expect(directory.getByRole('article')).toHaveCount(20);
+  await directory.getByLabel('Cari nama atau email').fill('PEMBELI UTAMA');
+  await directory.getByLabel('Peran pengguna').selectOption('buyer');
+  await directory.getByLabel('Status pengguna').selectOption('ACTIVE');
+  await directory.getByRole('button', { name: 'Terapkan pencarian' }).click();
+  await expect(directory.getByRole('article')).toHaveCount(1);
+  await expect(directory.getByText('Halaman 1', { exact: true })).toBeVisible();
+  await directory.getByRole('button', { name: 'Tangguhkan Pembeli Utama', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tangguhkan pengguna?' });
+  await expect(dialog.getByText('Pembeli Utama (ui-buyer@example.test)', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Batal', exact: true }).click();
+  expect((await pg.query<any>("SELECT status FROM auth_users WHERE id='ui-buyer'")).rows[0].status).toBe('ACTIVE');
+  await directory.getByRole('button', { name: 'Tangguhkan Pembeli Utama', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Ya, tangguhkan', exact: true }).click();
+  await expect(directory.getByText('Tidak ada pengguna sesuai pencarian.')).toBeVisible();
+  await expect(directory.getByRole('status')).toContainText('Pengguna berhasil ditangguhkan.');
+  await directory.getByLabel('Status pengguna').selectOption('SUSPENDED');
+  await directory.getByRole('button', { name: 'Terapkan pencarian' }).click();
+  await expect(directory.getByRole('button', { name: 'Aktifkan Pembeli Utama', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: '.local/admin-directory-mobile.png', fullPage: true });
+  await directory.getByRole('button', { name: 'Aktifkan Pembeli Utama', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Aktifkan kembali pengguna?' }).getByRole('button', { name: 'Ya, aktifkan kembali', exact: true }).click();
+  await expect(directory.getByText('Tidak ada pengguna sesuai pencarian.')).toBeVisible();
+  expect((await pg.query<any>("SELECT role,status FROM auth_users WHERE id='ui-buyer'")).rows[0]).toMatchObject({ role: 'buyer', status: 'ACTIVE' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await directory.getByLabel('Cari nama atau email').fill('');
+  await directory.getByLabel('Peran pengguna').selectOption('');
+  await directory.getByLabel('Status pengguna').selectOption('');
+  await directory.getByRole('button', { name: 'Terapkan pencarian' }).click();
+  await expect(directory.getByRole('article')).toHaveCount(20);
+  await page.screenshot({ path: '.local/admin-directory-desktop.png', fullPage: true });
+});
+
+test('admin directory error is recoverable and does not imply an empty successful result', async ({ page }) => {
+  await connect(page, 'ui-admin');
+  await page.route('http://127.0.0.1:3001/admin/users?**', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Daftar sementara tidak tersedia' } }) }));
+  await page.goto('/#/admin');
+  const directory = page.getByRole('region', { name: 'Daftar pengguna', exact: true });
+  await expect(directory.getByRole('alert')).toContainText('Daftar pengguna belum dapat dimuat');
+  await expect(directory.getByText('Tidak ada pengguna sesuai pencarian.')).toHaveCount(0);
+  await page.unroute('http://127.0.0.1:3001/admin/users?**');
+  await directory.getByRole('button', { name: 'Muat ulang pengguna', exact: true }).click();
+  await expect(directory.getByRole('article')).toHaveCount(2);
+  await expect(directory.getByRole('alert')).toHaveCount(0);
+});
 
 test('suspended login shows an account message while other login failures stay generic', async ({ page }) => {
   let error = 'ACCOUNT_SUSPENDED';
