@@ -149,6 +149,8 @@ export function AdminApplications({ session }: { session: Session }) {
       <button className="button outline" disabled={loading || !reasons[item.id]?.trim()} onClick={() => setConfirmation({ path: `/admin/seller-applications/${item.id}/reject`, body: { reason: reasons[item.id].trim() }, title: 'Tolak pengajuan seller?', subject: item.shopName, description: 'Alasan ini akan ditampilkan kepada pemohon. Pemohon dapat memperbaiki data dan mengajukan kembali.', reason: reasons[item.id].trim(), label: 'Ya, tolak pengajuan' })}>Tolak pengajuan</button>
     </article>)}
     {cursor && <button className="button outline" onClick={more} disabled={loading}>Pengajuan berikutnya</button>}
+    <AdminUsers session={session} revision={reload} />
+    <details className="admin-manual-user"><summary>Kelola melalui ID pengguna</summary>
     <form className="onboarding-status" onSubmit={e => { e.preventDefault(); if (!loading && target.trim()) setConfirmation({ path: `/admin/users/${encodeURIComponent(target.trim())}/suspend`, body: {}, title: 'Tangguhkan pengguna?', subject: target.trim(), description: 'Pengguna tidak akan dapat masuk kembali. Sesi yang sudah aktif masih dapat berlaku hingga 15 menit.', label: 'Ya, tangguhkan' }); }}>
       <h2>Kelola status pengguna</h2>
       <p>Tangguhkan akun atau aktifkan kembali akun yang sebelumnya ditangguhkan.</p>
@@ -158,7 +160,91 @@ export function AdminApplications({ session }: { session: Session }) {
       <p>Saat ditangguhkan, pengguna tidak dapat masuk kembali. Sesi lama dapat berlaku hingga 15 menit. Setelah diaktifkan kembali, pengguna perlu masuk ulang dengan Google.</p>
       <button className="button outline" disabled={loading || !target.trim()}>Tangguhkan pengguna</button>
       <button type="button" className="button" disabled={loading || !target.trim()} onClick={() => setConfirmation({ path: `/admin/users/${encodeURIComponent(target.trim())}/reactivate`, body: {}, title: 'Aktifkan kembali pengguna?', subject: target.trim(), description: 'Akun yang ditangguhkan akan dapat masuk kembali dengan Google. Role dan toko sebelumnya tetap dipertahankan.', label: 'Ya, aktifkan kembali' })}>Aktifkan kembali</button>
-    </form>
+    </form></details>
     {confirmation && <AdminConfirmation action={confirmation} cancel={() => setConfirmation(null)} confirm={() => void act(confirmation)} />}
+  </section>;
+}
+
+interface AdminUser { id: string; displayName: string; email: string; role: 'buyer' | 'seller' | 'admin'; status: 'ACTIVE' | 'SUSPENDED' }
+const userRoleLabels = { buyer: 'Pembeli', seller: 'Seller', admin: 'Admin' };
+const userMessage = (error: unknown) => error instanceof ApiError && error.code === 'SERVICE_UNAVAILABLE'
+  ? 'Daftar pengguna belum dapat dimuat. Silakan coba lagi.' : message(error);
+function AdminUsers({ session, revision }: { session: Session; revision: number }) {
+  const [search, setSearch] = useState('');
+  const [role, setRole] = useState(''), [status, setStatus] = useState('');
+  const [filters, setFilters] = useState({ q: '', role: '', status: '' });
+  const [cursor, setCursor] = useState<string | null>(null), [previous, setPrevious] = useState<(string | null)[]>([]);
+  const [page, setPage] = useState<{ items: AdminUser[]; nextCursor: string | null }>({ items: [], nextCursor: null });
+  const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false);
+  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [reload, setReload] = useState(0);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  useEffect(() => { setCursor(null); setPrevious([]); }, [revision]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setError(''); setPage({ items: [], nextCursor: null });
+    const query = new URLSearchParams({ ...filters, limit: '20', ...(cursor ? { cursor } : {}) });
+    request<{ items: AdminUser[]; nextCursor: string | null }>(`/admin/users?${query}`, session.token, undefined, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setPage(data); })
+      .catch(e => { if (!controller.signal.aborted) setError(userMessage(e)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [session.token, filters, cursor, reload, revision]);
+  const busy = loading || saving;
+  function applyFilters(event: FormEvent) {
+    event.preventDefault(); setCursor(null); setPrevious([]); setNotice('');
+    setFilters({ q: search.trim(), role, status });
+  }
+  function confirmUser(user: AdminUser) {
+    const suspend = user.status === 'ACTIVE';
+    setConfirmation({ path: `/admin/users/${encodeURIComponent(user.id)}/${suspend ? 'suspend' : 'reactivate'}`, body: {},
+      title: suspend ? 'Tangguhkan pengguna?' : 'Aktifkan kembali pengguna?', subject: `${user.displayName} (${user.email})`,
+      description: suspend ? 'Login baru untuk akun ini akan ditolak. Sesi yang sudah aktif masih dapat berlaku hingga 15 menit.'
+        : 'Akun dapat masuk kembali dengan Google. Role dan toko sebelumnya tetap dipertahankan.',
+      label: suspend ? 'Ya, tangguhkan' : 'Ya, aktifkan kembali' });
+  }
+  async function act() {
+    if (!confirmation || saving) return;
+    const action = confirmation;
+    setConfirmation(null); setSaving(true); setNotice(''); setError('');
+    try {
+      await request(action.path, session.token, {});
+      setNotice(action.path.endsWith('/suspend') ? 'Pengguna berhasil ditangguhkan.' : 'Pengguna berhasil diaktifkan kembali.');
+      setCursor(null); setPrevious([]); setReload(value => value + 1);
+    } catch (e) { setError(userMessage(e)); }
+    finally { setSaving(false); }
+  }
+  return <section className="onboarding-status admin-users" aria-labelledby="admin-users-title" aria-busy={busy}>
+    <h2 id="admin-users-title">Daftar pengguna</h2>
+    <p>Cari akun dan kelola status pengguna.</p>
+    <form className="admin-user-filters" onSubmit={applyFilters}>
+      <label>Cari nama atau email<input type="search" maxLength={120} value={search} onChange={e => setSearch(e.target.value)} disabled={saving} /></label>
+      <label>Peran pengguna<select value={role} onChange={e => setRole(e.target.value)} disabled={saving}>
+        <option value="">Semua peran</option><option value="buyer">Pembeli</option><option value="seller">Seller</option><option value="admin">Admin</option>
+      </select></label>
+      <label>Status pengguna<select value={status} onChange={e => setStatus(e.target.value)} disabled={saving}>
+        <option value="">Semua status</option><option value="ACTIVE">Aktif</option><option value="SUSPENDED">Ditangguhkan</option>
+      </select></label>
+      <button className="button" disabled={saving}>Terapkan pencarian</button>
+    </form>
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert">{error}</p>}
+    <button className="button outline" disabled={busy} onClick={() => setReload(value => value + 1)}>Muat ulang pengguna</button>
+    {loading ? <p role="status">Memuat pengguna…</p> : !error && !page.items.length ? <p>Tidak ada pengguna sesuai pencarian.</p> : null}
+    {!loading && <div className="admin-user-list">{page.items.map(user => <article key={user.id} className="admin-user-card" aria-label={`Pengguna ${user.displayName}`}>
+      <div><h3>{user.displayName}</h3><p>{user.email}</p><p className="subtle-text">ID: {user.id}</p>
+        <p>{userRoleLabels[user.role]} · {user.status === 'ACTIVE' ? 'Aktif' : 'Ditangguhkan'}{user.id === session.sub ? ' · Akun Anda' : ''}</p></div>
+      <button className={`button ${user.status === 'ACTIVE' ? 'outline' : ''}`} disabled={busy || user.id === session.sub}
+        onClick={() => confirmUser(user)}>{user.status === 'ACTIVE' ? 'Tangguhkan' : 'Aktifkan'} {user.displayName}</button>
+    </article>)}</div>}
+    <nav aria-label="Halaman pengguna" className="admin-user-pagination">
+      <button className="button outline" disabled={busy || !previous.length} onClick={() => {
+        setCursor(previous.at(-1) ?? null); setPrevious(values => values.slice(0, -1));
+      }}>Pengguna sebelumnya</button>
+      <span>Halaman {previous.length + 1}</span>
+      <button className="button outline" disabled={busy || Boolean(error) || !page.nextCursor} onClick={() => {
+        setPrevious(values => [...values, cursor]); setCursor(page.nextCursor);
+      }}>Pengguna berikutnya</button>
+    </nav>
+    {confirmation && <AdminConfirmation action={confirmation} cancel={() => setConfirmation(null)} confirm={() => void act()} />}
   </section>;
 }

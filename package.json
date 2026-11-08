@@ -13,6 +13,7 @@
     "dev:auth": "wrangler dev --config services/auth/wrangler.jsonc --local --ip 127.0.0.1 --port 3001 --inspector-port 9231",
     "dev:catalog": "wrangler dev --config services/catalog/wrangler.jsonc --local --ip 127.0.0.1 --port 3002 --inspector-port 9232",
     "dev:order": "wrangler dev --config services/order/wrangler.jsonc --local --ip 127.0.0.1 --port 3003 --inspector-port 9233",
+    "dev:payment": "wrangler dev --config services/payment/wrangler.jsonc --local --ip 127.0.0.1 --port 3004 --inspector-port 9234",
     "dev:gateway": "wrangler dev --config gateway/wrangler.jsonc --local --ip 127.0.0.1 --port 3000 --inspector-port 9230",
     "dev:session09": "tsx scripts/dev.ts --gateway",
     "dev:frontend:gateway": "tsx scripts/frontend-gateway.ts",
@@ -20,6 +21,8 @@
     "verify:auth-gateway:online": "node scripts/verify-auth-gateway-online.mjs",
     "dev:token": "tsx scripts/dev-token.ts",
     "demo": "tsx scripts/demo.ts",
+    "demo:payment:local": "tsx scripts/demo-payment-local.ts",
+    "catalog:perf": "node scripts/measure-catalog-performance.mjs",
     "verify:google": "tsx scripts/verify-google-catalog.ts",
     "postman:prepare": "tsx scripts/postman-local.mjs prepare",
     "postman:test": "tsx scripts/postman-local.mjs run",
@@ -50,8 +53,10 @@
     "postman:online:test": "node scripts/postman-online.mjs run",
     "demo:online": "node scripts/demo-online.mjs",
     "db:auth:migrate": "tsx scripts/auth-db.ts migrate",
+    "db:auth:import": "tsx scripts/auth-db.ts import",
     "db:order:migrate": "tsx scripts/order-db.ts migrate",
-    "db:auth:import": "tsx scripts/auth-db.ts import"
+    "db:payment:migrate": "tsx scripts/payment-db.ts migrate",
+    "db:payment:status": "tsx scripts/payment-db.ts status"
   },
   "overrides": {
     "handlebars": "^4.7.10"

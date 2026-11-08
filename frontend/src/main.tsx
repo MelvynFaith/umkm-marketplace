@@ -19,6 +19,7 @@ import {
 import { useAuth } from "./auth";
 import { AccountMenu, AccountProfile, roleLabel, useAccountProfile } from "./Account";
 import { SellerApplication, AdminApplications } from './onboarding';
+import { SellerCatalogActions, SellerDeleteProductButton } from "./SellerCatalogActions";
 import { HeroCarousel } from "./HeroCarousel";
 import "./styles.css";
 
@@ -904,6 +905,16 @@ function Seller({ token }: { token: string }) {
           <ErrorState error={error} retry={reload} />
         ) : (
           <>
+            {tab === "products" && (
+              <SellerCatalogActions
+                products={products}
+                token={token}
+                onProductCreated={(product) => {
+                  setProducts((current) => [...current, product]);
+                  setSuccess(`${product.name} berhasil ditambahkan.`);
+                }}
+              />
+            )}
             <div className="summary-grid">
               <div>
                 <span>Total produk</span>
@@ -1000,7 +1011,8 @@ function Seller({ token }: { token: string }) {
                                   : "Stok habis"}
                               </span>
                             </td>
-                            <td>
+                            <td data-label="Tindakan">
+                              <div className="seller-row-actions">
                               <button
                                 className="button outline small"
                                 onClick={() => {
@@ -1010,6 +1022,15 @@ function Seller({ token }: { token: string }) {
                               >
                                 Edit<span className="sr-only"> {p.name}</span>
                               </button>
+                              <SellerDeleteProductButton
+                                product={p}
+                                token={token}
+                                onDeleted={() => {
+                                  setProducts((current) => current.filter((product) => product.id !== p.id));
+                                  setSuccess(`${p.name} berhasil dihapus.`);
+                                }}
+                              />
+                              </div>
                             </td>
                           </tr>
                         ))}

@@ -1,0 +1,200 @@
+import { Hono } from 'hono';
+import { getPool, type Env } from './lib/db.js';
+import { validateEnvelope } from './lib/event-validator.js';
+import { handleOrderCreated, handleOrderCancelled } from './consumers/order-events.js';
+import { createMidtransClient } from './lib/midtrans-client.js';
+import { runProviderWorker } from './jobs/provider-worker.js';
+import { registerPaymentsRoute } from './routes/payments.js';
+import { registerWebhooksRoute } from './routes/webhooks.js';
+import { createCloudflareQueueAdapter } from './lib/queue-adapter.js';
+import { runOutboxRelay } from './relay/outbox-relay.js';
+
+export type PaymentEnv = Env;
+
+const app = new Hono<{ Bindings: PaymentEnv }>();
+
+app.get('/health', c =>
+  c.json({
+    status: 'ok',
+    service: 'payment-service',
+    env: c.env?.APP_ENV ?? 'development',
+    timestamp: new Date().toISOString(),
+  })
+);
+
+registerPaymentsRoute(app);
+registerWebhooksRoute(app);
+
+// Development-only endpoint to trigger provider worker manually
+app.post('/dev/run-provider-worker', async c => {
+  if (c.env?.APP_ENV !== 'development') {
+    return c.json(
+      {
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Route tidak ditemukan',
+          correlationId: c.req.header('X-Correlation-ID') ?? null,
+        },
+      },
+      404
+    );
+  }
+
+  const db = getPool(c.env);
+  if (!db) {
+    return c.json(
+      {
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Database tidak terkonfigurasi',
+          correlationId: c.req.header('X-Correlation-ID') ?? null,
+        },
+      },
+      503
+    );
+  }
+
+  const client = createMidtransClient(c.env);
+  const result = await runProviderWorker(db, client);
+  return c.json(result);
+});
+
+app.post('/dev/run-outbox-relay', async c => {
+  if (c.env?.APP_ENV !== 'development') {
+    return c.json(
+      {
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Route tidak ditemukan',
+          correlationId: c.req.header('X-Correlation-ID') ?? null,
+        },
+      },
+      404
+    );
+  }
+
+  const db = getPool(c.env);
+  if (!db) {
+    return c.json(
+      {
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Database tidak terkonfigurasi',
+          correlationId: c.req.header('X-Correlation-ID') ?? null,
+        },
+      },
+      503
+    );
+  }
+  if (!c.env.PAYMENT_QUEUE) {
+    return c.json(
+      {
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Payment queue tidak terkonfigurasi',
+          correlationId: c.req.header('X-Correlation-ID') ?? null,
+        },
+      },
+      503
+    );
+  }
+
+  const queue = createCloudflareQueueAdapter(c.env.PAYMENT_QUEUE);
+  return c.json(await runOutboxRelay(db, queue));
+});
+
+app.notFound(c =>
+  c.json(
+    {
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Resource not found.',
+        correlationId: c.req.header('X-Correlation-ID') ?? null,
+      },
+    },
+    404
+  )
+);
+
+app.onError((err, c) => {
+  console.error('Unhandled error:', err);
+  const correlationId =
+    c.req.header('X-Correlation-ID') ||
+    c.res.headers.get('X-Correlation-ID') ||
+    crypto.randomUUID();
+  c.header('X-Correlation-ID', correlationId);
+  return c.json(
+    {
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Internal server error.',
+        correlationId,
+      },
+    },
+    500
+  );
+});
+
+// Worker entrypoint supporting HTTP, Cloudflare Queues, and Scheduled cron triggers
+export default {
+  fetch: app.fetch,
+
+  // Cloudflare Queues consumer handler for asynchronous order events.
+  async queue(batch: MessageBatch<any>, env: PaymentEnv, ctx?: ExecutionContext): Promise<void> {
+    for (const msg of batch.messages) {
+      try {
+        const event = msg.body;
+        const v = validateEnvelope(event);
+        if (!v.ok) {
+          console.error('Invalid envelope:', v.error, 'msgId:', msg.id);
+          msg.ack(); // Poison message - ack to avoid infinite retries
+          continue;
+        }
+
+        const db = getPool(env);
+        if (!db) {
+          console.error('DB not configured, message will retry');
+          msg.retry();
+          continue;
+        }
+
+        if (event.type === 'order.created') {
+          await handleOrderCreated(db, event);
+        } else if (event.type === 'order.cancelled') {
+          await handleOrderCancelled(db, event);
+        } else {
+          console.warn('Unknown event type:', event.type);
+          msg.ack();
+          continue;
+        }
+
+        msg.ack();
+      } catch (err) {
+        console.error('Consumer error:', err);
+        msg.retry(); // Allow Cloudflare Queues retry with exponential backoff
+      }
+    }
+  },
+
+  // Cloudflare Cron scheduled trigger for provider jobs and outbox relay.
+  async scheduled(event: ScheduledEvent, env: PaymentEnv, ctx?: ExecutionContext): Promise<void> {
+    const db = getPool(env);
+    if (!db) {
+      console.error('[relay] DB not configured, skipping outbox relay');
+      console.error('DB not configured, skipping provider worker');
+      return;
+    }
+    const client = createMidtransClient(env);
+    const result = await runProviderWorker(db, client);
+    console.log('Provider worker:', result);
+
+    if (!env.PAYMENT_QUEUE) {
+      console.error('[relay] PAYMENT_QUEUE binding not configured');
+      return;
+    }
+
+    const queue = createCloudflareQueueAdapter(env.PAYMENT_QUEUE);
+    const relayStats = await runOutboxRelay(db, queue);
+    console.log('[relay] stats:', relayStats);
+  },
+};
