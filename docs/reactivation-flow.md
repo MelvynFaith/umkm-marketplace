@@ -1,6 +1,6 @@
 # Aktivasi kembali akun ZENTA
 
-**Status:** Auth, Gateway dan frontend sudah dirilis dari main `d204cb5` pada 8 November 2026. API aktivasi telah diuji online dengan akun sintetis; login Google nyata masih perlu verifikasi manual. Lihat [bukti rilis](project/auth-reactivation-release.md).
+**Status:** Auth, Gateway dan frontend sudah dirilis dari main `d204cb5` pada 8 November 2026. API aktivasi telah diuji online dengan akun sintetis; pengguna juga mengonfirmasi login Google ulang sebagai seller setelah aktivasi melalui admin. Pengajuan ulang akun nyata tersebut ditolak sesuai cooldown 24 jam. Lihat [bukti rilis](project/auth-reactivation-release.md).
 
 1. Pengguna masuk melalui Google. Setelah identitas terverifikasi, Auth menolak login aplikasi dan menerbitkan ticket khusus pengajuan yang berlaku 10 menit.
 2. Pada dialog **Akun ditangguhkan**, pilih **Ajukan Aktivasi**, isi alasan, lalu **Kirim permohonan**.
