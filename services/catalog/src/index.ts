@@ -55,6 +55,11 @@ const schema = createSchema<Context>({
     Product: { __resolveType: (p: Product) => p.category === 'FOOD' ? 'FoodProduct' : 'ClothingProduct' },
     FoodProduct: productFields(), ClothingProduct: productFields(),
     Query: {
+      async myShop(_parent, _args, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
+        return ctx.store.shopByOwner(ctx.identity.sub);
+      },
       async myProducts(_parent, { first = 20, after }: { first?: number; after?: string }, ctx) {
         if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
         if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');

@@ -74,6 +74,7 @@ input IssuePartnerKeyInput { shopId: ID! scope: String! expiresAt: String! }
 type PartnerKeyCredential { id: ID! key: String! shopId: ID! scope: String! expiresAt: String! }
 
 type Query {
+  myShop: Shop
   myProducts(first: Int = 20, after: String): ProductConnection!
   products(filter: ProductFilter, first: Int = 20, after: String): ProductConnection!
   product(id: ID!): Product

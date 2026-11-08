@@ -75,6 +75,21 @@ test('FR-CAT-01: createShop requires seller scope, trims names and enforces one 
   }
 });
 
+test('FR-CAT-01, NFR-SEC-03: myShop recovers an empty owned shop and rejects non-sellers', async () => {
+  const store = createMemoryStore();
+  const api = client(env, createCatalogApp({ store }));
+  const query = '{ myShop { id name } }';
+  assert.equal((await api.gql(query)).body.errors[0].extensions.code, 'UNAUTHENTICATED');
+  for (const identity of [buyer, { ...seller, scope: 'read:catalog' }, { ...seller, role: 'admin' as const }]) {
+    assert.equal((await api.gql(query, await issueToken(identity, env))).body.errors[0].extensions.code, 'FORBIDDEN');
+  }
+  const owner = await issueToken({ ...seller, sub: 'seller:empty-shop' }, env);
+  assert.equal((await api.gql(query, owner)).body.data.myShop, null);
+  assert.equal(await store.createShop('shop-empty', 'Toko Kosong', 'seller:empty-shop') !== null, true);
+  assert.deepEqual((await api.gql(query, owner)).body.data.myShop, { id: 'shop-empty', name: 'Toko Kosong' });
+  assert.deepEqual((await store.list({}, 10, '', 'seller:empty-shop')), []);
+});
+
 test('FR-CAT-02: createProduct requires seller ownership and validates category-specific attributes', async () => {
   const store = createMemoryStore();
   const api = client(env, createCatalogApp({ store }));

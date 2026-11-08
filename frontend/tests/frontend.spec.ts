@@ -7,6 +7,7 @@ import { issueToken } from "../../packages/security/src/index.js";
 import type { CatalogEnv } from "../../services/catalog/src/types.js";
 
 let env: CatalogEnv & { JWT_PRIVATE_JWK: string };
+let memoryStore: ReturnType<typeof createMemoryStore>;
 test.beforeAll(async () => {
   const keys = await generateKeyPair("RS256", { extractable: true });
   env = {
@@ -26,7 +27,8 @@ test.beforeAll(async () => {
 });
 test.beforeEach(async ({ page }) => {
   // Run the actual Catalog resolver and ownership checks with isolated memory data.
-  const app = createCatalogApp({ store: createMemoryStore() });
+  memoryStore = createMemoryStore();
+  const app = createCatalogApp({ store: memoryStore });
   await page.route("**/api/catalog/graphql", async (route) => {
     const response = await app.request(
       "/graphql",
@@ -188,6 +190,16 @@ test("seller keeps the existing shop available after deleting its last product",
   await expect(page.locator(".seller-table")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Kedai Rumpun" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tambah produk", exact: true })).toBeVisible();
+});
+test("FR-UI-03: seller recovers the ID of an existing shop without products", async ({ page }) => {
+  await memoryStore.createShop("shop-empty", "Toko Kosong", "test:seller-empty-shop");
+  await login(page, "seller", false, "test:seller-empty-shop");
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("link", { name: "Toko Saya", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Toko Kosong" })).toBeVisible();
+  await expect(page.getByText("ID toko: shop-empty")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tambah produk", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Nama toko", { exact: true })).toHaveCount(0);
 });
 test("FR-UI-03: seller can create a shop, add a product, and delete it through Catalog", async ({ page }) => {
   await login(page, "seller", false, "test:seller-without-shop");

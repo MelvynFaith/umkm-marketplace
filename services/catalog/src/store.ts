@@ -73,6 +73,10 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
         VALUES ($1, $2, $3) ON CONFLICT (owner_user_id) DO NOTHING
         RETURNING id, name, owner_user_id AS "ownerUserId"`, [id, name, ownerUserId]))[0] || null;
     },
+    async shopByOwner(ownerUserId) {
+      return (await database.query<Shop>(`SELECT id, name, owner_user_id AS "ownerUserId"
+        FROM catalog_shops WHERE owner_user_id=$1`, [ownerUserId]))[0] || null;
+    },
     async createProduct(id: string, ownerUserId: string, input: ProductInput) {
       return (await database.query<Product>(`INSERT INTO catalog_products
         (id, shop_id, category, name, price, on_hand, expiry_date, size)
@@ -314,6 +318,10 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
       const shop = { id, name, ownerUserId };
       shops.set(id, shop);
       return { ...shop };
+    },
+    async shopByOwner(ownerUserId) {
+      const shop = [...shops.values()].find(record => record.ownerUserId === ownerUserId);
+      return shop ? { ...shop } : null;
     },
     async createProduct(id: string, ownerUserId: string, input: ProductInput) {
       if (shops.get(input.shopId)?.ownerUserId !== ownerUserId) return null;

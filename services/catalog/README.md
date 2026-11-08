@@ -8,6 +8,7 @@ Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. S
 - `POST /graphql`: query katalog dan introspection publik. Jika header Authorization dikirim, token harus valid; token invalid tidak diturunkan menjadi akses anonim.
 - Interface `Product` memiliki tipe `FoodProduct` dengan expiryDate dan `ClothingProduct` dengan size. Toko, produk dan stok dapat dibaca dalam satu query; relasi toko memakai DataLoader per request.
 - Query produk mendukung filter kategori, toko, rentang harga, serta cursor pagination; first default 20, maksimum 50.
+- Query `myShop` memerlukan seller dengan scope `write:catalog` dan mengembalikan toko milik subject token, termasuk jika toko belum memiliki produk. Query mengembalikan `null` bila seller belum memiliki toko.
 - Query `myProducts` memerlukan seller dengan scope `write:catalog` dan memfilter produk berdasarkan pemilik toko di penyimpanan sebelum pagination. Parameter pemilik tidak diterima dari klien.
 - Mutation `createShop(input)` memerlukan seller dengan scope `write:catalog`, mengambil pemilik dari subject token, memangkas nama, dan menolak toko kedua untuk seller yang sama.
 - Mutation `createProduct(input)` memerlukan pemilik toko dengan scope `write:catalog`; harga/stok berupa integer nonnegatif dan atribut produk mengikuti kategori FOOD atau CLOTHING.
@@ -22,6 +23,12 @@ Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. S
 HTTP error memakai `error.code`, `message`, dan `correlationId`. Error resolver GraphQL berada di `errors[]` walaupun HTTP 200; periksa body respons.
 
 ## Contoh GraphQL
+
+```graphql
+query {
+  myShop { id name }
+}
+```
 
 ```graphql
 query {
