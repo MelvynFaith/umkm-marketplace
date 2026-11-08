@@ -1,3 +1,4 @@
+import { authRuntimeGrants } from './auth-runtime-grants.js';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile, copyFile, rename } from 'node:fs/promises';
@@ -43,9 +44,7 @@ async function verifyAuthDatabase(secrets: Record<string, string>) {
     const ready = (await client.query(`SELECT
       (SELECT count(*)::int FROM auth_users WHERE role='admin' AND status='ACTIVE') AS admins,
       EXISTS(SELECT 1 FROM auth_onboarding_lock WHERE singleton) AS guard`)).rows[0];
-    // has_table_privilege with a comma list means ANY privilege; check each one.
-    for (const [table, permissions] of [['auth_users', ['SELECT', 'INSERT', 'UPDATE']], ['auth_seller_applications', ['SELECT', 'INSERT', 'UPDATE']], ['auth_onboarding_lock', ['SELECT', 'UPDATE']]] as const)
-      for (const permission of permissions) required((await client.query('SELECT has_table_privilege(current_user,$1,$2) AS ok', [table, permission])).rows[0].ok, 'AUTH_RUNTIME_GRANTS_INCOMPLETE');
+    required(await authRuntimeGrants(client), 'AUTH_RUNTIME_GRANTS_INCOMPLETE');
     required(ready.admins > 0 && ready.guard, 'AUTH_MIGRATION_AND_ADMIN_REQUIRED');
     let aliases: Record<string, unknown>, accounts: Record<string, { userId?: unknown; role?: unknown }>;
     try { aliases = JSON.parse(secrets.GOOGLE_SELLERS_JSON || '{}'); accounts = JSON.parse(secrets.ACCOUNTS_JSON || '{}'); }

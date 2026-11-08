@@ -1,3 +1,4 @@
+import { ReactivationForm } from "./reactivation";
 import {
   StrictMode,
   useEffect,
@@ -533,6 +534,12 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
 }
 
 function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; register?: boolean }) {
+  const notification = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = notification.current;
+    if (auth.error && dialog && !dialog.open) dialog.showModal();
+    else if (!auth.error && dialog?.open) dialog.close();
+  }, [auth.error]);
   return (
     <section className="login-layout">
       <div className="login-intro">
@@ -556,6 +563,14 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
         </span>
         <h2>{register ? "Daftar akun" : "Selamat datang kembali"}</h2>
         <p>{register ? "Mulai jelajahi produk lokal dengan akun Google-mu." : "Masuk ke ZENTA dengan akun Google."}</p>
+        <dialog ref={notification} className="login-notification" aria-labelledby="login-notification-title" aria-describedby="login-notification-description" onCancel={auth.clearError}>
+          <div className="login-notification-content">
+            <span className="login-notification-symbol" aria-hidden="true"><Icon name="close" size={28} /></span>
+            <h2 id="login-notification-title">{auth.error === "Akun Anda sedang ditangguhkan. Hubungi admin." ? "Akun ditangguhkan" : "Login belum berhasil"}</h2>
+            <p id="login-notification-description">{auth.error === "Akun Anda sedang ditangguhkan. Hubungi admin." ? "Ajukan aktivasi kembali agar admin dapat meninjau akunmu." : auth.error}</p>
+          </div>
+          {auth.reactivationToken ? <ReactivationForm ticket={auth.reactivationToken} onClose={auth.clearError} /> : <button type="button" className="login-notification-ok" onClick={auth.clearError} autoFocus>OK</button>}
+        </dialog>
         {auth.session ? (
           <>
             <Notice>
@@ -1167,7 +1182,7 @@ function App() {
         </nav>
       </div>
       <main className="container main-content" id="main-content" tabIndex={-1}>
-        {auth.error && (
+        {auth.error && !authPage && (
           <div className="auth-error">
             <Notice danger>{auth.error}</Notice>
             <button

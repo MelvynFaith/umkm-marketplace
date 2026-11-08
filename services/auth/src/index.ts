@@ -10,6 +10,7 @@ import { issueToken, matchesSecret, publicJwks, type Identity, type Role } from 
 import type { AuthEnv } from './types.js';
 import { AccountError, type Database } from './accounts.js';
 import { bootstrapAdmins, mountOnboarding, withAccounts } from './onboarding.js';
+import { reactivationTicket } from './reactivation-ticket.js';
 import { reservationScopes, orderClientScopes } from './service-scopes.js';
 
 type AuthContext = Context<{ Bindings: AuthEnv; Variables: { correlationId: string } }>;
@@ -190,7 +191,9 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
       return uiOrigin ? browserReply(c, uiOrigin, result) : c.json(result);
     } catch (error) {
       if (uiOrigin) return browserReply(c, uiOrigin, { error: error instanceof AccountError && error.code === 'ACCOUNT_SUSPENDED'
-        ? 'ACCOUNT_SUSPENDED' : 'Login gagal divalidasi. Silakan mulai login ulang.' });
+        ? 'ACCOUNT_SUSPENDED' : 'Login gagal divalidasi. Silakan mulai login ulang.',
+        ...(error instanceof AccountError && error.code === 'ACCOUNT_SUSPENDED' && error.userId
+          ? { reactivation_token: await reactivationTicket(error.userId, c.env) } : {}) });
       if (error instanceof AccountError) return fail(c, error.status, error.code, error.message);
       return fail(c, 401, 'LOGIN_VALIDATION_FAILED', 'Login gagal divalidasi; mulai login ulang');
     }

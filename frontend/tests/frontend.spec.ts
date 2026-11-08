@@ -267,7 +267,7 @@ test('blocked popup reports a useful error without logging in', async ({ page })
   await page.addInitScript(() => { window.open = () => null; });
   await page.goto('/#/masuk');
   await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
-  await expect(page.getByRole('alert')).toContainText('Izinkan pop-up');
+  await expect(page.getByRole('dialog', { name: 'Login belum berhasil' })).toContainText('Izinkan pop-up');
   await expect(page.getByRole('button', { name: 'Keluar' })).toHaveCount(0);
 });
 
@@ -295,7 +295,7 @@ test('API docs publish actual local-service OpenAPI and SDL contracts', async ({
   expect(response.status()).toBe(200);
   const contract = await response.json();
   expect(contract.openapi).toBe('3.0.3');
-  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
+  expect(Object.keys(contract.paths).sort()).toEqual(['/auth/reactivation-requests', '/admin/reactivation-requests', '/admin/reactivation-requests/{requestId}/approve', '/admin/reactivation-requests/{requestId}/reject', '/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
   expect(contract.servers).toHaveLength(1);
   expect(contract.servers[0].url).toBe('http://127.0.0.1:3001');
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');

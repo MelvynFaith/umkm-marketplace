@@ -11,6 +11,7 @@ const frontendOrigin = process.env.ONBOARDING_TEST_URL || 'http://127.0.0.1:5173
 let pg: PGlite, env: AuthEnv, db: Database;
 test.beforeAll(async () => {
   pg = new PGlite(); await pg.exec(await readFile('services/auth/migrations/001_users_and_seller_applications.sql', 'utf8'));
+  await pg.exec(await readFile('services/auth/migrations/002_reactivation_requests.sql', 'utf8'));
   db = { query: (sql, values) => pg.query<any>(sql, values), close: async () => {},
     transaction: work => pg.transaction(tx => work({ query: (sql, values) => tx.query<any>(sql, values) })) };
   const keys = await generateKeyPair('RS256', { extractable: true });
@@ -261,14 +262,109 @@ test('FR-PTR-03 FR-UI-05: admin issues, rotates, and revokes partner keys withou
 test('suspended login shows an account message while other login failures stay generic', async ({ page }) => {
   let error = 'ACCOUNT_SUSPENDED';
   await page.context().route('http://127.0.0.1:3001/auth/login?ui=1', route => route.fulfill({
-    contentType: 'text/html', body: `<script>window.opener.postMessage(${JSON.stringify({ type: 'umkm:login', error })},${JSON.stringify(frontendOrigin)});</script>`,
+    contentType: 'text/html', body: `<script>window.opener.postMessage(${JSON.stringify({ type: 'umkm:login', error, reactivation_token: 'test-ticket' })},${JSON.stringify(frontendOrigin)});</script>`,
   }));
   await page.goto('/#/masuk');
   await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
-  await expect(page.getByRole('alert')).toContainText('Akun Anda sedang ditangguhkan. Hubungi admin.');
+  await expect(page.getByRole('dialog')).toContainText('Akun ditangguhkan');
+  await expect(page.getByRole('dialog')).toContainText('Ajukan aktivasi kembali');
+  await page.route('http://127.0.0.1:3001/auth/reactivation-requests', async route => {
+    expect(route.request().postDataJSON()).toEqual({ ticket:'test-ticket', reason:'Mohon tinjau kembali akun saya.' });
+    await route.fulfill({contentType:'application/json',body:JSON.stringify({id:'request',status:'PENDING'})});
+  });
+  await page.getByRole('button',{name:'Ajukan Aktivasi',exact:true}).click();
+  await page.getByLabel('Alasan permohonan',{exact:true}).fill('Mohon tinjau kembali akun saya.');
+  await page.screenshot({ path: '.local/reactivation-request-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: '.local/reactivation-request-mobile.png', fullPage: true });
+  await page.getByRole('button',{name:'Kirim permohonan',exact:true}).click();
+  await expect(page.getByRole('dialog')).toContainText('Permohonan terkirim.');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.locator('.main-content > .auth-error')).toHaveCount(0);
+  await expect(page.locator('dialog:modal')).toHaveCount(1);
+  await expect(page.locator('.login-notification-symbol')).toHaveCSS('color', 'rgb(218, 30, 40)');
+  await expect(page.locator('.login-notification-symbol')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.screenshot({ path: '.local/login-feedback-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: '.local/login-feedback-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Keluar', exact: true })).toHaveCount(0);
   error = 'Unexpected provider details';
   await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
-  await expect(page.getByRole('alert')).toContainText('Login Google belum berhasil. Silakan coba lagi.');
-  await expect(page.getByRole('alert')).not.toContainText('Unexpected provider details');
+  await expect(page.getByRole('dialog')).toContainText('Login Google belum berhasil. Silakan coba lagi.');
+  await expect(page.getByRole('dialog')).not.toContainText('Unexpected provider details');
+  await expect(page.getByRole('link', { name: 'Buka Gmail', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+});
+
+
+test('admin reviews in-app reactivation request and restores account only after confirmation', async ({page}) => {
+  await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id='ui-buyer'");
+  await pg.query('INSERT INTO auth_reactivation_requests(user_id,ticket_id,reason) VALUES($1,$2,$3)', ['ui-buyer',crypto.randomUUID(),'Sudah memperbaiki data toko.']);
+  await connect(page,'ui-admin'); await page.goto('/#/admin');
+  const queue=page.getByRole('region',{name:'Permohonan aktivasi akun',exact:true});
+  await expect(queue.getByText('Sudah memperbaiki data toko.')).toBeVisible();
+  await queue.getByRole('button',{name:/Aktifkan akun/}).click();
+  const dialog=page.getByRole('dialog',{name:'Aktifkan kembali akun?',exact:true});
+  await expect(dialog).toBeVisible();
+  expect((await pg.query<any>("SELECT status FROM auth_users WHERE id='ui-buyer'")).rows[0].status).toBe('SUSPENDED');
+  await dialog.getByRole('button',{name:'Ya, aktifkan',exact:true}).click();
+  await expect(queue.getByRole('status')).toContainText('Akun diaktifkan.');
+  await expect(queue.getByText('Tidak ada permohonan aktivasi menunggu.')).toBeVisible();
+  expect((await pg.query<any>("SELECT status FROM auth_users WHERE id='ui-buyer'")).rows[0].status).toBe('ACTIVE');
+});
+
+
+test('admin can cancel and reject an appeal while direct activation refreshes the pending queue', async ({ page }) => {
+  await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id='ui-buyer'");
+  await pg.query('INSERT INTO auth_reactivation_requests(user_id,ticket_id,reason) VALUES($1,$2,$3)', ['ui-buyer', crypto.randomUUID(), 'Tolong tinjau ulang akun.']);
+  await connect(page, 'ui-admin'); await page.goto('/#/admin');
+  const queue = page.getByRole('region', { name: 'Permohonan aktivasi akun', exact: true });
+  await expect(queue.getByText('Tolong tinjau ulang akun.')).toBeVisible();
+  await page.screenshot({ path: '.local/reactivation-admin-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: '.local/reactivation-admin-mobile.png', fullPage: true });
+  await queue.getByLabel('Alasan penolakan aktivasi ui-buyer', { exact: true }).fill('Informasi belum lengkap.');
+  await queue.getByRole('button', { name: 'Tolak aktivasi ui-buyer', exact: true }).click();
+  const reject = page.getByRole('dialog', { name: 'Tolak permohonan aktivasi?', exact: true });
+  await reject.getByRole('button', { name: 'Batal', exact: true }).click();
+  expect((await pg.query<any>('SELECT status FROM auth_reactivation_requests')).rows[0].status).toBe('PENDING');
+  await queue.getByRole('button', { name: 'Tolak aktivasi ui-buyer', exact: true }).click();
+  await reject.getByRole('button', { name: 'Ya, tolak', exact: true }).click();
+  await expect(queue.getByRole('status')).toContainText('Permohonan aktivasi ditolak.');
+  expect((await pg.query<any>("SELECT status FROM auth_users WHERE id='ui-buyer'")).rows[0].status).toBe('SUSPENDED');
+  expect((await pg.query<any>('SELECT review_reason FROM auth_reactivation_requests')).rows[0].review_reason).toBe('Informasi belum lengkap.');
+  await pg.query('INSERT INTO auth_reactivation_requests(user_id,ticket_id,reason) VALUES($1,$2,$3)', ['ui-buyer', crypto.randomUUID(), 'Permohonan berikutnya.']);
+  await queue.getByRole('button', { name: 'Muat ulang permohonan', exact: true }).click();
+  await expect(queue.getByText('Permohonan berikutnya.')).toBeVisible();
+  const directory = page.getByRole('region', { name: 'Daftar pengguna', exact: true });
+  await directory.getByRole('button', { name: 'Aktifkan ui-buyer', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Aktifkan kembali pengguna?', exact: true }).getByRole('button', { name: 'Ya, aktifkan kembali', exact: true }).click();
+  await expect(queue.getByText('Tidak ada permohonan aktivasi menunggu.')).toBeVisible();
+});
+
+test('expired appeal ticket keeps the user logged out and explains how to retry', async ({ page }) => {
+  await page.context().route('http://127.0.0.1:3001/auth/login?ui=1', route => route.fulfill({
+    contentType: 'text/html', body: `<script>window.opener.postMessage(${JSON.stringify({ type: 'umkm:login', error: 'ACCOUNT_SUSPENDED', reactivation_token: 'expired-test-ticket' })},${JSON.stringify(frontendOrigin)});</script>`,
+  }));
+  await page.route('http://127.0.0.1:3001/auth/reactivation-requests', route => route.fulfill({
+    status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'INVALID_TICKET', message: 'Sesi pengajuan berakhir. Masuk ulang dengan Google untuk mengajukan aktivasi.' } }),
+  }));
+  await page.goto('/#/masuk');
+  await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
+  await page.getByRole('button', { name: 'Ajukan Aktivasi', exact: true }).click();
+  await page.getByLabel('Alasan permohonan', { exact: true }).fill('Tolong tinjau akun.');
+  await page.getByRole('button', { name: 'Kirim permohonan', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Masuk ulang dengan Google');
+  await expect(page.getByRole('button', { name: 'Keluar', exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => Object.values(localStorage).join(''))).not.toContain('expired-test-ticket');
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
 });
