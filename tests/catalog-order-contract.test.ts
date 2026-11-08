@@ -88,5 +88,5 @@ test('FR-CAT-06, FR-ORD-02, NFR-REL-03/04: Order reservation requests follow the
   assert.deepEqual(releaseBody.required, ['orderId']);
   assert.ok(releaseOperation.security[0].serviceToken.includes('release:stock'));
   assert.ok(releaseOperation.responses['200'] && releaseOperation.responses['409']);
-  assert.deepEqual(tokenRequests[0].get('scope')?.split(' ').sort(), ['release:stock', 'reserve:stock']);
+  assert.deepEqual(tokenRequests[0].get('scope')?.split(' ').sort(), ['commit:stock', 'release:stock', 'reserve:stock']);
 });
