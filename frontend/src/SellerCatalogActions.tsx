@@ -23,14 +23,49 @@ export function SellerCatalogActions({
   const [creatingShop, setCreatingShop] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [productFormOpen, setProductFormOpen] = useState(false);
+  const [shopLoaded, setShopLoaded] = useState(Boolean(products[0]));
+  const [loadingShop, setLoadingShop] = useState(false);
+  const [shopLookupError, setShopLookupError] = useState(false);
+  const [shopLookupAttempt, setShopLookupAttempt] = useState(0);
   const [error, setError] = useState("");
   const [shopConflict, setShopConflict] = useState(false);
   const shop = products[0]?.shop ?? knownShop;
   const busy = creatingShop || creatingProduct;
 
   useEffect(() => {
-    if (products[0]) setKnownShop(products[0].shop);
-  }, [products]);
+    let active = true;
+    const productShop = products[0]?.shop;
+    if (productShop) {
+      setKnownShop(productShop);
+      setShopLoaded(true);
+      setShopLookupError(false);
+      return () => { active = false; };
+    }
+
+    setKnownShop(null);
+    setShopLoaded(false);
+    setLoadingShop(true);
+    setShopLookupError(false);
+    void graphql<{ myShop: Shop | null }>("query MyShop { myShop { id name } }", {}, token)
+      .then(({ myShop }) => {
+        if (!active) return;
+        setKnownShop(myShop);
+        setShopLoaded(true);
+        if (myShop) {
+          setShopConflict(false);
+          setError("");
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setShopLookupError(true);
+        setError(cause instanceof Error ? cause.message : "Toko belum dapat dimuat.");
+      })
+      .finally(() => {
+        if (active) setLoadingShop(false);
+      });
+    return () => { active = false; };
+  }, [products[0]?.shop.id, shopLookupAttempt, token]);
 
   async function createShop(event: FormEvent) {
     event.preventDefault();
@@ -48,7 +83,9 @@ export function SellerCatalogActions({
       setShopName("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Toko belum dapat dibuat.");
-      setShopConflict(cause instanceof ApiError && cause.code === "CONFLICT");
+      const conflict = cause instanceof ApiError && cause.code === "CONFLICT";
+      setShopConflict(conflict);
+      if (conflict) setShopLookupAttempt((attempt) => attempt + 1);
     } finally {
       setCreatingShop(false);
     }
@@ -115,13 +152,18 @@ export function SellerCatalogActions({
           <p>{error}</p>
           {shopConflict && (
             <p>
-              Toko sudah terdaftar untuk akun ini. Jika toko belum memiliki produk, Catalog belum menyediakan
-              daftar toko milik seller untuk memulihkan ID toko.
+              Toko sudah terdaftar untuk akun ini. Informasi toko sedang dimuat ulang dari Catalog.
             </p>
           )}
         </div>
       )}
-      {!shop ? (
+      {loadingShop ? (
+        <p role="status">Memuat toko…</p>
+      ) : shopLookupError ? (
+        <button className="button outline" type="button" onClick={() => setShopLookupAttempt((attempt) => attempt + 1)}>
+          Coba muat ulang toko
+        </button>
+      ) : !shopLoaded ? null : !shop ? (
         <form className="seller-action-form" onSubmit={createShop}>
           <label>
             Nama toko
