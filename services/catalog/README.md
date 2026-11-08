@@ -75,6 +75,8 @@ mutation {
 
 Admin key management requires a JWT with role `admin`. Keep the returned key securely; it is displayed only once.
 
+Admin can manage keys in the frontend at `/#/admin` after signing in. The page supports issuing a key for a shop, rotating by key ID, and revoking by key ID. The key ID is shown in the form after issue or rotation; Catalog has no key-list query, so keep the ID separately if it must be managed after the browser session ends. The raw key is held only in the page's memory, is not written to browser storage, and should be copied to a secure store before dismissing its one-time display. If a key is lost, rotate it.
+
 ```graphql
 mutation IssuePartnerKey($input: IssuePartnerKeyInput!) {
   issuePartnerKey(input: $input) { id key shopId scope expiresAt }

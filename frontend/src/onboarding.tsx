@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { authOrigin, ApiError } from './api';
+import { PartnerKeyManagement } from './PartnerKeyManagement';
 
 interface Application { id: string; userId: string; shopName: string; shopDescription: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; reason: string | null }
 interface Session { token: string; role: string; sub: string }
@@ -150,6 +151,7 @@ export function AdminApplications({ session }: { session: Session }) {
     </article>)}
     {cursor && <button className="button outline" onClick={more} disabled={loading}>Pengajuan berikutnya</button>}
     <AdminUsers session={session} revision={reload} />
+    <PartnerKeyManagement token={session.token} />
     <details className="admin-manual-user"><summary>Kelola melalui ID pengguna</summary>
     <form className="onboarding-status" onSubmit={e => { e.preventDefault(); if (!loading && target.trim()) setConfirmation({ path: `/admin/users/${encodeURIComponent(target.trim())}/suspend`, body: {}, title: 'Tangguhkan pengguna?', subject: target.trim(), description: 'Pengguna tidak akan dapat masuk kembali. Sesi yang sudah aktif masih dapat berlaku hingga 15 menit.', label: 'Ya, tangguhkan' }); }}>
       <h2>Kelola status pengguna</h2>
