@@ -1,3 +1,4 @@
+import { readReactivationTicket } from '../services/auth/src/reactivation-ticket.js';
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPair, exportJWK, SignJWT, importJWK, type JWK } from 'jose';
@@ -297,13 +298,17 @@ test('FR-AUTH-06/08/09: real OIDC callback persists users, preserves legacy owne
     const suspendedBrowser = await (await fixture({ database, authEnv, subject: 'new-buyer', ui: true })).callback();
     const suspendedHtml = await suspendedBrowser.text();
     assert.match(suspendedHtml, /"error":"ACCOUNT_SUSPENDED"/);
+    const ticket = /"reactivation_token":"([^"]+)"/.exec(suspendedHtml)?.[1];
+    assert.ok(ticket, 'verified suspended Google user receives an appeal capability');
+    assert.equal((await readReactivationTicket(ticket, env)).userId, buyer.sub);
+    await assert.rejects(verifyToken(ticket, env));
     assert.doesNotMatch(suspendedHtml, /access_token|new-buyer|legacy@example/);
     const invalidBrowser = await (await fixture({ database, authEnv, subject: 'new-buyer', ui: true, signatureWrong: true })).callback();
-    assert.doesNotMatch(await invalidBrowser.text(), /ACCOUNT_SUSPENDED|access_token/);
+    assert.doesNotMatch(await invalidBrowser.text(), /ACCOUNT_SUSPENDED|access_token|reactivation_token/);
     const down: Database = { ...database, transaction: async () => { throw new Error('secret database connection'); } };
     const failure = await (await fixture({ database: down, authEnv })).callback();
     assert.equal(failure.status, 503); assert.doesNotMatch(await failure.text(), /secret database|legacy@example/);
     const unavailableBrowser = await (await fixture({ database: down, authEnv, ui: true })).callback();
-    assert.doesNotMatch(await unavailableBrowser.text(), /ACCOUNT_SUSPENDED|secret database|access_token/);
+    assert.doesNotMatch(await unavailableBrowser.text(), /ACCOUNT_SUSPENDED|secret database|access_token|reactivation_token/);
   } finally { await pg.close(); }
 });

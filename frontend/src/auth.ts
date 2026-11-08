@@ -10,6 +10,7 @@ export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [reactivationToken, setReactivationToken] = useState("");
   const popup = useRef<Window | null>(null);
   useEffect(() => {
     function receive(event: MessageEvent) {
@@ -23,7 +24,9 @@ export function useAuth() {
       setPending(false);
       popup.current.close();
       popup.current = null;
+      setReactivationToken("");
       if (event.data.error) {
+        if (event.data.error === "ACCOUNT_SUSPENDED" && typeof event.data.reactivation_token === "string" && event.data.reactivation_token.length < 4096) setReactivationToken(event.data.reactivation_token);
         setError(event.data.error === "ACCOUNT_SUSPENDED"
           ? "Akun Anda sedang ditangguhkan. Hubungi admin."
           : "Login Google belum berhasil. Silakan coba lagi.");
@@ -91,6 +94,7 @@ export function useAuth() {
       return;
     }
     setError("");
+    setReactivationToken("");
     popup.current = window.open(
       `${authOrigin}/auth/login?ui=1`,
       "pasar-umkm-login",
@@ -105,6 +109,7 @@ export function useAuth() {
     popup.current = null;
     setPending(false);
     setSession(null);
+    setReactivationToken("");
     setError("");
   }
   return {
@@ -113,6 +118,7 @@ export function useAuth() {
     error,
     login,
     logout,
-    clearError: () => setError(""),
+    reactivationToken,
+    clearError: () => { setError(""); setReactivationToken(""); },
   };
 }
