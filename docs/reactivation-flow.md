@@ -1,6 +1,6 @@
 # Aktivasi kembali akun ZENTA
 
-**Status:** implementasi calon rilis; belum dinyatakan diterapkan ke production. Pengguna yang ditangguhkan dapat mengajukan aktivasi langsung di ZENTA setelah versi ini dirilis.
+**Status:** Auth, Gateway dan frontend sudah dirilis dari main `d204cb5` pada 8 November 2026. API aktivasi telah diuji online dengan akun sintetis; login Google nyata masih perlu verifikasi manual. Lihat [bukti rilis](project/auth-reactivation-release.md).
 
 1. Pengguna masuk melalui Google. Setelah identitas terverifikasi, Auth menolak login aplikasi dan menerbitkan ticket khusus pengajuan yang berlaku 10 menit.
 2. Pada dialog **Akun ditangguhkan**, pilih **Ajukan Aktivasi**, isi alasan, lalu **Kirim permohonan**.
@@ -55,4 +55,4 @@ npm run db:auth:migrate
 
 Bukti gambar lokal: `.local/reactivation-request-desktop.png`, `.local/reactivation-request-mobile.png`, `.local/reactivation-admin-desktop.png`, dan `.local/reactivation-admin-mobile.png`. Screenshot berisi data akun sintetis dari tes, bukan akun production.
 
-Verifikasi 8 November 2026 setelah diselaraskan dengan main `96d5440`: 229 tes backend dan 31 tes browser lulus; typecheck, build frontend, lint seluruh dokumen, serta dry-run Worker Auth/Gateway lulus. Migrasi dry-run menemukan versi 001 dan 002 tanpa menghubungi database. Tes izin runtime membuktikan SELECT saja atau SELECT+INSERT belum cukup; SELECT+INSERT+UPDATE diterima, dan DELETE tetap ditolak. Gambar desktop/mobile telah diperiksa secara visual. Database dan deployment production belum diubah.
+Verifikasi 8 November 2026 setelah diselaraskan dengan main `96d5440`: 229 tes backend dan 31 tes browser lulus; typecheck, build frontend, lint seluruh dokumen, serta dry-run Worker Auth/Gateway lulus. Migrasi dry-run menemukan versi 001 dan 002 tanpa menghubungi database. Tes izin runtime membuktikan SELECT saja atau SELECT+INSERT belum cukup; SELECT+INSERT+UPDATE diterima, dan DELETE tetap ditolak. Gambar desktop/mobile telah diperiksa secara visual. Pada tahap verifikasi lokal tersebut, database dan deployment production belum diubah. Rilis berikutnya dicatat terpisah pada [bukti rilis](project/auth-reactivation-release.md).
