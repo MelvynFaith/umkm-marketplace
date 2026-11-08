@@ -27,6 +27,20 @@ test('FR-CAT-06, NFR-DOC-01: reservation contract is OpenAPI 3.0.3 with resolvab
   assert.doesNotMatch(source, /^\s+[1-5]\d\d:/m);
 });
 
+test('NFR-DOC-01: Catalog OpenAPI documents every REST endpoint including its health response', () => {
+  assert.deepEqual(Object.keys(spec.paths).sort(), [
+    '/health',
+    '/internal/reservations',
+    '/internal/reservations/{reservationId}/commit',
+    '/internal/reservations/{reservationId}/release',
+    '/partner/products/{id}/stock',
+  ]);
+  assert.equal(byId.catalogHealth, operations.find(({ path }) => path === '/health')?.operation);
+  assert.equal(byId.catalogHealth.responses['200'].content['application/json'].schema.$ref, '#/components/schemas/HealthResponse');
+  assert.deepEqual(spec.components.schemas.HealthResponse.required, ['service', 'status', 'storage']);
+  assert.ok(!byId.catalogHealth.security);
+});
+
 test('FR-CAT-06: internal reservation operations need their own Client Credentials scope', () => {
   const scopes = Object.keys(spec.components.securitySchemes.serviceToken.flows.clientCredentials.scopes);
   assert.deepEqual(scopes.sort(), ['commit:stock', 'release:stock', 'reserve:stock']);

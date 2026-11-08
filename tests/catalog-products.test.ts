@@ -42,6 +42,9 @@ test('FR-CAT-02, NFR-REL-04: Postgres product creation enforces shop ownership a
     assert.equal((await store.get('p-1'))?.onHand, 10);
     assert.equal((await store.createShop('shop-new', 'Toko Baru', 'seller-new'))?.name, 'Toko Baru');
     assert.deepEqual(await store.shopByOwner('seller-new'), { id: 'shop-new', name: 'Toko Baru', ownerUserId: 'seller-new' });
+    assert.equal((await store.updateShopByOwner('seller-new', 'Toko Diperbarui'))?.name, 'Toko Diperbarui');
+    assert.deepEqual(await store.shopByOwner('seller-new'), { id: 'shop-new', name: 'Toko Diperbarui', ownerUserId: 'seller-new' });
+    assert.equal(await store.updateShopByOwner('seller-other', 'Toko Asing'), null);
     assert.equal(await store.shopByOwner('seller-without-shop'), null);
     assert.equal(await store.createShop('shop-new-2', 'Toko Kedua', 'seller-new'), null);
     const created = await store.createProduct('created-food', 'demo:seller-d', {

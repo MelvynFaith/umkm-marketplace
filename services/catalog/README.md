@@ -1,6 +1,6 @@
 # Catalog Service - Fondasi Sesi 08
 
-Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak REST reservasi internal dan sinkronisasi stok partner berada di [internal-openapi.yaml](internal-openapi.yaml).
+Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak REST reservasi internal dan sinkronisasi stok partner berada di [internal-openapi.yaml](internal-openapi.yaml). Skenario runnable tersedia pada [koleksi Postman Catalog Lifecycle](../../postman/catalog-lifecycle.postman_collection.json) dan dijalankan bersama koleksi sesi 08 lewat `npm run postman:test`.
 
 ## Perilaku yang Sudah Diimplementasikan
 
@@ -11,6 +11,7 @@ Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. S
 - Query `myShop` memerlukan seller dengan scope `write:catalog` dan mengembalikan toko milik subject token, termasuk jika toko belum memiliki produk. Query mengembalikan `null` bila seller belum memiliki toko.
 - Query `myProducts` memerlukan seller dengan scope `write:catalog` dan memfilter produk berdasarkan pemilik toko di penyimpanan sebelum pagination. Parameter pemilik tidak diterima dari klien.
 - Mutation `createShop(input)` memerlukan seller dengan scope `write:catalog`, mengambil pemilik dari subject token, memangkas nama, dan menolak toko kedua untuk seller yang sama.
+- Mutation `updateMyShop(input)` mengubah nama toko berdasarkan pemilik dari token; pemanggil tidak dapat memilih atau mengubah toko milik seller lain.
 - Mutation `createProduct(input)` memerlukan pemilik toko dengan scope `write:catalog`; harga/stok berupa integer nonnegatif dan atribut produk mengikuti kategori FOOD atau CLOTHING.
 - Mutation `deleteProduct(id)` melakukan soft delete, menyembunyikan produk dari query publik, dan menolak penghapusan selama ada reservasi `ACTIVE`.
 - Mutation `updateProduct(input)` memerlukan seller, scope write:catalog, dan userId pemilik toko dari penyimpanan. Header shop/role dari klien tidak menjadi otoritas.
@@ -51,6 +52,16 @@ mutation {
 }
 ```
 
+Seller dapat memperbarui nama toko yang terikat ke subject token:
+
+```graphql
+mutation {
+  updateMyShop(input: { name: "Kedai Baru Diperbarui" }) {
+    id name
+  }
+}
+```
+
 ```graphql
 mutation {
   createProduct(input: {
@@ -74,6 +85,8 @@ mutation {
 ```
 
 Admin key management requires a JWT with role `admin`. Keep the returned key securely; it is displayed only once.
+
+Admin can manage keys in the frontend at `/#/admin` after signing in. The page supports issuing a key for a shop, rotating by key ID, and revoking by key ID. The key ID is shown in the form after issue or rotation; Catalog has no key-list query, so keep the ID separately if it must be managed after the browser session ends. The raw key is held only in the page's memory, is not written to browser storage, and should be copied to a secure store before dismissing its one-time display. If a key is lost, rotate it.
 
 ```graphql
 mutation IssuePartnerKey($input: IssuePartnerKeyInput!) {
@@ -131,7 +144,7 @@ PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}` sebagai 
 
 ## Batas Tahap Ini
 
-FR-CAT-01 mendukung pembuatan satu toko per seller; pembaruan detail toko belum tersedia. FR-CAT-02 mendukung pembuatan, update, dan soft delete produk; riwayat reservasi tetap utuh dan produk dengan reservasi aktif tidak dapat dihapus. Order belum terhubung ke operasi reservasi. Worker Catalog menyediakan endpoint internal reserve/commit/release dan Cron expiry; service binding serta pengujian deployment tetap perlu dilakukan. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
+FR-CAT-01 mendukung pembuatan satu toko per seller, pencarian toko milik seller, dan perubahan nama toko; deskripsi toko belum disimpan Catalog. FR-CAT-02 mendukung pembuatan, update, dan soft delete produk; riwayat reservasi tetap utuh dan produk dengan reservasi aktif tidak dapat dihapus. Order memanggil Catalog lewat service binding untuk reserve/release; pemanggilan commit setelah pembayaran belum terhubung. Worker Catalog menyediakan endpoint internal reserve/commit/release dan Cron expiry. Pengujian end-to-end pada deployment tetap perlu dilakukan. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
 
 ## Data contoh tambahan
 
@@ -140,3 +153,18 @@ Migrasi `003_demo_catalog_assortment.sql` menambahkan 18 produk fiktif sehingga 
 Pengukuran p95 query lokal, metode, dan keterbatasan profil uji dicatat pada [laporan performa Catalog](../../docs/project/catalog-performance.md). Untuk mengulangnya, jalankan `npm run dev:catalog` lalu `npm run catalog:perf`; script hanya menerima Worker lokal dengan storage memory.
 
 Langkah persiapan migrasi, Cron expiry, dan isolasi ingress (belum dieksekusi) dicatat pada [persiapan deployment Catalog](../../docs/project/catalog-deployment-prep.md).
+
+## Akun dan Data Demo Lokal
+
+Dari root repository, jalankan `npm run setup` sebelum menyalin atau mengedit konfigurasi lokal. Setup membuat identitas dan key sintetis untuk development; jangan gunakan konfigurasi ini pada deployment bersama. Jangan commit `.dev.vars`, `.local/development.json`, atau `.local/postman-sesi08.environment.json`.
+
+| Peran | Identitas demo | Akses dan data |
+|---|---|---|
+| Buyer | `demo:buyer` | JWT dengan role `buyer` dan scope `read:catalog`; membaca katalog publik. |
+| Seller | `demo:seller-d` | JWT dengan role `seller` dan scope `read:catalog write:catalog`; memiliki `shop-d` (Kedai Rumpun) dan produk `p-1`. |
+| Admin | `demo:admin` | JWT dengan role `admin` dan scope `manage:accounts`; dapat menguji issue/rotate/revoke partner key. |
+| Partner | Key acak lokal, bukan akun/JWT | Scope `write:stock`, terikat ke `shop-d`, dan berlaku 90 hari. Setup hanya menaruh hash di `PARTNER_KEYS_JSON`; nilai key mentah berada di file lokal yang diabaikan Git. |
+
+Penyimpanan memory menyediakan `shop-d` dengan `p-1` (Kopi Rumpun Arabika 200 g) serta toko pembanding `shop-other` dengan `p-2` (Kaos Laras Katun). Untuk PostgreSQL, jalankan migrasi Catalog berurutan; migrasi `003_demo_catalog_assortment.sql` menambah katalog fiktif. Koleksi Postman menggunakan seller lifecycle dengan subject unik agar skenario pembuatan toko tidak mengubah fixture seller di atas. Gunakan `npm run postman:prepare` untuk membuat environment Postman lokal yang berisi token dan partner key demo; jangan bagikan atau commit hasilnya.
+
+File [`.dev.vars.example`](.dev.vars.example) hanya memuat nilai lokal publik dan placeholder tanpa partner key. Untuk konfigurasi demo yang berfungsi, gunakan `npm run setup` agar secret acak dibuat secara lokal dan tidak perlu ditempelkan ke repository.

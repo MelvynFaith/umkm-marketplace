@@ -18,6 +18,21 @@ tags:
   - name: Partners
     description: Sinkronisasi stok toko oleh partner terautentikasi
 paths:
+  /health:
+    get:
+      operationId: catalogHealth
+      tags: [System]
+      summary: Memeriksa status proses Catalog
+      description: >-
+        Melaporkan service, status proses, dan mode penyimpanan yang dikonfigurasi.
+        Respons ini tidak memeriksa koneksi database.
+      responses:
+        '200':
+          description: Proses Catalog aktif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+              example: { service: catalog, status: ok, storage: memory }
   /partner/products/{id}/stock:
     patch:
       operationId: syncPartnerStock
@@ -234,6 +249,14 @@ components:
       description: Diteruskan dari request Order atau event yang memicu operasi ini
       schema: { type: string, format: uuid }
   schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [service, status, storage]
+      properties:
+        service: { type: string, enum: [catalog] }
+        status: { type: string, enum: [ok] }
+        storage: { type: string, enum: [memory, postgres] }
     ReservationStatus:
       type: string
       enum: [ACTIVE, COMMITTED, RELEASED, EXPIRED]

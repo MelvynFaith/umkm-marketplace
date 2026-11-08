@@ -14,19 +14,20 @@ Gunakan Node 24. Dari root repository, jalankan `npm ci` dan `npm run setup` jik
 npm run postman:test
 ```
 
-Perintah tersebut membuat JWT demo buyer/seller baru di memori, mengambil API key serta credential client dari konfigurasi lokal yang sudah ada, lalu menjalankan koleksi dengan Newman. Tidak perlu mengisi token secara manual, login Postman, atau memanggil layanan cloud Postman. Ringkasan yang tidak memuat kredensial disimpan pada `.local/postman-last-run.json`.
+Perintah tersebut membuat JWT demo buyer/seller/admin di memori, membuat seller lifecycle baru per run, mengambil API key serta credential client dari konfigurasi lokal, lalu menjalankan koleksi Sesi 08 dan Catalog Lifecycle dengan Newman. Koleksi lifecycle menguji createShop/createProduct/deleteProduct, issue/rotate/revoke partner key, reserve/replay/409/release/commit. Tidak perlu mengisi token secara manual, login Postman, atau memanggil layanan cloud Postman. Ringkasan yang tidak memuat kredensial disimpan pada `.local/postman-last-run.json`.
 
 Setiap percobaan run memperbarui ringkasan, termasuk jika konfigurasi atau koneksi awal gagal sebelum request koleksi dijalankan. Kegagalan dicatat dengan `passed: false`, `stage`, dan `errorCode` yang tidak memuat detail rahasia; kode keluar proses tetap gagal. Jumlah request/assertion nol pada kegagalan awal menunjukkan koleksi belum dijalankan, bukan pengujian yang lulus.
 
-Mode otomatis menggunakan identitas sintetis `demo:buyer` dan `demo:seller-d`. Ini menguji akses API dan tidak menggantikan pengujian login Google asli. Registry akun Google tidak diubah. Mode otomatis hanya menerima konfigurasi development dan mengirim request ke loopback port 3001/3002.
+Mode otomatis menggunakan identitas sintetis `demo:buyer`, `demo:seller-d`, dan `demo:admin`; seller lifecycle memakai subject unik per run agar dapat membuat toko baru. Ini menguji akses API dan tidak menggantikan pengujian login Google asli. Registry akun Google tidak diubah. Mode otomatis hanya menerima konfigurasi development dan mengirim request ke loopback port 3001/3002.
 
 ## Import ke Aplikasi Postman
 
-1. Import [koleksi](sesi-08.postman_collection.json).
+1. Import [koleksi Sesi 08](sesi-08.postman_collection.json) dan [koleksi Catalog Lifecycle](catalog-lifecycle.postman_collection.json).
 2. Jalankan `npm run postman:prepare` untuk membuat `.local/postman-sesi08.environment.json` yang sudah terisi kredensial demo, lalu import file itu dan pilih environment tersebut di Postman.
-3. Jalankan folder 00 sampai 06 secara berurutan. Folder 01 merekam harga/stok awal untuk request berikutnya.
+3. Jalankan folder 00 sampai 06 dari koleksi Sesi 08 secara berurutan. Folder 01 merekam harga/stok awal untuk request berikutnya.
+4. Jalankan folder 07 dari koleksi Catalog Lifecycle sesudahnya. Folder tersebut membuat toko, produk, dan order demo baru; jangan menjalankannya pada deployment online.
 
-JWT demo berlaku 15 menit. Jalankan prepare lagi dan import ulang ketika token kedaluwarsa. Environment yang terisi secret berada di `.local/` dan diabaikan Git; [environment contoh](sesi-08.local.example.postman_environment.json) yang dibagikan hanya memuat nilai lokal publik dan kolom credential kosong. Ekspor kredensial demo tidak memakai atau mengekspor Google Client Secret, private RSA key, atau URL/password Neon.
+JWT demo berlaku 15 menit. Jalankan prepare lagi dan import ulang ketika token kedaluwarsa atau sebelum pengulangan lifecycle. Environment yang terisi secret berada di `.local/` dan diabaikan Git; [environment contoh](sesi-08.local.example.postman_environment.json) yang dibagikan hanya memuat URL lokal dan kolom credential kosong. Ekspor kredensial demo tidak memakai atau mengekspor Google Client Secret, private RSA key, atau URL/password Neon.
 
 ## Environment Deployment Online
 
@@ -42,7 +43,7 @@ Untuk memperoleh token buyer/seller online, selesaikan login Google melalui webs
 
 Folder pengujian seller/partner bergantung pada produk demo `p-1` dan `p-2`. Jalankan hanya pada deployment pengujian saat tidak ada pengguna lain yang mengubah kedua produk. Walaupun mutation memakai nilai snapshot, penulisan bersamaan dapat menimpa perubahan pengguna lain.
 
-`npm run postman:test` dan `npm run postman:prepare` tetap khusus lokal; memilih environment online dilakukan di Postman dan tidak mengubah runner lokal.
+`npm run postman:test` and `npm run postman:prepare` remain local-only; the Newman runner combines both local collections and omits the manual Google redirect folder. Selecting the online environment in Postman does not change the local runner.
 
 ### Otomatisasi Online
 
