@@ -368,3 +368,40 @@ test('expired appeal ticket keeps the user logged out and explains how to retry'
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 });
+
+
+test('reviewed appeal disables resubmission while transient failures remain retryable', async ({ page }) => {
+  await page.context().route('http://127.0.0.1:3001/auth/login?ui=1', route => route.fulfill({
+    contentType: 'text/html', body: `<script>window.opener.postMessage(${JSON.stringify({ type: 'umkm:login', error: 'ACCOUNT_SUSPENDED', reactivation_token: 'cooldown-test-ticket' })},${JSON.stringify(frontendOrigin)});</script>`,
+  }));
+  let requests = 0;
+  await page.route('http://127.0.0.1:3001/auth/reactivation-requests', route => {
+    requests++;
+    return route.fulfill({ status: requests === 1 ? 503 : 409, contentType: 'application/json', body: JSON.stringify({ error: {
+      code: requests === 1 ? 'SERVICE_UNAVAILABLE' : 'REQUEST_REVIEWED',
+      message: requests === 1 ? 'Layanan belum tersedia. Coba lagi.' : 'Permohonan sudah ditinjau. Pengajuan baru dapat dibuat 24 jam setelah peninjauan.',
+    } }) });
+  });
+  await page.goto('/#/masuk');
+  await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
+  await page.getByRole('button', { name: 'Ajukan Aktivasi', exact: true }).click();
+  const reason = page.getByLabel('Alasan permohonan', { exact: true });
+  const submit = page.getByRole('button', { name: 'Kirim permohonan', exact: true });
+  await reason.fill('Mohon tinjau akun.');
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('Layanan belum tersedia');
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('24 jam setelah peninjauan');
+  await expect(submit).toBeDisabled();
+  await page.locator('.reactivation-form textarea').fill('Mengganti alasan tidak melewati jeda.');
+  await expect(submit).toBeDisabled();
+  await page.locator('.reactivation-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+  expect(requests).toBe(2);
+  await page.screenshot({ path: '.local/reactivation-cooldown-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(submit).toBeDisabled();
+  await page.screenshot({ path: '.local/reactivation-cooldown-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
