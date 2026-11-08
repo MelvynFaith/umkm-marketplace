@@ -5,13 +5,26 @@ import { bindingCatalog, CatalogUnavailable, type Catalog, type CatalogBindings,
 import { postgresDatabase, type Database } from './database.js';
 import { createOrders, orderStatuses, requestHash, type OrderRecord, type OrderStatus } from './orders.js';
 import { endPending } from './lifecycle.js';
+import { consumerName, handlePaymentEvent, parsePaymentEvent, relayOutbox, runJobs, type EventQueue } from './events.js';
 
 // Business routes report 503 until JWT, database and Catalog settings exist, so the health-only deployment keeps working.
 export interface OrderEnv extends Partial<SecurityEnv>, CatalogBindings {
   APP_ENV: 'development' | 'test' | 'production';
   ORDER_DATABASE_URL?: string;
+  ORDER_EVENTS?: EventQueue;
 }
-export interface OrderDependencies { database?: Database; catalog?: Catalog }
+export interface OrderDependencies { database?: Database; catalog?: Catalog; queue?: EventQueue }
+
+// Opens the Order database for one unit of work and closes it afterwards, unless a test injected one.
+async function withDatabase<T>(env: OrderEnv, injected: Database | undefined, work: (orders: ReturnType<typeof createOrders>) => Promise<T>): Promise<T> {
+  let db: Database;
+  try {
+    if (!injected && !env.ORDER_DATABASE_URL) throw new Error();
+    db = injected || postgresDatabase(env.ORDER_DATABASE_URL!);
+  } catch { throw new OrderError(503, 'SERVICE_UNAVAILABLE', 'Database Order belum tersedia'); }
+  try { return await work(createOrders(db)); }
+  finally { if (!injected) await db.close().catch(() => {}); }
+}
 interface Variables { correlationId: string }
 type OrderContext = Context<{ Bindings: OrderEnv; Variables: Variables }>;
 class OrderError extends Error {
@@ -83,14 +96,14 @@ export function createOrderApp(dependencies: OrderDependencies = {}) {
     try { return await verifyToken(token, { JWT_ISSUER, JWT_AUDIENCE, JWT_PUBLIC_JWK }); }
     catch { throw new OrderError(401, 'UNAUTHENTICATED', 'Token tidak valid'); }
   }
-  async function withOrders<T>(env: OrderEnv, work: (orders: ReturnType<typeof createOrders>) => Promise<T>): Promise<T> {
-    let db: Database;
-    try {
-      if (!dependencies.database && !env.ORDER_DATABASE_URL) throw new Error();
-      db = dependencies.database || postgresDatabase(env.ORDER_DATABASE_URL!);
-    } catch { throw new OrderError(503, 'SERVICE_UNAVAILABLE', 'Database Order belum tersedia'); }
-    try { return await work(createOrders(db)); }
-    finally { if (!dependencies.database) await db.close().catch(() => {}); }
+  const withOrders = <T>(env: OrderEnv, work: (orders: ReturnType<typeof createOrders>) => Promise<T>) => withDatabase(env, dependencies.database, work);
+  // ADR-0006: publish the outbox rows of one order right after the response. The per-minute Cron sends
+  // whatever this misses, so a failure here only delays the event.
+  function publish(c: OrderContext, orderId: string) {
+    const queue = dependencies.queue || c.env.ORDER_EVENTS;
+    if (!queue) return;
+    const work = withOrders(c.env, orders => relayOutbox(orders, queue, { olderThanSeconds: 0, limit: 10, aggregateId: orderId })).catch(() => 0);
+    try { c.executionCtx.waitUntil(work); } catch { /* No execution context outside Workers; the promise still runs. */ }
   }
 
   // Liveness only; it does not prove Neon, Catalog or Queues are reachable.
@@ -143,13 +156,16 @@ export function createOrderApp(dependencies: OrderDependencies = {}) {
         await orders.forget(identity.sub, key);
         throw new OrderError(503, 'CATALOG_UNAVAILABLE', 'Reservasi sebelumnya sudah berakhir; ulangi checkout');
       }
-      try { return created(await orders.create(identity.sub, key, reservation, correlationId), false); }
+      let order: OrderRecord;
+      try { order = await orders.create(identity.sub, key, reservation, correlationId); }
       catch (failure) {
         // Compensate (ADR-0006). If release also fails, Catalog's expiry job frees the stock after commitDeadline.
         const released = await catalog.release(reservation.reservationId, reservation.orderId, correlationId).then(result => result.ok, () => false);
         await (released ? orders.forget(identity.sub, key) : orders.unlock(identity.sub, key)).catch(() => {});
         throw failure;
       }
+      publish(c, order.id);
+      return created(order, false);
     });
   });
 
@@ -213,6 +229,7 @@ export function createOrderApp(dependencies: OrderDependencies = {}) {
         }
         // Payment already took the stock; the order continues to PAID through the payment event.
         if (outcome === 'committed') throw new OrderError(409, 'INVALID_TRANSITION', 'Pembayaran sudah diterima; order tidak dapat dibatalkan');
+        if (outcome === 'done') publish(c, id);
         return answer();
       });
     });
@@ -226,4 +243,38 @@ export function createOrderApp(dependencies: OrderDependencies = {}) {
   return app;
 }
 
-export default createOrderApp();
+// Queue consumer for payment-events. Every message gets an explicit ack or retry: Queues acks unmarked
+// messages when the handler returns (ADR-0006).
+export async function consumePaymentEvents(batch: MessageBatch<unknown>, env: OrderEnv, dependencies: OrderDependencies = {}) {
+  const catalog = dependencies.catalog || bindingCatalog(env);
+  for (const message of batch.messages) {
+    const parsed = parsePaymentEvent(message.body);
+    if (!parsed.ok) {
+      // Not retryable: a malformed event stays malformed. Logged without its body.
+      console.error(JSON.stringify({ level: 'error', consumer: consumerName, messageId: message.id, error: parsed.error }));
+      message.ack();
+      continue;
+    }
+    try {
+      const result = await withDatabase(env, dependencies.database, orders => handlePaymentEvent(orders, catalog, parsed.event));
+      if (result === 'ack') message.ack(); else message.retry();
+    } catch (failure) {
+      console.error(JSON.stringify({ level: 'error', consumer: consumerName, eventId: parsed.event.eventId, error: (failure as Error).message }));
+      message.retry();
+    }
+  }
+}
+
+export async function runScheduled(env: OrderEnv, dependencies: OrderDependencies = {}) {
+  const catalog = dependencies.catalog || bindingCatalog(env);
+  const result = await withDatabase(env, dependencies.database, orders => runJobs(orders, catalog, dependencies.queue || env.ORDER_EVENTS));
+  console.log(JSON.stringify({ level: 'info', job: 'order-cron', ...result }));
+  return result;
+}
+
+const app = createOrderApp();
+export default {
+  fetch: app.fetch,
+  queue: (batch: MessageBatch<unknown>, env: OrderEnv) => consumePaymentEvents(batch, env),
+  scheduled: (_controller: ScheduledController, env: OrderEnv, ctx: ExecutionContext) => { ctx.waitUntil(runScheduled(env)); },
+};
