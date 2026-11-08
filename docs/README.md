@@ -17,6 +17,7 @@
 | [Permohonan aktivasi akun](reactivation-flow.md) | Alur pengguna/admin, endpoint, migrasi dan persiapan rilis Auth |
 | [Status Auth + Gateway](project/auth-gateway-handoff.md) | Status implementasi, verifikasi dan ketergantungan integrasi sampai sesi 11 |
 | [Serah-terima Auth + Gateway sesi 12](project/session-12-auth-gateway/README.md) | Panduan akses, Postman baca-saja, template akun privat dan prasyarat integrasi |
+| [Demo Order–Payment lokal](project/order-payment-local-flow.md) | Checkout, event dua arah, webhook simulasi dan batas kesiapan production |
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
 | [Pemeriksaan sebelum publik](project/publication-checklist.md) | Langkah wajib sebelum repository dibuat public |
 | [report/](report/outline.md) | Kerangka laporan gabungan format jurnal |

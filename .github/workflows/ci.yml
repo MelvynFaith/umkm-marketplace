@@ -47,6 +47,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Verify isolated Order and Payment flow through Gateway
+        run: npm run demo:marketplace:local
       - run: npm run check:workers
         env:
           WRANGLER_SEND_METRICS: 'false'

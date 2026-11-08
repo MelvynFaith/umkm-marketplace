@@ -13,6 +13,8 @@ Header credential pengguna tidak diteruskan ke webhook. Endpoint `/dev/*` dan ro
 
 ## Menjalankan lokal
 
+Untuk checkout nyata pada handler Order sampai event balik Payment dan commit stok, gunakan [demo marketplace terisolasi](order-payment-local-flow.md). Demo Payment di bawah tetap memakai event order fixture.
+
 ### Demo alur lengkap dengan mock
 
 Dari root repository jalankan:
