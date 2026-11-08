@@ -7,6 +7,7 @@ import { issueToken } from "../../packages/security/src/index.js";
 import type { CatalogEnv } from "../../services/catalog/src/types.js";
 
 let env: CatalogEnv & { JWT_PRIVATE_JWK: string };
+let memoryStore: ReturnType<typeof createMemoryStore>;
 test.beforeAll(async () => {
   const keys = await generateKeyPair("RS256", { extractable: true });
   env = {
@@ -26,7 +27,8 @@ test.beforeAll(async () => {
 });
 test.beforeEach(async ({ page }) => {
   // Run the actual Catalog resolver and ownership checks with isolated memory data.
-  const app = createCatalogApp({ store: createMemoryStore() });
+  memoryStore = createMemoryStore();
+  const app = createCatalogApp({ store: memoryStore });
   await page.route("**/api/catalog/graphql", async (route) => {
     const response = await app.request(
       "/graphql",
@@ -44,10 +46,11 @@ test.beforeEach(async ({ page }) => {
     });
   });
 });
-async function login(page: Page, role: "buyer" | "seller", register = false) {
+async function login(page: Page, role: "buyer" | "seller", register = false, subject?: string) {
+  const userId = subject ?? (role === "seller" ? "demo:seller-d" : "demo:buyer");
   const token = await issueToken(
     {
-      sub: role === "seller" ? "demo:seller-d" : "demo:buyer",
+      sub: userId,
       role,
       scope: role === "seller" ? "read:catalog write:catalog" : "read:catalog",
     },
@@ -59,10 +62,12 @@ async function login(page: Page, role: "buyer" | "seller", register = false) {
     .route("http://127.0.0.1:3001/auth/login?ui=1", (route) =>
       route.fulfill({
         contentType: "text/html",
-        body: `<script>window.opener.postMessage(${JSON.stringify({ type: "umkm:login", access_token: token })},${JSON.stringify(new URL(page.url()).origin)});window.close();</script>`,
+        // The application closes the popup after checking event.source. Closing it
+        // here can race delivery and make the sender unavailable in Edge.
+        body: `<script>window.opener.postMessage(${JSON.stringify({ type: "umkm:login", access_token: token })},${JSON.stringify(new URL(page.url()).origin)});</script>`,
       }),
     );
-  await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ json: { id: role === 'seller' ? 'demo:seller-d' : 'demo:buyer', displayName: 'Bambang Demo', email: 'demo@example.test', role, status: 'ACTIVE' } }));
+  await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ json: { id: userId, displayName: 'Bambang Demo', email: 'demo@example.test', role, status: 'ACTIVE' } }));
   await page.goto(register ? "/#/daftar" : "/#/masuk");
   await page.getByRole("button", { name: register ? "Daftar dengan Google" : "Lanjutkan dengan Google" }).click();
   await expect(page.getByLabel("Menu akun", { exact: true })).toBeVisible();
@@ -176,6 +181,49 @@ test("seller sees only owned products and saves through the protected mutation",
     })),
   ).toEqual({ local: 0, session: 0 });
 });
+test("seller keeps the existing shop available after deleting its last product", async ({ page }) => {
+  await login(page, "seller");
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("link", { name: "Toko Saya", exact: true }).first().click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Hapus Kopi Rumpun Arabika 200 g", exact: true }).click();
+  await expect(page.locator(".seller-table")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Kedai Rumpun" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tambah produk", exact: true })).toBeVisible();
+});
+test("FR-UI-03: seller recovers the ID of an existing shop without products", async ({ page }) => {
+  await memoryStore.createShop("shop-empty", "Toko Kosong", "test:seller-empty-shop");
+  await login(page, "seller", false, "test:seller-empty-shop");
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("link", { name: "Toko Saya", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Toko Kosong" })).toBeVisible();
+  await expect(page.getByText("ID toko: shop-empty")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tambah produk", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Nama toko", { exact: true })).toHaveCount(0);
+});
+test("FR-UI-03: seller can create a shop, add a product, and delete it through Catalog", async ({ page }) => {
+  await login(page, "seller", false, "test:seller-without-shop");
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("link", { name: "Toko Saya", exact: true }).first().click();
+
+  await page.getByLabel("Nama toko", { exact: true }).fill("Toko Siklus UI");
+  await page.getByRole("button", { name: "Buat toko", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Toko Siklus UI" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Tambah produk", exact: true }).click();
+  await page.getByLabel("Nama produk baru").fill("Produk Siklus UI");
+  await page.getByLabel("Harga (Rp)", { exact: true }).fill("18000");
+  await page.getByLabel("Stok fisik", { exact: true }).fill("4");
+  await page.getByLabel("Tanggal kedaluwarsa").fill("2027-12-31");
+  await page.getByRole("button", { name: "Simpan produk", exact: true }).click();
+  await expect(page.locator(".seller-table")).toContainText("Produk Siklus UI");
+  await expect(page.getByRole("status")).toContainText("berhasil ditambahkan");
+
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Hapus Produk Siklus UI", exact: true }).click();
+  await expect(page.locator(".seller-table")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("berhasil dihapus");
+});
 test("buyer cannot access seller screens and logout removes access", async ({
   page,
 }) => {
@@ -243,7 +291,7 @@ test('API docs publish actual local-service OpenAPI and SDL contracts', async ({
   expect(response.status()).toBe(200);
   const contract = await response.json();
   expect(contract.openapi).toBe('3.0.3');
-  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
+  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
   expect(contract.servers).toHaveLength(1);
   expect(contract.servers[0].url).toBe('http://127.0.0.1:3001');
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');

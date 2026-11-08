@@ -4,10 +4,12 @@ import { servicePage, servicePageCsp } from '../../../packages/service-page.js';
 import DataLoader from 'dataloader';
 import { createSchema, createYoga } from 'graphql-yoga';
 import { GraphQLError, Kind, parse, validate, valueFromASTUntyped, type DocumentNode, type SelectionSetNode } from 'graphql';
-import { hasScope, matchesSecret, verifyToken, type Identity } from '../../../packages/security/src/index.js';
+import { hasScope, hashSecret, matchesSecret, verifyToken, type Identity } from '../../../packages/security/src/index.js';
 import { createStore } from './store.js';
 import { typeDefs } from './schema.js';
-import type { CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, Shop } from './types.js';
+import type {
+  CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, RequestedReservationItem, Shop,
+} from './types.js';
 
 interface Context {
   identity?: Identity;
@@ -32,12 +34,32 @@ function productFields() {
     shop: (p: Product, _args: unknown, context: Context) => context.shops.load(p.shopId),
   };
 }
+function validDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !value.startsWith('0000-') &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+}
+const partnerKeyLifetime = 90 * 24 * 60 * 60 * 1000;
+function validPartnerKeyExpiry(value: string): boolean {
+  const expiresAt = Date.parse(value);
+  const now = Date.now();
+  return Number.isFinite(expiresAt) && new Date(expiresAt).toISOString() === value &&
+    expiresAt > now && expiresAt <= now + partnerKeyLifetime;
+}
+function newPartnerKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return `umkm_partner_${[...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')}`;
+}
 const schema = createSchema<Context>({
   typeDefs,
   resolvers: {
     Product: { __resolveType: (p: Product) => p.category === 'FOOD' ? 'FoodProduct' : 'ClothingProduct' },
     FoodProduct: productFields(), ClothingProduct: productFields(),
     Query: {
+      async myShop(_parent, _args, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
+        return ctx.store.shopByOwner(ctx.identity.sub);
+      },
       async myProducts(_parent, { first = 20, after }: { first?: number; after?: string }, ctx) {
         if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
         if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
@@ -67,6 +89,72 @@ const schema = createSchema<Context>({
         if (!shop) return fail('CONFLICT', 'Seller sudah memiliki toko');
         return shop;
       },
+      async createProduct(_parent, { input }: { input: {
+        shopId: string; category: Product['category']; name: string; price: number; onHand: number;
+        expiryDate?: string | null; size?: string | null;
+      } }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
+        const name = input.name.trim();
+        if (!name || name.length > 120 || !integer(input.price) || !integer(input.onHand)) {
+          return fail('BAD_USER_INPUT', 'Nama, harga, atau stok produk tidak valid');
+        }
+        let expiryDate: string | undefined;
+        let size: string | undefined;
+        if (input.category === 'FOOD') {
+          if (typeof input.expiryDate !== 'string' || !validDate(input.expiryDate) || input.size !== undefined) {
+            return fail('BAD_USER_INPUT', 'Produk FOOD memerlukan expiryDate dan tidak boleh memiliki size');
+          }
+          expiryDate = input.expiryDate;
+        } else {
+          if (input.expiryDate !== undefined || typeof input.size !== 'string' || !input.size.trim() || input.size.length > 20) {
+            return fail('BAD_USER_INPUT', 'Produk CLOTHING memerlukan size maksimal 20 karakter dan tidak boleh memiliki expiryDate');
+          }
+          size = input.size.trim();
+        }
+        const product = await ctx.store.createProduct(crypto.randomUUID(), ctx.identity.sub, {
+          shopId: input.shopId, category: input.category, name, price: input.price, onHand: input.onHand, expiryDate, size,
+        });
+        if (!product) return fail('FORBIDDEN', 'Toko tidak dapat diakses');
+        return product;
+      },
+      async deleteProduct(_parent, { id }: { id: string }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
+        const result = await ctx.store.deleteProduct(id, ctx.identity.sub);
+        if (result === 'forbidden') return fail('FORBIDDEN', 'Produk tidak dapat diakses');
+        if (result === 'active-reservation') return fail('RESERVATION_CONFLICT', 'Produk memiliki reservasi aktif');
+        return true;
+      },
+      async issuePartnerKey(_parent, { input }: { input: { shopId: string; scope: string; expiresAt: string } }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'admin') return fail('FORBIDDEN', 'Akses ditolak');
+        if (input.scope !== 'write:stock' || !validPartnerKeyExpiry(input.expiresAt)) {
+          return fail('BAD_USER_INPUT', 'Scope atau masa berlaku API key tidak valid');
+        }
+        const key = newPartnerKey();
+        const metadata = await ctx.store.issuePartnerKey({
+          id: crypto.randomUUID(), hash: await hashSecret(key), shopId: input.shopId,
+          scope: input.scope, expiresAt: input.expiresAt, revokedAt: null,
+        });
+        if (!metadata) return fail('NOT_FOUND', 'Toko tidak ditemukan');
+        return { ...metadata, key };
+      },
+      async rotatePartnerKey(_parent, { id, expiresAt }: { id: string; expiresAt: string }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'admin') return fail('FORBIDDEN', 'Akses ditolak');
+        if (!validPartnerKeyExpiry(expiresAt)) return fail('BAD_USER_INPUT', 'Masa berlaku API key tidak valid');
+        const key = newPartnerKey();
+        const metadata = await ctx.store.rotatePartnerKey(id, crypto.randomUUID(), await hashSecret(key), expiresAt);
+        if (!metadata) return fail('NOT_FOUND', 'API key tidak ditemukan atau sudah dicabut');
+        return { ...metadata, key };
+      },
+      async revokePartnerKey(_parent, { id }: { id: string }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'admin') return fail('FORBIDDEN', 'Akses ditolak');
+        if (!await ctx.store.revokePartnerKey(id)) return fail('NOT_FOUND', 'API key tidak ditemukan');
+        return true;
+      },
       async updateProduct(_parent, { input }: { input: { id: string } & ProductChanges }, ctx) {
         if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
         if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
@@ -81,9 +169,7 @@ const schema = createSchema<Context>({
         }
         if ((changes.price !== undefined && !integer(changes.price)) || (changes.onHand !== undefined && !integer(changes.onHand))) return fail('BAD_USER_INPUT', 'Harga dan stok harus integer nonnegatif');
         if (changes.onHand !== undefined && changes.onHand < product.reserved) return fail('STOCK_CONFLICT', 'Stok tidak boleh kurang dari reserved');
-        if (changes.expiryDate !== undefined && (product.category !== 'FOOD' || !/^\d{4}-\d{2}-\d{2}$/.test(changes.expiryDate) ||
-          changes.expiryDate.startsWith('0000-') ||
-          !Number.isFinite(Date.parse(changes.expiryDate)) || new Date(changes.expiryDate).toISOString().slice(0, 10) !== changes.expiryDate)) return fail('BAD_USER_INPUT', 'expiryDate hanya untuk makanan dan harus tanggal valid');
+        if (changes.expiryDate !== undefined && (product.category !== 'FOOD' || !validDate(changes.expiryDate))) return fail('BAD_USER_INPUT', 'expiryDate hanya untuk makanan dan harus tanggal valid');
         if (changes.size !== undefined && (product.category !== 'CLOTHING' || !changes.size.trim() || changes.size.length > 20)) return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
         const updated = await ctx.store.update(id, ctx.identity.sub, changes);
         if (!updated) return fail('STOCK_CONFLICT', 'Produk berubah; ulangi permintaan');
@@ -144,6 +230,45 @@ async function readBody(request: Request): Promise<string | null> {
   return new TextDecoder().decode(buffer);
 }
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function parseReserveRequest(value: unknown): { orderId: string; items: RequestedReservationItem[] } | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  if (Object.keys(body).sort().join(',') !== 'items,orderId' || typeof body.orderId !== 'string' ||
+    !uuid.test(body.orderId) || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 20) return null;
+  const quantities = new Map<string, number>();
+  for (const value of body.items) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const item = value as Record<string, unknown>;
+    if (Object.keys(item).sort().join(',') !== 'productId,quantity' || typeof item.productId !== 'string' ||
+      !item.productId.trim() || item.productId.length > 100 || item.productId !== item.productId.trim() ||
+      !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100) return null;
+    const quantity = (quantities.get(item.productId) || 0) + Number(item.quantity);
+    if (quantity > 100) return null;
+    quantities.set(item.productId, quantity);
+  }
+  return {
+    orderId: body.orderId,
+    items: [...quantities].map(([productId, quantity]) => ({ productId, quantity })).sort((a, b) => a.productId.localeCompare(b.productId)),
+  };
+}
+function parseReservationAction(value: unknown): { orderId: string } | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  return Object.keys(body).length === 1 && Object.keys(body)[0] === 'orderId' &&
+    typeof body.orderId === 'string' && uuid.test(body.orderId) ? { orderId: body.orderId } : null;
+}
+
+async function authorizeService(request: Request, env: CatalogEnv, scope: string): Promise<'UNAUTHENTICATED' | 'FORBIDDEN' | null> {
+  const authorization = request.headers.get('Authorization');
+  const token = authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
+  if (!token) return 'UNAUTHENTICATED';
+  let identity: Identity;
+  try { identity = await verifyToken(token, { ...env, JWT_AUDIENCE: 'umkm-api' }); }
+  catch { return 'UNAUTHENTICATED'; }
+  return identity.role === 'service' && hasScope(identity, scope) ? null : 'FORBIDDEN';
+}
+
 export function createCatalogApp(options: { store?: CatalogStore } = {}) {
   const app = new Hono<{ Bindings: CatalogEnv; Variables: Variables }>();
   let developmentStore: CatalogStore | undefined;
@@ -178,6 +303,62 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
     return c.html(servicePage('catalog', c.env));
   });
   app.get('/health', c => c.json({ service: 'catalog', status: 'ok', storage: c.env.CATALOG_STORAGE }));
+  app.post('/internal/reservations', async c => {
+    const correlationId = c.get('correlationId');
+    const authorization = await authorizeService(c.req.raw, c.env, 'reserve:stock');
+    if (authorization) return c.json(error(authorization, authorization === 'UNAUTHENTICATED' ? 'Token layanan diperlukan' : 'Scope tidak diizinkan', correlationId), authorization === 'UNAUTHENTICATED' ? 401 : 403);
+    if (!c.req.header('Content-Type')?.toLowerCase().startsWith('application/json')) return c.json(error('BAD_REQUEST', 'Gunakan application/json', correlationId), 400);
+    const text = await readBody(c.req.raw);
+    if (text === null) return c.json(error('BODY_TOO_LARGE', 'Body maksimal 64 KiB', correlationId), 413);
+    let body: unknown;
+    try { body = JSON.parse(text); } catch { return c.json(error('BAD_REQUEST', 'Body JSON tidak valid', correlationId), 400); }
+    const input = parseReserveRequest(body);
+    if (!input) return c.json(error('BAD_REQUEST', 'orderId dan items tidak valid', correlationId), 400);
+    const store = storeFor(c.env);
+    try {
+      const result = await store.reserve(input.orderId, crypto.randomUUID(), input.items, new Date());
+      if (result.kind === 'created') return c.json(result.reservation, 201);
+      if (result.kind === 'replay') return c.json(result.reservation, 200);
+      const errors = {
+        'stock-conflict': ['STOCK_CONFLICT', 'Stok tidak mencukupi', 409],
+        'reservation-conflict': ['RESERVATION_CONFLICT', 'orderId sudah digunakan untuk item berbeda', 409],
+        'product-not-found': ['PRODUCT_NOT_FOUND', 'Produk tidak ditemukan', 400],
+        'multiple-shops': ['MULTIPLE_SHOPS', 'Semua item harus berasal dari satu toko', 400],
+      } as const;
+      const [code, message, status] = errors[result.kind];
+      return c.json(error(code, message, correlationId), status);
+    } finally { if (!options.store && c.env.CATALOG_STORAGE === 'postgres') await store.close(); }
+  });
+  for (const action of ['commit', 'release'] as const) {
+    app.post(`/internal/reservations/:reservationId/${action}`, async c => {
+      const correlationId = c.get('correlationId');
+      const scope = action === 'commit' ? 'commit:stock' : 'release:stock';
+      const authorization = await authorizeService(c.req.raw, c.env, scope);
+      if (authorization) return c.json(error(authorization, authorization === 'UNAUTHENTICATED' ? 'Token layanan diperlukan' : 'Scope tidak diizinkan', correlationId), authorization === 'UNAUTHENTICATED' ? 401 : 403);
+      if (!uuid.test(c.req.param('reservationId'))) return c.json(error('BAD_REQUEST', 'reservationId harus UUID', correlationId), 400);
+      if (!c.req.header('Content-Type')?.toLowerCase().startsWith('application/json')) return c.json(error('BAD_REQUEST', 'Gunakan application/json', correlationId), 400);
+      const text = await readBody(c.req.raw);
+      if (text === null) return c.json(error('BODY_TOO_LARGE', 'Body maksimal 64 KiB', correlationId), 413);
+      let body: unknown;
+      try { body = JSON.parse(text); } catch { return c.json(error('BAD_REQUEST', 'Body JSON tidak valid', correlationId), 400); }
+      const input = parseReservationAction(body);
+      if (!input) return c.json(error('BAD_REQUEST', 'orderId tidak valid', correlationId), 400);
+      const store = storeFor(c.env);
+      try {
+        const result = await store.actOnReservation(c.req.param('reservationId'), input.orderId, action, new Date());
+        if (result.kind === 'success') return c.json(result.reservation, 200);
+        const errors = {
+          'not-found': ['NOT_FOUND', 'Reservasi tidak ditemukan', 404],
+          'order-mismatch': ['NOT_FOUND', 'Reservasi tidak ditemukan', 404],
+          released: ['RESERVATION_RELEASED', 'Reservasi sudah dilepas', 409],
+          expired: ['RESERVATION_EXPIRED', 'Reservasi sudah kedaluwarsa', 409],
+          committed: ['RESERVATION_COMMITTED', 'Reservasi sudah di-commit', 409],
+        } as const;
+        const [code, message, status] = errors[result.kind];
+        return c.json(error(code, message, correlationId), status);
+      } finally { if (!options.store && c.env.CATALOG_STORAGE === 'postgres') await store.close(); }
+    });
+  }
   app.post('/graphql', async c => {
     const id = c.get('correlationId');
     let identity: Identity | undefined;
@@ -217,17 +398,24 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
     let keys: { hash: string; shopId: string; scope: string; expiresAt: string; revoked?: boolean }[];
     try { keys = JSON.parse(c.env.PARTNER_KEYS_JSON || '[]'); if (!Array.isArray(keys)) throw new Error(); }
     catch { return c.json(error('CONFIGURATION_ERROR', 'Konfigurasi partner tidak tersedia', correlationId), 503); }
-    let selected: (typeof keys)[number] | undefined;
-    for (const key of keys) if (await matchesSecret(c.req.header('X-API-Key') || '', key.hash)) { selected = key; break; }
-    if (!selected || selected.revoked || selected.scope !== 'write:stock' || !selected.shopId ||
-      !Number.isFinite(Date.parse(selected.expiresAt)) || Date.now() >= Date.parse(selected.expiresAt)) return c.json(error('UNAUTHENTICATED', 'API key tidak valid atau kedaluwarsa', correlationId), 401);
-    const text = await readBody(c.req.raw);
-    if (text === null) return c.json(error('BODY_TOO_LARGE', 'Body maksimal 64 KiB', correlationId), 413);
-    let body: { onHand: number };
-    try { body = JSON.parse(text); if (!body || Object.keys(body).length !== 1 || !integer(body.onHand)) throw new Error(); }
-    catch { return c.json(error('BAD_REQUEST', 'Body hanya boleh berisi onHand integer nonnegatif', correlationId), 400); }
     const store = storeFor(c.env);
     try {
+      const suppliedKey = c.req.header('X-API-Key') || '';
+      const stored = suppliedKey ? await store.findPartnerKeyByHash(await hashSecret(suppliedKey)) : null;
+      let selected: { shopId: string; scope: string; expiresAt: string; revoked?: boolean } | undefined =
+        stored ? { shopId: stored.shopId, scope: stored.scope, expiresAt: stored.expiresAt, revoked: stored.revokedAt !== null } : undefined;
+      if (!selected) {
+        for (const key of keys) if (await matchesSecret(suppliedKey, key.hash)) { selected = key; break; }
+      }
+      if (!selected || selected.revoked || selected.scope !== 'write:stock' || !selected.shopId ||
+        !Number.isFinite(Date.parse(selected.expiresAt)) || Date.now() >= Date.parse(selected.expiresAt)) {
+        return c.json(error('UNAUTHENTICATED', 'API key tidak valid atau kedaluwarsa', correlationId), 401);
+      }
+      const text = await readBody(c.req.raw);
+      if (text === null) return c.json(error('BODY_TOO_LARGE', 'Body maksimal 64 KiB', correlationId), 413);
+      let body: { onHand: number };
+      try { body = JSON.parse(text); if (!body || Object.keys(body).length !== 1 || !integer(body.onHand)) throw new Error(); }
+      catch { return c.json(error('BAD_REQUEST', 'Body hanya boleh berisi onHand integer nonnegatif', correlationId), 400); }
       const product = await store.get(c.req.param('id'));
       if (!product || product.shopId !== selected.shopId) return c.json(error('FORBIDDEN', 'Produk tidak dapat diakses partner ini', correlationId), 403);
       if (body.onHand < product.reserved) return c.json(error('STOCK_CONFLICT', 'Stok tidak boleh kurang dari reserved', correlationId), 409);
@@ -241,4 +429,12 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
   return app;
 }
 
-export default createCatalogApp();
+const catalogApp = createCatalogApp();
+export default {
+  fetch: catalogApp.fetch.bind(catalogApp),
+  async scheduled(_controller: ScheduledController, env: CatalogEnv) {
+    const store = createStore(env);
+    try { await store.expireReservations(new Date()); }
+    finally { await store.close(); }
+  },
+};

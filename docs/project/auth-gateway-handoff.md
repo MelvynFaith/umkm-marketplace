@@ -1,5 +1,7 @@
 # Status dan Serah-Terima Auth/Gateway
 
+Pembaruan lokal 7 November 2026: [daftar dan pencarian pengguna admin](admin-user-directory.md) sudah diimplementasikan pada branch fitur untuk verifikasi; belum dinyatakan online. Catatan bertanggal 31 Oktober di bawah tetap merupakan status pada tanggal tersebut.
+
 **Tanggal:** 31 Oktober 2026. **Owner:** Bambang Herlambang. Catatan ini melaporkan implementasi; tidak mengubah status SRS/ADR atau persetujuan anggota.
 
 ## Hasil Bagian Auth/Gateway

@@ -1,0 +1,33 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "umkm-payment",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "dev": { "port": 3004, "ip": "127.0.0.1" },
+  "vars": {
+    "APP_ENV": "production"
+  },
+  "queues": {
+    "consumers": [
+      {
+        "queue": "order-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 5,
+        "dead_letter_queue": "order-events-dlq"
+      }
+    ],
+    "producers": [
+      {
+        "queue": "payment-events",
+        "binding": "PAYMENT_QUEUE"
+      }
+    ]
+  },
+  "triggers": {
+    "crons": ["* * * * *"]
+  }
+}
