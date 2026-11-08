@@ -1,6 +1,6 @@
 # Catalog Service - Fondasi Sesi 08
 
-Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak REST reservasi internal dan sinkronisasi stok partner berada di [internal-openapi.yaml](internal-openapi.yaml).
+Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak REST reservasi internal dan sinkronisasi stok partner berada di [internal-openapi.yaml](internal-openapi.yaml). Skenario runnable tersedia pada [koleksi Postman Catalog Lifecycle](../../postman/catalog-lifecycle.postman_collection.json) dan dijalankan bersama koleksi sesi 08 lewat `npm run postman:test`.
 
 ## Perilaku yang Sudah Diimplementasikan
 
@@ -140,3 +140,18 @@ Migrasi `003_demo_catalog_assortment.sql` menambahkan 18 produk fiktif sehingga 
 Pengukuran p95 query lokal, metode, dan keterbatasan profil uji dicatat pada [laporan performa Catalog](../../docs/project/catalog-performance.md). Untuk mengulangnya, jalankan `npm run dev:catalog` lalu `npm run catalog:perf`; script hanya menerima Worker lokal dengan storage memory.
 
 Langkah persiapan migrasi, Cron expiry, dan isolasi ingress (belum dieksekusi) dicatat pada [persiapan deployment Catalog](../../docs/project/catalog-deployment-prep.md).
+
+## Akun dan Data Demo Lokal
+
+Dari root repository, jalankan `npm run setup` sebelum menyalin atau mengedit konfigurasi lokal. Setup membuat identitas dan key sintetis untuk development; jangan gunakan konfigurasi ini pada deployment bersama. Jangan commit `.dev.vars`, `.local/development.json`, atau `.local/postman-sesi08.environment.json`.
+
+| Peran | Identitas demo | Akses dan data |
+|---|---|---|
+| Buyer | `demo:buyer` | JWT dengan role `buyer` dan scope `read:catalog`; membaca katalog publik. |
+| Seller | `demo:seller-d` | JWT dengan role `seller` dan scope `read:catalog write:catalog`; memiliki `shop-d` (Kedai Rumpun) dan produk `p-1`. |
+| Admin | `demo:admin` | JWT dengan role `admin` dan scope `manage:accounts`; dapat menguji issue/rotate/revoke partner key. |
+| Partner | Key acak lokal, bukan akun/JWT | Scope `write:stock`, terikat ke `shop-d`, dan berlaku 90 hari. Setup hanya menaruh hash di `PARTNER_KEYS_JSON`; nilai key mentah berada di file lokal yang diabaikan Git. |
+
+Penyimpanan memory menyediakan `shop-d` dengan `p-1` (Kopi Rumpun Arabika 200 g) serta toko pembanding `shop-other` dengan `p-2` (Kaos Laras Katun). Untuk PostgreSQL, jalankan migrasi Catalog berurutan; migrasi `003_demo_catalog_assortment.sql` menambah katalog fiktif. Koleksi Postman menggunakan seller lifecycle dengan subject unik agar skenario pembuatan toko tidak mengubah fixture seller di atas. Gunakan `npm run postman:prepare` untuk membuat environment Postman lokal yang berisi token dan partner key demo; jangan bagikan atau commit hasilnya.
+
+File [`.dev.vars.example`](.dev.vars.example) hanya memuat nilai lokal publik dan placeholder tanpa partner key. Untuk konfigurasi demo yang berfungsi, gunakan `npm run setup` agar secret acak dibuat secara lokal dan tidak perlu ditempelkan ke repository.
