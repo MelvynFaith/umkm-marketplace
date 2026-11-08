@@ -1,0 +1,49 @@
+{
+  "description": "TEMPLATE ONLY. Copy to .local/session12-accounts.private.json; actual accounts have not been assigned.",
+  "accounts": [
+    {
+      "slot": "buyer",
+      "googleEmail": "",
+      "userId": "",
+      "role": "buyer",
+      "initialStatus": "ACTIVE",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false
+    },
+    {
+      "slot": "seller_active",
+      "googleEmail": "",
+      "userId": "",
+      "role": "seller",
+      "initialStatus": "ACTIVE",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false
+    },
+    {
+      "slot": "seller_suspended",
+      "googleEmail": "",
+      "userId": "",
+      "role": "seller",
+      "initialStatus": "SUSPENDED",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false
+    },
+    {
+      "slot": "admin_tester",
+      "googleEmail": "",
+      "userId": "",
+      "role": "admin",
+      "initialStatus": "ACTIVE",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false
+    }
+  ]
+}

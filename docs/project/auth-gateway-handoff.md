@@ -2,6 +2,8 @@
 
 **Diperiksa:** 8 November 2026. **Owner:** Bambang Herlambang. Lingkup dokumen ini adalah pekerjaan pembangun Auth + Gateway sampai sesi 11. Persetujuan requirements, review anggota, dan pengujian independen tidak disimpulkan dari hasil pengujian pengembang.
 
+Paket persiapan penguji sesi 12 tersedia pada [panduan serah-terima](session-12-auth-gateway/README.md). Penyerahan akun khusus dan integrasi bisnis belum dinyatakan selesai.
+
 ## Status implementasi
 
 | Lingkup | Bukti dan status |
