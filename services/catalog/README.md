@@ -1,6 +1,6 @@
 # Catalog Service - Fondasi Sesi 08
 
-Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak internal reservasi stok untuk Order berada di [internal-openapi.yaml](internal-openapi.yaml).
+Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak REST reservasi internal dan sinkronisasi stok partner berada di [internal-openapi.yaml](internal-openapi.yaml).
 
 ## Perilaku yang Sudah Diimplementasikan
 
@@ -16,6 +16,7 @@ Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. S
 - `POST /internal/reservations`, `/commit`, dan `/release` memerlukan token Client Credentials dengan role `service`, audience `umkm-api`, dan scope per operasi. Route ini tidak diterbitkan gateway. Reserve menggabungkan productId duplikat, membatasi seluruh item pada satu toko, dan membandingkan replay secara kanonis.
 - Reservasi mempertahankan stok selama 15 menit; commit diterima sampai `commitDeadline` (25 menit sejak dibuat). Commit mengurangi `onHand` dan `reserved`; release/expiry hanya mengurangi `reserved`. Cron tiap menit membersihkan reservasi yang melewati deadline.
 - `PATCH /partner/products/:id/stock` hanya menerima body `{"onHand":10}`. API key harus valid, memiliki scope write:stock, belum expired/dicabut, dan terikat toko produk. Penulisan stok tidak boleh di bawah reserved.
+- Admin mengelola key melalui mutation `issuePartnerKey`, `rotatePartnerKey`, dan `revokePartnerKey` pada `/graphql`. Mutation memerlukan JWT role `admin`; scope satu-satunya adalah `write:stock`, dan expiry harus berupa ISO 8601 UTC lebih dari sekarang serta maksimal 90 hari. Key mentah hanya dikembalikan pada respons issue/rotate; simpan saat itu karena Catalog hanya menyimpan hash SHA-256. Rotasi dan pencabutan langsung membatalkan key sebelumnya.
 - Input body dibatasi 64 KiB. Query biasa dibatasi depth 8 dan cost 1.000; perkalian ukuran halaman, alias dan fragment dihitung. Introspection mempunyai budget terpisah yang menerima query standar Apollo Sandbox.
 
 HTTP error memakai `error.code`, `message`, dan `correlationId`. Error resolver GraphQL berada di `errors[]` walaupun HTTP 200; periksa body respons.
@@ -65,6 +66,28 @@ mutation {
 }
 ```
 
+Admin key management requires a JWT with role `admin`. Keep the returned key securely; it is displayed only once.
+
+```graphql
+mutation IssuePartnerKey($input: IssuePartnerKeyInput!) {
+  issuePartnerKey(input: $input) { id key shopId scope expiresAt }
+}
+```
+
+Send variables with `scope: "write:stock"` and an ISO 8601 UTC expiry no more than 90 days ahead. Rotation returns a new key and immediately revokes the old one; revoke accepts the key ID:
+
+```graphql
+mutation RotatePartnerKey($id: ID!, $expiresAt: String!) {
+  rotatePartnerKey(id: $id, expiresAt: $expiresAt) { id key shopId scope expiresAt }
+}
+```
+
+```graphql
+mutation RevokePartnerKey($id: ID!) {
+  revokePartnerKey(id: $id)
+}
+```
+
 Contoh pemanggilan internal dari Order (gunakan token service yang memiliki `reserve:stock`):
 
 ```http
@@ -97,7 +120,7 @@ Verifikasi Neon asli pada 2026-10-26: migrasi direct berhasil membuat `catalog_s
 
 `npm run demo` pada root hanya untuk memory development dan menolak mode Postgres. Pengujian Neon dilakukan terpisah terhadap data demo yang disiapkan migrasi.
 
-PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}`. Scope yang tersedia adalah write:stock. Setup menghasilkan key acak berumur 90 hari. Key dapat dicabut dengan revoked=true atau mengganti konfigurasi; tidak ada endpoint admin registry pada tahap ini.
+PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}` sebagai fallback untuk key yang dikelola konfigurasi. Key registry admin disimpan di PostgreSQL pada tabel `catalog_partner_keys`; mode memory mempertahankan registry selama umur isolate. Terapkan migrasi Catalog sebelum menggunakan manajemen key admin di PostgreSQL.
 
 ## Batas Tahap Ini
 

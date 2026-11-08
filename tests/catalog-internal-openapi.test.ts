@@ -27,11 +27,11 @@ test('FR-CAT-06, NFR-DOC-01: reservation contract is OpenAPI 3.0.3 with resolvab
   assert.doesNotMatch(source, /^\s+[1-5]\d\d:/m);
 });
 
-test('FR-CAT-06: every operation is internal and needs its own Client Credentials scope', () => {
+test('FR-CAT-06: internal reservation operations need their own Client Credentials scope', () => {
   const scopes = Object.keys(spec.components.securitySchemes.serviceToken.flows.clientCredentials.scopes);
   assert.deepEqual(scopes.sort(), ['commit:stock', 'release:stock', 'reserve:stock']);
   const expected: Record<string, string> = { reserveStock: 'reserve:stock', commitReservation: 'commit:stock', releaseReservation: 'release:stock' };
-  for (const { path, operation } of operations) {
+  for (const { path, operation } of operations.filter(({ path }) => path.startsWith('/internal/'))) {
     assert.match(path, /^\/internal\//);
     assert.deepEqual(operation.security, [{ serviceToken: [expected[operation.operationId]] }], `${operation.operationId} scope`);
     assert.ok(operation.responses['401'] && operation.responses['403'], `${operation.operationId} must document 401 and 403`);
@@ -47,7 +47,7 @@ test('NFR-REL-03/04: reserve is keyed by orderId, takes no price, and documents 
   for (const code of ['200', '201', '409']) assert.ok(byId.reserveStock.responses[code], `reserveStock must document ${code}`);
 });
 
-test('ADR-0006: commit and release are the only two exits from ACTIVE and each documents the conflict with the other', () => {
+test('FR-CAT-06, ADR-0006: commit and release are the only two exits from ACTIVE and each documents the conflict with the other', () => {
   assert.deepEqual(spec.components.schemas.ReservationStatus.enum, ['ACTIVE', 'COMMITTED', 'RELEASED', 'EXPIRED']);
   assert.match(byId.commitReservation.responses['409'].description, /RESERVATION_RELEASED/);
   assert.match(byId.commitReservation.responses['409'].description, /RESERVATION_EXPIRED/);
@@ -58,7 +58,7 @@ test('ADR-0006: commit and release are the only two exits from ACTIVE and each d
   }
 });
 
-test('ADR-0006: a reservation exposes expiresAt and the later commitDeadline', () => {
+test('FR-CAT-06, NFR-REL-04, ADR-0006: a reservation exposes expiresAt and the later commitDeadline', () => {
   const reservation = spec.components.schemas.Reservation;
   for (const field of ['expiresAt', 'commitDeadline']) assert.ok(reservation.required.includes(field));
   const example = byId.reserveStock.responses['201'].content['application/json'].example;
@@ -67,7 +67,7 @@ test('ADR-0006: a reservation exposes expiresAt and the later commitDeadline', (
   assert.equal(Date.parse(example.expiresAt) - Date.parse(example.createdAt), 15 * 60 * 1000);
 });
 
-test('error responses share the gateway error envelope', () => {
+test('NFR-API-02, NFR-DOC-01: error responses share the gateway error envelope', () => {
   for (const { operation } of operations) {
     for (const [code, response] of Object.entries(operation.responses as Node)) {
       if (Number(code) < 400) continue;
@@ -77,8 +77,24 @@ test('error responses share the gateway error envelope', () => {
   }
 });
 
-test('FR-ORD-05, FR-ORD-09: a reservation names the shop owner so Order can authorize the seller', () => {
+test('FR-CAT-06, FR-ORD-05/09: a reservation names the shop owner so Order can authorize the seller', () => {
   const reservation = spec.components.schemas.Reservation;
   assert.ok(reservation.required.includes('shopOwnerId'));
   assert.equal(byId.reserveStock.responses['201'].content['application/json'].example.shopOwnerId, 'demo:seller-d');
+});
+
+test('FR-PTR-01/02, NFR-SEC-04, NFR-DOC-01: partner stock sync documents its API key, scope, request and responses', () => {
+  assert.equal(operations.find(({ operation }) => operation.operationId === 'syncPartnerStock')?.path, '/partner/products/{id}/stock');
+  const operation = byId.syncPartnerStock;
+  assert.ok(operation);
+  assert.deepEqual(operation.security, [{ partnerApiKey: [] }]);
+  assert.equal(spec.components.securitySchemes.partnerApiKey.name, 'X-API-Key');
+  assert.equal(spec.components.securitySchemes.partnerApiKey.in, 'header');
+  const request = resolve(operation.requestBody.content['application/json'].schema.$ref);
+  assert.deepEqual(request.required, ['onHand']);
+  assert.equal(request.additionalProperties, false);
+  assert.equal(request.properties.onHand.minimum, 0);
+  const response = resolve(operation.responses['200'].content['application/json'].schema.$ref);
+  assert.deepEqual(response.required, ['id', 'onHand', 'reserved', 'available']);
+  for (const code of ['401', '403', '409']) assert.ok(operation.responses[code], `partner stock sync must document ${code}`);
 });
