@@ -246,7 +246,7 @@ Frontend adalah klien API yang sama dengan klien lain. Frontend tidak memiliki a
 |---|---|---|---|---|
 | FR-UI-01 | Pengunjung menelusuri katalog dan detail produk tanpa login | M | Draft | Ada |
 | FR-UI-02 | Pengguna login dengan Google; token disimpan di memory, bukan `localStorage` | M | Draft | Ada |
-| FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Sebagian (ubah produk) |
+| FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Sebagian (buat toko, tambah/ubah/hapus produk dan stok; order masuk belum tersedia) |
 | FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman Midtrans, melihat status order, dan mengonfirmasi pesanan diterima | M | Draft | Belum |
 | FR-UI-05 | Admin meninjau pengajuan seller dan mengelola API key partner | S | Draft | Sebagian (pengajuan seller dan suspend/reactivate; API key partner belum) |
 | FR-UI-06 | Halaman dokumentasi API interaktif (Swagger UI dan Apollo Sandbox) | S | Draft | Ada |
