@@ -52,7 +52,7 @@ CI juga menjalankan `dev:session09 -- --payment` tanpa konfigurasi privat Paymen
 
 ## Pemasangan production
 
-Pemeriksaan 6 November 2026: repo mencatat nama `umkm-payment`. Cloudflare mengembalikan `10007` (Worker tidak ditemukan) saat membaca deployment Worker tersebut pada akun yang dikonfigurasi di laptop Bambang. Karena itu binding Payment online belum dipasang; clone atau merge kode tidak otomatis membuat Worker.
+Pemeriksaan 6 November 2026 (dikonfirmasi ulang 8 November lewat API deployment Cloudflare, HTTP 404/kode 10007): repo mencatat nama `umkm-payment`. Cloudflare mengembalikan `10007` (Worker tidak ditemukan) saat membaca deployment Worker tersebut pada akun yang dikonfigurasi di laptop Bambang. Karena itu binding Payment online belum dipasang; clone atau merge kode tidak otomatis membuat Worker.
 
 Owner Payment perlu menyediakan Worker aktif pada akun Cloudflare yang sama dengan gateway, beserta secret, database dan Queue yang diperlukan. Jangan deploy Payment dengan `APP_ENV=test` untuk memaksa mock online. Jangan membuat ulang Worker beserta cron/consumer hanya untuk tes routing tanpa menyiapkan deployment Payment.
 

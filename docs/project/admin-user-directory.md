@@ -1,6 +1,6 @@
 # Daftar pengguna untuk admin
 
-Ekstensi pengelolaan akun Auth yang diminta pengguna pada 6 November 2026. Implementasi tersedia di branch `feat/admin-user-directory`; persetujuan kebutuhan kelompok, merge dan deployment belum disimpulkan dari hasil lokal. Ini tidak mengubah status kebutuhan/ADR yang telah disetujui.
+Ekstensi pengelolaan akun Auth yang diminta pengguna pada 6 November 2026. Implementasi sudah tercatat pada commit `4a69c54` melalui PR #36. Pemeriksaan 8 November 2026 tidak memverifikasi ulang deployment direktori memakai akun admin; hasil lokal tidak membuktikan fitur ini sudah online. Ini tidak mengubah status kebutuhan/ADR yang telah disetujui.
 
 ## Perilaku
 

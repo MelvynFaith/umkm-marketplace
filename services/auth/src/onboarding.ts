@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono';
 import { hasScope, verifyToken } from '../../../packages/security/src/index.js';
 import { AccountError, createAccounts, postgresAccounts, type Database, type ApplicationStatus, type UserRole } from './accounts.js';
+import { readReactivationTicket } from './reactivation-ticket.js';
 import type { AuthEnv } from './types.js';
 
 export type AuthBindings = { Bindings: AuthEnv; Variables: { correlationId: string } };
@@ -45,7 +46,7 @@ async function body(c: Context<AuthBindings>, fields: string[]) {
     for (const key of fields) {
       if (typeof input[key] !== 'string') throw bad();
       input[key] = (input[key] as string).trim();
-      const max = key === 'shopName' ? 120 : key === 'shopDescription' ? 2000 : 500;
+      const max = key === 'ticket' ? 4096 : key === 'shopName' ? 120 : key === 'shopDescription' ? 2000 : 500;
       if ([...(input[key] as string)].length < 1 || [...(input[key] as string)].length > max) throw bad();
     }
   } catch { throw bad(); }
@@ -65,7 +66,7 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
       try {
         const query = new URL(c.req.url).searchParams;
         const list = c.req.path === '/admin/seller-applications';
-        const allowed = c.req.path === '/admin/users' ? ['q', 'role', 'status', 'limit', 'cursor'] : list ? ['status', 'limit', 'cursor'] : [];
+        const allowed = c.req.path === '/admin/reactivation-requests' ? ['cursor'] : c.req.path === '/admin/users' ? ['q', 'role', 'status', 'limit', 'cursor'] : list ? ['status', 'limit', 'cursor'] : [];
         for (const key of query.keys()) if (!allowed.includes(key) || query.getAll(key).length !== 1) throw bad();
         let input: any = {};
         if (fields) {
@@ -81,6 +82,31 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
       }
     };
   }
+  app.post('/auth/reactivation-requests', async c => {
+    const fail = (status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, code: string, message: string) => c.json({ error: { code, message, correlationId: c.get('correlationId') } }, status);
+    try {
+      if (new URL(c.req.url).search) throw bad();
+      const parsed = await body(c, ['ticket','reason']);
+      if ('status' in parsed) return fail(parsed.status!, 'INVALID_BODY', 'Body atau Content-Type tidak sesuai');
+      let identity;
+      try { identity = await readReactivationTicket(parsed.input!.ticket as string, c.env); }
+      catch { return fail(401,'INVALID_TICKET','Sesi pengajuan berakhir. Masuk ulang dengan Google untuk mengajukan aktivasi.'); }
+      const result = await withAccounts(c.env, database, a => a.requestReactivation(identity.userId,identity.ticketId,parsed.input!.reason as string));
+      return c.json(result, 200);
+    } catch (error) {
+      const known = error instanceof AccountError ? error : new AccountError(503,'SERVICE_UNAVAILABLE','Layanan pengajuan belum tersedia');
+      return fail(known.status,known.code,known.message);
+    }
+  });
+  app.get('/admin/reactivation-requests', handler(['admin'], null, (a,user,c) => {
+    const cursor = c.req.query('cursor'); if (cursor !== undefined && !uuid.test(cursor)) throw bad();
+    return a.reactivations(user,cursor);
+  }));
+  for (const action of ['approve','reject']) app.post(`/admin/reactivation-requests/:requestId/${action}`,
+    handler(['admin'], action === 'reject' ? ['reason'] : [], (a,user,c,input) => {
+      const id = c.req.param('requestId'); if (!id || !uuid.test(id)) throw bad();
+      return a.reviewReactivation(user,id,action === 'approve',input.reason || null);
+    }));
   app.get('/auth/me', handler(['buyer', 'seller', 'admin'], null, (a, user) => a.profile(user), false, 'read:catalog'));
   app.get('/admin/users', handler(['admin'], null, (a, user, c) => {
     const query = new URL(c.req.url).searchParams;

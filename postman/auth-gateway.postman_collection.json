@@ -2,7 +2,7 @@
   "info": {
     "name": "UMKM - Auth dan Gateway readiness",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Pemeriksaan tanpa perubahan data bisnis. Order/Payment belum diimplementasikan; respons 503 tanpa binding adalah hasil kesiapan gateway, bukan keberhasilan checkout. Tidak mengirim notifikasi pembayaran."
+    "description": "Pemeriksaan tanpa perubahan data bisnis. Health Order dapat memakai ORDER_HEALTH atau ORDER; respons health 200 tidak membuktikan checkout. Respons 503 tanpa binding bisnis bukan keberhasilan checkout. Tidak mengirim notifikasi pembayaran."
   },
   "auth": {
     "type": "noauth"

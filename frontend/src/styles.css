@@ -1850,7 +1850,26 @@ select {
 .auth-page .login-symbol { display: none; }
 .auth-page .login-panel h2 { text-align: left; font-size: 24px; font-weight: 500; margin: 0 0 16px; }
 .auth-page .login-panel > p:first-of-type { text-align: left; }
-.auth-page .auth-error { padding-top: 24px; }
+.login-notification {
+  width: min(390px, calc(100vw - 40px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: #fff;
+  color: #222;
+  text-align: center;
+}
+.login-notification::backdrop { background: rgb(0 0 0 / 40%); }
+.login-notification-content { padding: 28px 26px 32px; }
+.login-notification-symbol { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin: 0 auto 22px; border: 2px solid #da1e28; border-radius: 50%; background: transparent; color: #da1e28; }
+.auth-page .login-panel .login-notification h2 { margin: 0 0 18px; text-align: center; font-size: 20px; font-weight: 500; line-height: 1.4; }
+.login-notification-content p { margin: 0; color: #555; font-size: 16px; line-height: 1.5; }
+.login-contact-admin { margin-top: 24px; }
+.login-notification-ok { display: block; width: 100%; min-height: 58px; border: 0; border-top: 1px solid #e5e5e5; background: #fff; color: #444; font: inherit; font-size: 17px; cursor: pointer; }
+.login-notification-ok:hover { background: #f7f7f7; }
+.login-notification-ok:focus-visible { outline: 2px solid #1964bf; outline-offset: -4px; }
 @media (max-width: 900px) {
   .auth-page .login-layout { gap: 36px; grid-template-columns: 1fr 390px; }
   .auth-page .auth-brand-mark { font-size: 26px; }
@@ -2009,3 +2028,16 @@ select {
 .auth-page .brand-wordmark { filter: none; }
 .auth-brand-mark img { width: 250px; height: 86px; object-fit: contain; filter: brightness(0) invert(1); }
 @media (max-width: 600px) { .brand-wordmark { width: 126px; height: 43px; } }
+
+.reactivation-form { margin-top: 24px; text-align: left; }
+.reactivation-form label { display: grid; gap: 8px; font-size: 15px; }
+.reactivation-form textarea { width: 100%; min-height: 100px; padding: 10px; border: 1px solid #aaa; border-radius: 4px; font: inherit; }
+.reactivation-form .button { margin-top: 16px; width: 100%; }
+.login-notification-content .reactivation-result { margin-top: 24px; color: #176638; }
+
+.login-notification-actions { display: flex; align-items: stretch; border-top: 1px solid #e5e5e5; }
+.login-notification-actions .login-notification-ok { flex: 1; width: auto; border-top: 0; }
+.login-notification-actions .button { flex: 1; margin: 0; border-radius: 0; min-height: 58px; padding: 12px; }
+.login-notification .reactivation-form { margin: 0; }
+.reactivation-fields { padding: 0 26px 24px; }
+.login-notification > .reactivation-result { margin: 0; padding: 0 26px 24px; color: #176638; }

@@ -1,57 +1,59 @@
 # Status dan Serah-Terima Auth/Gateway
 
-Pembaruan lokal 7 November 2026: [daftar dan pencarian pengguna admin](admin-user-directory.md) sudah diimplementasikan pada branch fitur untuk verifikasi; belum dinyatakan online. Catatan bertanggal 31 Oktober di bawah tetap merupakan status pada tanggal tersebut.
+**Diperiksa:** 8 November 2026. **Owner:** Bambang Herlambang. Lingkup dokumen ini adalah pekerjaan pembangun Auth + Gateway sampai sesi 11. Persetujuan requirements, review anggota, dan pengujian independen tidak disimpulkan dari hasil pengujian pengembang.
 
-**Tanggal:** 31 Oktober 2026. **Owner:** Bambang Herlambang. Catatan ini melaporkan implementasi; tidak mengubah status SRS/ADR atau persetujuan anggota.
+## Status implementasi
 
-## Hasil Bagian Auth/Gateway
-
-| Lingkup | Hasil |
+| Lingkup | Bukti dan status |
 |---|---|
-| Google OIDC dan JWT | Code + PKCE/state/nonce; issuer dan signing key production dipertahankan |
-| Database identitas | Database Auth terpisah di Neon, migrasi versi 001, runtime role terbatas; ID dua seller lama tetap |
-| Onboarding | Pengajuan buyer, baca pengajuan sendiri, daftar admin, approval/rejection atomik dan login ulang |
-| Administrasi | Suspend/reactivate lewat halaman admin; JWT, scope dan status aktor di database diperiksa; role/ID target tidak diganti |
-| Token Order | Client `order-service` dapat meminta `read:catalog reserve:stock commit:stock release:stock`; tanpa scope eksplisit default tetap baca katalog |
-| Gateway | Auth/Catalog melalui bindings; route Order/Payment/webhook sesuai kontrak, JWT/role, CORS idempotency key, timeout/body limit dan correlation ID |
-| Deployment | Workers pada alamat yang sama; Auth/Catalog tidak dapat diakses langsung dari internet; private config dan secret tidak masuk Git |
-| Dokumen dan alat | OpenAPI Auth, Swagger, Apollo Catalog, Postman sesi 08 serta koleksi readiness Auth/Gateway; laporan LaTeX/PDF |
+| Google OIDC dan JWT | PKCE, state, nonce, JWT RS256, issuer/audience/expiry; tes di `tests/auth.test.ts` dan `tests/security.test.ts` |
+| Identitas dan onboarding | Database Auth terpisah, pengajuan seller, approval/rejection, pemeriksaan admin aktif dan scope; `tests/auth-accounts.test.ts` |
+| Administrasi pengguna | Direktori, pencarian, filter, pagination, suspend/reactivate tersedia pada commit `4a69c54` (#36); deployment fitur ini belum diverifikasi dengan akun admin pada pemeriksaan ini |
+| Permohonan aktivasi kembali | Sudah di-merge melalui PR #42 dan dirilis dari main d204cb5; API diuji online dengan akun sintetis. Pengguna mengonfirmasi login Google ulang sebagai seller setelah aktivasi admin; pengajuan baru akun nyata ditolak sesuai cooldown; lihat [bukti rilis](auth-reactivation-release.md) |
+| Token layanan Order | Scope `read:catalog reserve:stock commit:stock release:stock` dapat diterbitkan; scope asing serta penggunaan token service untuk admin/checkout pengguna ditolak |
+| Gateway | Allowlist route, JWT/role, CORS, idempotency header, rate limit, timeout, body limit dan correlation ID tersedia; route internal ditutup |
+| Integrasi Payment lokal | Binding PAYMENT tersedia di konfigurasi development; tes handler Gateway/Payment memakai database terisolasi dan provider/Queue simulasi. Lihat [integrasi Payment](payment-gateway-integration.md) |
+| Dokumentasi API | OpenAPI Auth, Swagger, koleksi Postman dan skrip verifikasi tersedia; laporan gabungan lama perlu dibaca sesuai tanggal buktinya |
 
-Binding Order/Payment belum dipasang karena service asli belum tersedia di repo. Route yang dikenal memberi `503 SERVICE_NOT_CONFIGURED` sesudah pemeriksaan izin; tanpa JWT pada route bisnis tetap `401`, role salah `403`. `/internal/*` tetap `404`. Health hanya liveness. Kesiapan route tidak berarti checkout atau pembayaran sudah berjalan.
+## Deployment yang diperiksa
 
-## Pemeriksaan yang Dapat Diulang
+Konfigurasi production privat memuat `AUTH`, `CATALOG`, dan `ORDER_HEALTH`. Binding bisnis `ORDER` dan `PAYMENT` belum dipasang. Pemeriksaan Cloudflare 8 November menemukan satu deployment Worker `umkm-order`; Worker `umkm-payment` tidak ditemukan pada akun yang sama (HTTP 404, kode 10007). Jangan menganggap kode Payment yang sudah ada di repo sebagai Worker yang sudah aktif.
 
-```powershell
-npm run typecheck
-npm test
-npm run check:workers
-npm run lint:docs
-npm run test:frontend
-npm run deploy:validate
-npm run postman:online:public
-npm run verify:auth-gateway:online
-```
+`GET /orders/health` online menjawab 200 melalui `ORDER_HEALTH`. Ini hanya liveness. Endpoint Order bisnis yang lolos pemeriksaan izin masih mendapat `503 SERVICE_NOT_CONFIGURED` tanpa binding ORDER; request anonim ditolak 401 dan role salah ditolak 403. Routing kesehatan tidak membuktikan database, reservasi, atau pengiriman event berfungsi.
 
-Perintah deployment/online memakai konfigurasi privat lokal yang sudah disiapkan operator. `verify:auth-gateway:online` menjalankan koleksi JSON tanpa mengubah data bisnis: penerbitan token layanan, penolakan akses admin/order/Payment, preflight serta status binding. Token hanya berada di memori Newman; ringkasan tersimpan pada `.local/auth-gateway-online-last-run.json`. Token layanan tidak membuktikan login Google buyer/seller atau validasi notifikasi Midtrans.
+Auth/Catalog memakai service bindings internal. Konfigurasi privat dan secret tetap berada di lokasi yang diabaikan Git. Pemeriksaan ini tidak mengubah deployment, database bisnis, atau mengirim webhook pembayaran.
 
-Tes gateway menggunakan service simulasi; tes Auth memakai SQL PGlite terisolasi. Pengguna telah mengonfirmasi uji manual online: login, edit harga/stok dua seller, persetujuan seller, suspend, reactivate, login ulang, serta buyer ditolak dari halaman admin. Uji manual dipisahkan dari bukti otomatis. Lokal dan online masih memakai database Auth yang sama; uji status memengaruhi keduanya.
+## Verifikasi 8 November 2026
 
-## Integrasi yang Masih Memerlukan Anggota Lain
+| Pemeriksaan | Hasil dan batas bukti |
+|---|---|
+| `npm run verify:auth-gateway:online` | PASS: 12 request, 14 assertion, 0 kegagalan; `.local/auth-gateway-online-last-run.json`. Tidak mengubah data bisnis dan tidak membuktikan checkout/payment end-to-end |
+| `npm run deploy:validate` | PASS: paket production tervalidasi; tidak melakukan deploy |
+| `npm run typecheck` | PASS |
+| `npm test` | Checkout PR terisolasi: PASS 211 tes backend, 0 gagal. Working tree pengembangan sebelumnya: 215 tes termasuk perubahan aktivasi lokal yang tidak masuk PR ini |
 
-| Ketergantungan | Owner | Langkah sesudah tersedia |
-|---|---|---|
-| Catalog `createShop` dan create/delete produk | Benedictus Erlangga | Owner fitur menghubungkan UI toko; data pengajuan Auth tersedia melalui `/seller-applications/me` |
-| Reservasi Catalog | Benedictus Erlangga | Order memakai token layanan dan API internal; tidak dibuka lewat gateway publik |
-| Runtime Order | Efraim Melvyn | Pasang binding `ORDER`, uji lifecycle/ownership/idempotensi dan kegagalan Catalog |
-| Runtime Payment dan Midtrans | Benaya | Pasang binding `PAYMENT`; uji signature/status provider, webhook duplikat, inbox/outbox dan rekonsiliasi |
-| Review anggota dan pengujian independen | Kelompok D / E | Review tidak dinyatakan selesai otomatis; hasil Kelompok E tetap bagian terpisah |
+Skrip readiness diperbaiki agar mengenali ORDER_HEALTH selain ORDER, tanpa menyatakan binding bisnis sudah tersedia. Tes regresi `tests/auth-gateway-readiness.test.ts` mencakup kombinasi binding health, Order bisnis dan Payment.
 
-Generator deployment mempertahankan binding Order/Payment yang sudah terpasang; pemilihan nama Worker baru harus eksplisit lewat `ORDER_WORKER_NAME`/`PAYMENT_WORKER_NAME`. Nama contoh dalam README bukan service aktif. Tidak ada fallback URL publik, handler pembayaran palsu, atau simulasi yang dipublikasikan sebagai service bisnis.
+Tes Auth memakai PGlite terisolasi; kebanyakan tes Gateway memakai binding simulasi. `tests/gateway-payment.test.ts` menjalankan handler Gateway dan Payment asli dengan konfirmasi provider simulasi. Login Google manual, role pengguna nyata, transaksi Midtrans Sandbox, dan delivery Cloudflare Queues memerlukan bukti tersendiri. Lokal dan online masih dapat memakai database Auth yang sama; hindari uji perubahan status terhadap akun produksi.
 
-## Batas Pencapaian
+## Sisa pekerjaan integrasi
 
-Bagian Auth/Gateway yang dapat diselesaikan mandiri telah diimplementasikan, diuji dan dipublikasikan; integrasi penuh menunggu runtime milik anggota lain. Ini bukan klaim seluruh proyek atau pengujian Kelompok E selesai. JWT lama tetap berlaku hingga maksimal 15 menit setelah suspend, audit log admin dan daftar/pencarian pengguna belum tersedia, pemisahan staging/produksi dan benchmark/failover/rollback tetap pekerjaan evaluasi lanjutan.
+| Pekerjaan | Penanggung jawab dan langkah |
+|---|---|
+| Order siap untuk bisnis | Owner Order menyiapkan JWT, database, koneksi Auth/Catalog, reservasi serta lifecycle/event. Setelah tersedia, Bambang memasang binding ORDER dan memverifikasi routing serta kontrol akses |
+| Payment aktif | Owner Payment menyiapkan Worker pada akun gateway, secret, database, Queue dan konfigurasi Midtrans. Setelah tersedia, Bambang memasang PAYMENT dan memverifikasi route serta penerusan webhook |
+| Pengujian alur sesi 11 | Bersama pemilik Order/Payment: order.created, payment URL, webhook valid/invalid, duplikasi, retry, cancel dan expiry; hasil lokal bermock belum menjadi hasil online |
+| Aktivasi akun setelah rilis | Migrasi/grant 002, publikasi, smoke test API dan konfirmasi Google manual sudah dicatat sesuai [bukti rilis](auth-reactivation-release.md) |
+| Persiapan sesi 12 | Lengkapi bukti deployment stabil, akun/data uji serta panduan akses untuk Kelompok E |
 
-## Bukti Akhir 31 Oktober 2026
+Generator mempertahankan binding yang sudah terpasang. Nama Worker bisnis dipilih eksplisit dengan ORDER_WORKER_NAME/PAYMENT_WORKER_NAME setelah kesiapan service dipastikan; jangan mengarahkan ORDER ke deployment health-only hanya agar route terlihat terhubung. Panduan pemasangan ada di [gateway](../../gateway/README.md) dan [integrasi Payment](payment-gateway-integration.md).
 
-Revisi runtime `d2e63fe` lulus [CI 4/4](https://github.com/MelvynFaith/umkm-marketplace/actions/runs/41174601473): 104 tes backend/kontrak dan 15 tes browser frontend. Keempat Worker berhasil dipublikasikan. Postman publik/layanan online lulus 8 request/15 assertion; readiness Auth/Gateway lulus 12 request/14 assertion dengan nol kegagalan. Penerbitan token empat scope berhasil, scope asing ditolak dan token layanan ditolak dari administrasi serta checkout pengguna. Perbaikan runner berikutnya hanya mengganti nama variabel skrip Postman yang berbenturan dengan variabel bawaan Newman dan memperjelas status kegagalan skrip.
+## Batas pencapaian
+
+Implementasi utama Auth + Gateway sampai sesi 11 tersedia dan kesiapan akses dasar online telah diperiksa. Integrasi event dan checkout online seluruh sistem belum selesai. Audit log admin, pencabutan JWT seketika, pemisahan staging/produksi dan evaluasi failover/rollback belum dibuktikan; tidak otomatis menjadi kewajiban baru sesi 11.
+
+Test plan independen untuk sistem D dikerjakan Kelompok E. Pekerjaan D menguji sistem C adalah lingkup Software Testing terpisah dan tidak dikerjakan dalam pembaruan ini.
+
+## Bukti historis
+
+Pada 31 Oktober, revisi `d2e63fe` lulus CI 4/4, 104 tes backend dan 15 tes browser; Postman online publik/layanan lulus 8 request/15 assertion. Pada 7 November, pengujian direktori admin mencatat 210 tes backend dan 24 tes browser lokal lulus. Angka tersebut adalah bukti pada revisi/tanggal masing-masing, bukan jumlah pengujian ulang saat ini.
