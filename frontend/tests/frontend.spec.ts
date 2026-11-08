@@ -226,7 +226,7 @@ test("FR-UI-03: seller can create a shop, add a product, and delete it through C
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Hapus Produk Siklus UI", exact: true }).click();
   await expect(page.locator(".seller-table")).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("berhasil dihapus");
+  await expect(page.getByRole("status").filter({ hasText: "Produk Siklus UI berhasil dihapus" })).toBeVisible();
 });
 test("buyer cannot access seller screens and logout removes access", async ({
   page,
