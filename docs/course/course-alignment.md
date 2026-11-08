@@ -2,7 +2,7 @@
 
 Dokumen ini memetakan materi [Web Service](https://webservice.philipus.my.id/) yang sudah diajarkan ke keputusan proyek. Tujuannya memastikan proyek tetap relevan dengan mata kuliah dan memudahkan penulisan laporan.
 
-**Terakhir ditinjau:** 2026-11-02 (sesi 10 dan lab 09 sudah terbit; lab 10 sampai 14 belum terbit).
+**Terakhir ditinjau:** 2026-11-08 (sesi 11 dan lab 10 sudah terbit; lab 11 sampai 14 belum terbit).
 
 ## Sesi Kuliah
 
@@ -18,6 +18,7 @@ Dokumen ini memetakan materi [Web Service](https://webservice.philipus.my.id/) y
 | [08](https://webservice.philipus.my.id/kuliah/sesi-08) | OAuth2, API key, mTLS, kick-off proyek | Authorization Code + PKCE, Client Credentials, API key partner, mTLS opsional | NFR-SEC-*, [rancangan keamanan](../security/rancangan-keamanan-awal.md) |
 | [09](https://webservice.philipus.my.id/kuliah/sesi-09) | API gateway & reverse proxy: routing, rate limit, autentikasi di tepi, aggregation, BFF, risiko SPOF | Gateway tipis di depan semua service; service tetap memverifikasi token dan izin per data | [rancangan gateway](../architecture/gateway-design.md), [ADR-0008](../architecture/adr/0008-session-09-gateway.md) |
 | [10](https://webservice.philipus.my.id/kuliah/sesi-10) | Arsitektur microservices: kapan memecah monolith, database per service, service discovery, load balancing dengan health check, circuit breaker (timeout, retry, fallback) | Database Neon terpisah per service; discovery lewat nama service binding dan load balancing oleh platform; health check tiap service. Saat Catalog tidak tersedia, Order memakai timeout 3 detik dan fallback `503 CATALOG_UNAVAILABLE` yang aman diulang dengan `Idempotency-Key`; circuit breaker belum ada. Jika order gagal disimpan setelah stok direservasi, Order melepas reservasi (kompensasi) | NFR-REL-01/03/06, NFR-OBS-01, [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md), [Order](../../services/order/README.md) |
+| [11](https://webservice.philipus.my.id/kuliah/sesi-11) | Komunikasi asinkron: message queue, pub/sub, event-driven, webhook; at-least-once, consumer idempoten, DLQ, eventual consistency | Order dan Payment hanya bertukar event lewat Cloudflare Queues dengan outbox di producer dan inbox di consumer; retry 5 kali lalu DLQ; webhook Midtrans diverifikasi lalu dikonfirmasi ke Status API. Materi meminta rancangan komunikasi asinkron 1 sampai 2 halaman sebelum sesi 12 (tabel sinkron/asinkron, katalog event, penanganan duplikat/retry/gagal permanen, satu skenario eventual consistency); isinya bersumber dari ADR-0006 dan katalog event | AR-02, NFR-REL-03/05, [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md), [katalog event](../architecture/events.md) |
 
 ### Kerangka 4 Pertanyaan (Sesi 07)
 
@@ -41,7 +42,7 @@ Dipakai untuk setiap keputusan protokol:
 | [07](https://webservice.philipus.my.id/praktikum/lab-07.html) | OAuth2 | GitHub OAuth App, Authorization Code, `jsonwebtoken`, proteksi di context Apollo | Dasar Auth Service (FR-AUTH-*) |
 | [08](https://webservice.philipus.my.id/praktikum/lab-08.html) | API Gateway sederhana | Express, `http-proxy-middleware` 3.x, `express-rate-limit`, `X-API-Key`; alternatif Cloudflare Workers + Wrangler | Gateway wajib (C-02), rate limit `429` (NFR-PERF-01), struktur folder per service |
 | [09](https://webservice.philipus.my.id/praktikum/lab-09.html) | Memecah aplikasi menjadi microservices | Express, database per service, `POST /products/:id/reserve` dengan timeout 2 detik, snapshot harga, `503` saat service mati | Kepemilikan data per service ([kontrak](../architecture/contracts.md#1-pemilik-data-dan-akses)), reservasi stok FR-CAT-06, snapshot harga FR-ORD-02 |
-| 10 | Komunikasi antar service via message queue | Belum terbit (lab 01 menyebut Cloudflare) | Broker untuk AR-02 ([ADR-0005](../architecture/adr/0005-platform-hosting.md)) |
+| [10](https://webservice.philipus.my.id/praktikum/lab-10.html) | Komunikasi antar service via message queue | RabbitMQ (`amqplib`, Docker), exchange fanout `orders`, `order.created` ke notification/audit service, `ack`/`nack` di setiap jalur, `prefetch(1)`, queue durable, consumer idempoten dengan ID tersimpan di database | Diterjemahkan ke Cloudflare Queues ([ADR-0005](../architecture/adr/0005-platform-hosting.md)): `ack()`/`retry()` eksplisit per pesan, `max_batch_size` sebagai batas konsumsi, `order_inbox`/inbox Payment sebagai penyimpanan ID event, ditambah DLQ. Queues tidak memiliki exchange fanout; satu queue memiliki satu consumer, sehingga pub/sub ke beberapa consumer memerlukan satu queue per consumer. Perbedaan ini perlu dijelaskan di laporan 4.2 |
 | 11 | Dokumentasi API otomatis (OpenAPI/Swagger) | Belum terbit | NFR-DOC-01, NFR-DOC-05 |
 | 12 | Automated testing & monitoring API | Belum terbit | NFR-TEST-01, NFR-OBS-03 |
 | 13 | Deployment microservices (Docker Compose / Edge) | Belum terbit | [infra/](../../infra/README.md), demo mTLS opsional |
