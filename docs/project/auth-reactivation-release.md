@@ -20,13 +20,23 @@ Database sudah memiliki migrasi Auth 001 dan 002 sebelum rilis ini. Runner migra
 
 - Readiness Auth/Gateway: 12 request, 14 assertion, nol kegagalan. Tidak mengubah data bisnis.
 - Smoke test aktivasi: 12 skenario HTTP melalui Gateway production lulus. Memeriksa ticket palsu, pengajuan, deduplikasi, akses admin anonim/tanpa scope, antrean, penolakan dengan status tetap SUSPENDED, cooldown, persetujuan seller, keputusan ulang, serta profil seller sesudah aktivasi dengan ID/peran yang tetap.
-- Dua akun sintetis dan dua permohonan uji dibuat sementara lalu dihapus secara terarah; akun nyata tidak ditangguhkan atau diubah. Token admin untuk smoke test dibuat di memori dengan signer production bagi admin aktif yang sudah ada; token dan ticket tidak dicetak atau disimpan dalam laporan.
+- Dua akun sintetis dan dua permohonan uji dibuat sementara lalu dihapus secara terarah; akun nyata tidak ditangguhkan atau diubah dalam smoke test sintetis ini. Token admin untuk smoke test dibuat di memori dengan signer production bagi admin aktif yang sudah ada; token dan ticket tidak dicetak atau disimpan dalam laporan.
 - Snapshot deployment sebelum/sesudah, laporan readiness dan smoke test disimpan privat pada `.local/auth-reactivation-before.json`, `.local/auth-reactivation-after.json`, `.local/auth-gateway-online-last-run.json`, dan `.local/reactivation-online-smoke.json` di checkout rilis.
 
 ## Batas verifikasi dan ketergantungan
 
-Smoke test memakai ticket dan JWT yang dibuat oleh alat uji, sehingga bukan bukti login Google nyata. Halaman login production berhasil dibuka, tetapi popup Google pada browser kontrol tidak tersedia sebagai tab yang dapat dijangkau; callback Google, pengajuan dari formulir oleh akun nyata, dan login ulang Google setelah persetujuan belum terverifikasi pada rilis ini. Tidak ada status akun nyata yang diubah untuk percobaan tersebut.
+Smoke test otomatis memakai ticket dan JWT yang dibuat oleh alat uji, sehingga bukti tersebut dipisahkan dari konfirmasi login Google oleh pengguna. Popup Google tidak tersedia sebagai tab yang dapat dijangkau alat browser; pengujian Google nyata selanjutnya dilakukan langsung oleh pengguna dan dicatat di bawah.
 
-Gateway tetap memiliki AUTH, CATALOG dan ORDER_HEALTH; ORDER bisnis dan PAYMENT belum dipasang. Keberhasilan uji Auth tidak membuktikan checkout, pembayaran atau delivery Queue. Introspection Catalog production saat rilis masih menunjukkan Query myProducts/products/product/shop; fitur Catalog baru pada main seperti sellerShop memerlukan rilis dan verifikasi oleh pemilik Catalog. Jangan menganggap publikasi frontend otomatis mempublikasikan backend Catalog.
+Gateway tetap memiliki AUTH, CATALOG dan ORDER_HEALTH; ORDER bisnis dan PAYMENT belum dipasang. Keberhasilan uji Auth tidak membuktikan checkout, pembayaran atau delivery Queue. Introspection Catalog production saat rilis masih menunjukkan Query myProducts/products/product/shop; fitur Catalog baru pada main seperti myShop memerlukan rilis dan verifikasi oleh pemilik Catalog. Jangan menganggap publikasi frontend otomatis mempublikasikan backend Catalog.
 
 Panduan migrasi dan skenario pengujian ada di [alur aktivasi akun](../reactivation-flow.md).
+
+## Konfirmasi Google dan pemulihan akun nyata
+
+Pengguna memilih akun seller untuk pengujian. Akun tersebut sudah SUSPENDED sebelum pengujian manual dan tidak memiliki permohonan PENDING. Sesudah login Google, pengguna mengonfirmasi bahwa pengajuan ulang dari formulir ditolak dengan pesan jeda 24 jam, sesuai riwayat permohonan yang sudah ditinjau pada hari yang sama. Server tidak mencatat permohonan baru; aturan cooldown dan riwayat keputusan tidak diubah.
+
+Akun kemudian diaktifkan kembali melalui endpoint admin yang sudah tersedia, bukan melalui persetujuan atas permohonan baru. API menjawab 200; database menunjukkan ACTIVE dengan ID dan peran seller yang sama. Pengguna mengonfirmasi login Google ulang berhasil dan menu akun menampilkan Seller. Ini adalah bukti manual yang dilaporkan pengguna, bukan perekaman otomatis callback Google oleh alat uji.
+
+Pemeriksaan baca Catalog menggunakan token uji untuk identitas seller yang sama kemudian menjawab HTTP 200 dengan 10 produk dari satu toko. Tidak ada perubahan produk atau kepemilikan toko dalam pengujian. Bukti privat tambahan: `.local/real-google-reactivation.json`. Email, ID akun, token, ticket dan isi pengajuan pengguna tidak dicantumkan dalam dokumen publik ini.
+
+Batas yang tetap berlaku: alur pembuatan permohonan baru dan approval/rejection lengkap dibuktikan online dengan akun sintetis; pengajuan baru akun nyata yang dipilih tidak berhasil dibuat karena cooldown, sehingga tidak diklaim sebagai persetujuan permohonan Google baru. Pemulihan melalui admin dan login Google setelahnya sudah dikonfirmasi.

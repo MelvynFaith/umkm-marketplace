@@ -9,7 +9,7 @@
 | Google OIDC dan JWT | PKCE, state, nonce, JWT RS256, issuer/audience/expiry; tes di `tests/auth.test.ts` dan `tests/security.test.ts` |
 | Identitas dan onboarding | Database Auth terpisah, pengajuan seller, approval/rejection, pemeriksaan admin aktif dan scope; `tests/auth-accounts.test.ts` |
 | Administrasi pengguna | Direktori, pencarian, filter, pagination, suspend/reactivate tersedia pada commit `4a69c54` (#36); deployment fitur ini belum diverifikasi dengan akun admin pada pemeriksaan ini |
-| Permohonan aktivasi kembali | Sudah di-merge melalui PR #42 dan dirilis dari main d204cb5; API diuji online dengan akun sintetis. Login Google nyata setelah rilis belum diverifikasi; lihat [bukti rilis](auth-reactivation-release.md) |
+| Permohonan aktivasi kembali | Sudah di-merge melalui PR #42 dan dirilis dari main d204cb5; API diuji online dengan akun sintetis. Pengguna mengonfirmasi login Google ulang sebagai seller setelah aktivasi admin; pengajuan baru akun nyata ditolak sesuai cooldown; lihat [bukti rilis](auth-reactivation-release.md) |
 | Token layanan Order | Scope `read:catalog reserve:stock commit:stock release:stock` dapat diterbitkan; scope asing serta penggunaan token service untuk admin/checkout pengguna ditolak |
 | Gateway | Allowlist route, JWT/role, CORS, idempotency header, rate limit, timeout, body limit dan correlation ID tersedia; route internal ditutup |
 | Integrasi Payment lokal | Binding PAYMENT tersedia di konfigurasi development; tes handler Gateway/Payment memakai database terisolasi dan provider/Queue simulasi. Lihat [integrasi Payment](payment-gateway-integration.md) |
@@ -43,7 +43,7 @@ Tes Auth memakai PGlite terisolasi; kebanyakan tes Gateway memakai binding simul
 | Order siap untuk bisnis | Owner Order menyiapkan JWT, database, koneksi Auth/Catalog, reservasi serta lifecycle/event. Setelah tersedia, Bambang memasang binding ORDER dan memverifikasi routing serta kontrol akses |
 | Payment aktif | Owner Payment menyiapkan Worker pada akun gateway, secret, database, Queue dan konfigurasi Midtrans. Setelah tersedia, Bambang memasang PAYMENT dan memverifikasi route serta penerusan webhook |
 | Pengujian alur sesi 11 | Bersama pemilik Order/Payment: order.created, payment URL, webhook valid/invalid, duplikasi, retry, cancel dan expiry; hasil lokal bermock belum menjadi hasil online |
-| Aktivasi akun setelah rilis | Migrasi/grant 002 dan publikasi sudah diperiksa; lanjutkan verifikasi Google nyata sesuai [bukti rilis](auth-reactivation-release.md) |
+| Aktivasi akun setelah rilis | Migrasi/grant 002, publikasi, smoke test API dan konfirmasi Google manual sudah dicatat sesuai [bukti rilis](auth-reactivation-release.md) |
 | Persiapan sesi 12 | Lengkapi bukti deployment stabil, akun/data uji serta panduan akses untuk Kelompok E |
 
 Generator mempertahankan binding yang sudah terpasang. Nama Worker bisnis dipilih eksplisit dengan ORDER_WORKER_NAME/PAYMENT_WORKER_NAME setelah kesiapan service dipastikan; jangan mengarahkan ORDER ke deployment health-only hanya agar route terlihat terhubung. Panduan pemasangan ada di [gateway](../../gateway/README.md) dan [integrasi Payment](payment-gateway-integration.md).
