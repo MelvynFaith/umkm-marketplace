@@ -3,8 +3,8 @@ info:
   title: Marketplace UMKM - Order Service
   version: 0.1.0
   description: >-
-    Kontrak REST Order Service (contract-first, NFR-API-03). `POST /orders`, `GET /orders` dan `GET /orders/{orderId}`
-    sudah diimplementasikan secara lokal; cancel, ship dan complete belum.
+    Kontrak REST Order Service (contract-first, NFR-API-03). Semua endpoint sudah diimplementasikan secara lokal;
+    perubahan status karena event pembayaran dan pekerjaan terjadwal menyusul.
     Order tidak memanggil Payment secara sinkron (AR-02); status pembayaran berubah lewat event.
     Harga, toko dan pembeli selalu diambil dari Catalog dan JWT, bukan dari body klien.
     Siklus status mengikuti ADR-0009, keandalan checkout mengikuti ADR-0006.
@@ -190,6 +190,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidTransition' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -211,6 +212,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidTransition' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -233,6 +235,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidTransition' }
         '429': { $ref: '#/components/responses/RateLimited' }

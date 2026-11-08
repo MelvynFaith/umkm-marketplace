@@ -4,6 +4,7 @@ import { verifyToken, type Identity, type SecurityEnv } from '../../../packages/
 import { bindingCatalog, CatalogUnavailable, type Catalog, type CatalogBindings, type OrderItemInput } from './catalog.js';
 import { postgresDatabase, type Database } from './database.js';
 import { createOrders, orderStatuses, requestHash, type OrderRecord, type OrderStatus } from './orders.js';
+import { endPending } from './lifecycle.js';
 
 // Business routes report 503 until JWT, database and Catalog settings exist, so the health-only deployment keeps working.
 export interface OrderEnv extends Partial<SecurityEnv>, CatalogBindings {
@@ -30,9 +31,9 @@ function links(order: OrderRecord, identity: Identity) {
   if (buyer && order.status === 'SHIPPED') result.complete = { href: `${self}/complete`, method: 'POST' };
   return result;
 }
-// sellerId stays internal; the contract exposes the shop, not the owner's account ID.
+// sellerId and reservationId stay internal; the contract exposes the shop, not the owner's account or Catalog's IDs.
 function present(order: OrderRecord, identity: Identity) {
-  const { sellerId: _, ...visible } = order;
+  const { sellerId: _, reservationId: __, ...visible } = order;
   return { ...visible, _links: links(order, identity) };
 }
 function visibleTo(order: OrderRecord | undefined, identity: Identity): order is OrderRecord {
@@ -145,7 +146,7 @@ export function createOrderApp(dependencies: OrderDependencies = {}) {
       try { return created(await orders.create(identity.sub, key, reservation, correlationId), false); }
       catch (failure) {
         // Compensate (ADR-0006). If release also fails, Catalog's expiry job frees the stock after commitDeadline.
-        const released = await catalog.release(reservation.reservationId, reservation.orderId, correlationId).then(() => true, () => false);
+        const released = await catalog.release(reservation.reservationId, reservation.orderId, correlationId).then(result => result.ok, () => false);
         await (released ? orders.forget(identity.sub, key) : orders.unlock(identity.sub, key)).catch(() => {});
         throw failure;
       }
@@ -177,6 +178,45 @@ export function createOrderApp(dependencies: OrderDependencies = {}) {
     if (!visibleTo(order, identity)) throw new OrderError(404, 'NOT_FOUND', 'Order tidak ditemukan');
     return c.json(present(order, identity));
   });
+
+  // Status actions (FR-ORD-06/09/10). Repeating an action on an order already in the target status returns 200.
+  const actions = {
+    cancel: { role: 'buyer', from: 'PENDING_PAYMENT', to: 'CANCELLED' },
+    ship: { role: 'seller', from: 'PAID', to: 'SHIPPED' },
+    complete: { role: 'buyer', from: 'SHIPPED', to: 'COMPLETED' },
+  } as const;
+  for (const [action, rule] of Object.entries(actions) as [keyof typeof actions, (typeof actions)[keyof typeof actions]][]) {
+    app.post(`/orders/:orderId/${action}`, async c => {
+      const correlationId = c.get('correlationId');
+      const identity = await authenticate(c);
+      const id = c.req.param('orderId');
+      return withOrders(c.env, async orders => {
+        const order = uuid.test(id) ? await orders.get(id) : undefined;
+        if (!visibleTo(order, identity)) throw new OrderError(404, 'NOT_FOUND', 'Order tidak ditemukan');
+        if (identity.role !== rule.role) throw new OrderError(403, 'FORBIDDEN', 'Role tidak diizinkan untuk aksi ini');
+        const invalid = () => new OrderError(409, 'INVALID_TRANSITION', `Order berstatus ${order.status} tidak dapat di-${action}`);
+        const answer = async () => {
+          const current = (await orders.get(id))!;
+          if (current.status !== rule.to) throw invalid();
+          return c.json(present(current, identity));
+        };
+        if (order.status === rule.to) return c.json(present(order, identity));
+        if (order.status !== rule.from) throw invalid();
+        if (action === 'ship') { await orders.ship(id); return answer(); }
+        if (action === 'complete') { await orders.complete(id); return answer(); }
+        const catalog = dependencies.catalog || bindingCatalog(c.env);
+        let outcome;
+        try { outcome = await endPending(orders, catalog, order, 'BUYER_CANCELLED', correlationId); }
+        catch (failure) {
+          if (failure instanceof CatalogUnavailable) throw new OrderError(503, 'CATALOG_UNAVAILABLE', 'Catalog tidak dapat dihubungi; status order tidak berubah');
+          throw failure;
+        }
+        // Payment already took the stock; the order continues to PAID through the payment event.
+        if (outcome === 'committed') throw new OrderError(409, 'INVALID_TRANSITION', 'Pembayaran sudah diterima; order tidak dapat dibatalkan');
+        return answer();
+      });
+    });
+  }
 
   app.notFound(c => c.json(error('NOT_FOUND', 'Route tidak ditemukan', c.get('correlationId')), 404));
   app.onError((err, c) => {

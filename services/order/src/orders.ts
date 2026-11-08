@@ -4,7 +4,7 @@ import type { OrderItemInput, Reservation } from './catalog.js';
 export type OrderStatus = 'PENDING_PAYMENT' | 'PAID' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
 export const orderStatuses: OrderStatus[] = ['PENDING_PAYMENT', 'PAID', 'SHIPPED', 'COMPLETED', 'CANCELLED', 'EXPIRED'];
 export interface OrderRecord {
-  id: string; status: OrderStatus; buyerId: string; shopId: string; sellerId: string;
+  id: string; status: OrderStatus; buyerId: string; shopId: string; sellerId: string; reservationId: string;
   items: { productId: string; name: string; unitPrice: number; quantity: number; subtotal: number }[];
   totalAmount: number; currency: 'IDR'; expiresAt: string; createdAt: string; updatedAt: string;
   paidAt: string | null; shippedAt: string | null; completedAt: string | null; cancelledAt: string | null;
@@ -16,11 +16,13 @@ export type Claim =
   | { kind: 'conflict' }
   | { kind: 'busy' };
 export interface Page { orders: OrderRecord[]; nextCursor: string | null }
+// Why an unpaid order ended. EXPIRED is a status of its own; the other two end in CANCELLED.
+export type EndReason = 'BUYER_CANCELLED' | 'PAYMENT_FAILED' | 'EXPIRED';
 
 // A claim is held this long; a worker that dies mid-checkout frees the key for a retry after it.
 const leaseSeconds = 30;
 const iso = (column: string) => `to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-const orderColumns = `id, status, buyer_id AS "buyerId", shop_id AS "shopId", seller_id AS "sellerId",
+const orderColumns = `id, status, buyer_id AS "buyerId", shop_id AS "shopId", seller_id AS "sellerId", reservation_id AS "reservationId",
   total_amount AS "totalAmount", currency, ${iso('expires_at')} AS "expiresAt", ${iso('created_at')} AS "createdAt",
   ${iso('updated_at')} AS "updatedAt", ${iso('paid_at')} AS "paidAt", ${iso('shipped_at')} AS "shippedAt",
   ${iso('completed_at')} AS "completedAt", ${iso('cancelled_at')} AS "cancelledAt",
@@ -31,6 +33,14 @@ export async function requestHash(items: OrderItemInput[]): Promise<string> {
   const normalized = JSON.stringify([...items].sort((a, b) => a.productId < b.productId ? -1 : 1).map(i => [i.productId, i.quantity]));
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// Moves one order from `from` to `to` in a single statement. The status in the WHERE clause serializes
+// concurrent actions: only one of two racing transitions finds the row in its old status.
+async function move(tx: Query, id: string, from: OrderStatus, to: OrderStatus, extraSet = '', values: unknown[] = []) {
+  const rows = (await tx.query(`UPDATE order_orders SET status = $3, updated_at = now(), version = version + 1${extraSet}
+    WHERE id = $1 AND status = $2 RETURNING version, reservation_id AS "reservationId"`, [id, from, to, ...values])).rows;
+  return rows[0] as { version: number; reservationId: string } | undefined;
 }
 
 export function createOrders(db: Database) {
@@ -93,6 +103,25 @@ export function createOrders(db: Database) {
         return order;
       });
     },
+    // Ends an unpaid order after Catalog released its stock, and records order.cancelled in the outbox.
+    async end(id: string, reason: EndReason, correlationId: string): Promise<boolean> {
+      return db.transaction(async tx => {
+        const moved = reason === 'EXPIRED'
+          ? await move(tx, id, 'PENDING_PAYMENT', 'EXPIRED')
+          : await move(tx, id, 'PENDING_PAYMENT', 'CANCELLED', ', cancelled_at = now(), cancellation_reason = $4', [reason]);
+        if (!moved) return false;
+        const eventId = crypto.randomUUID();
+        const event = {
+          eventId, type: 'order.cancelled', version: 1, occurredAt: new Date().toISOString(), correlationId, producer: 'order-service',
+          aggregateId: id, aggregateVersion: moved.version, data: { orderId: id, reservationId: moved.reservationId, reason },
+        };
+        await tx.query(`INSERT INTO order_outbox(event_id, event_type, aggregate_id, payload) VALUES($1, 'order.cancelled', $2, $3)`,
+          [eventId, id, JSON.stringify(event)]);
+        return true;
+      });
+    },
+    ship: async (id: string) => !!await move(db, id, 'PAID', 'SHIPPED', ', shipped_at = now()'),
+    complete: async (id: string) => !!await move(db, id, 'SHIPPED', 'COMPLETED', ', completed_at = now()'),
     async get(id: string): Promise<OrderRecord | undefined> {
       const row = (await db.query(`SELECT ${orderColumns} FROM order_orders WHERE id = $1`, [id])).rows[0];
       return row ? (await withItems(db, [row]))[0] : undefined;

@@ -1,6 +1,6 @@
 # Order Service
 
-**Status:** `POST /orders`, `GET /orders` dan `GET /orders/{orderId}` berjalan lokal dengan mock Catalog. Cancel, ship, complete, relay outbox dan consumer event belum. Deployment production masih health saja. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
+**Status:** Checkout, pembacaan, cancel, ship dan complete berjalan lokal dan sudah diuji terhadap Auth dan Catalog asli. Relay outbox ke Queues, consumer event payment dan pekerjaan terjadwal belum. Deployment production masih health saja. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
 
 Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta reservasi stok ke Catalog secara sinkron dan berkomunikasi dengan Payment hanya lewat event (AR-02).
 
@@ -38,9 +38,11 @@ Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta
 | Kegagalan Catalog | Timeout atau error `503 CATALOG_UNAVAILABLE`; retry dengan key yang sama memakai `orderId` yang sama sehingga reservasi tidak ganda. `STOCK_CONFLICT`, `PRODUCT_NOT_FOUND` dan `MULTIPLE_SHOPS` diteruskan dan key dapat dipakai lagi |
 | Kompensasi | Jika order gagal disimpan, Order melepas reservasi. Jika pelepasan juga gagal, Cron Catalog membersihkan reservasi setelah `commitDeadline` |
 | Pembacaan | Buyer melihat order miliknya, seller melihat order tokonya (`shopOwnerId` dari reservasi). Order lain mendapat `404` |
+| Cancel | Hanya buyer pemilik, dari `PENDING_PAYMENT`. Order melepas reservasi di Catalog lebih dulu, lalu menjadi `CANCELLED` dan menulis `order.cancelled` ke outbox. Jika Catalog menjawab `RESERVATION_COMMITTED` (pembayaran sudah mengambil stok), cancel ditolak `409` |
+| Ship dan complete | Seller pemilik toko mengubah `PAID` menjadi `SHIPPED`; buyer pemilik mengubah `SHIPPED` menjadi `COMPLETED`. Aksi yang diulang pada status tujuan menjawab `200`; role salah `403`; status lain `409 INVALID_TRANSITION` |
 | Konfigurasi | Tanpa JWT, database atau binding Catalog, route bisnis menjawab `503`, bukan terbuka tanpa pemeriksaan |
 
-Client Catalog (`src/catalog.ts`) memanggil Auth `/auth/token` lewat binding `AUTH` dengan scope `reserve:stock release:stock`, lalu Catalog lewat binding `CATALOG` dengan timeout 3 detik. Kedua binding belum dipasang di `wrangler.jsonc` karena endpoint reservasi Catalog belum ada; tes memakai mock yang mengikuti [internal-openapi.yaml](../catalog/internal-openapi.yaml).
+Client Catalog (`src/catalog.ts`) memanggil Auth `/auth/token` lewat binding `AUTH` dengan scope `reserve:stock commit:stock release:stock`, lalu Catalog lewat binding `CATALOG` dengan timeout 3 detik. Binding lokal menunjuk Worker `umkm-auth` dan `umkm-catalog`; `scripts/deploy-order-health.ts` membuang binding tersebut agar deployment health tetap seperti sebelumnya. `tests/order-lifecycle.test.ts` menjalankan checkout dan cancel terhadap endpoint token Auth dan reservasi Catalog asli.
 
 ## Menjalankan Lokal
 

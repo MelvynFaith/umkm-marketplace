@@ -11,5 +11,9 @@
     "APP_ENV": "development",
     "JWT_ISSUER": "http://127.0.0.1:3001",
     "JWT_AUDIENCE": "umkm-api"
-  }
+  },
+  "services": [
+    { "binding": "AUTH", "service": "umkm-auth" },
+    { "binding": "CATALOG", "service": "umkm-catalog" }
+  ]
 }
