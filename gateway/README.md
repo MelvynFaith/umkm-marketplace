@@ -120,3 +120,9 @@ order anonim ditolak 401; webhook Payment tanpa binding menjawab 503; route
 internal ditolak 404 dan metode salah 405. URL publik langsung Order `/health`
 menjawab 404. Sebelas smoke check lulus lokal dan online, ditambah 110 tes
 backend. Uji ini tidak mencakup login Google baru atau transaksi checkout.
+
+## Status sampai sesi 11 (8 November 2026)
+
+Ringkasan terkini ada di [serah-terima Auth/Gateway](../docs/project/auth-gateway-handoff.md). Payment sudah mempunyai runtime di repo dan binding development, dengan tes integrasi handler lokal; keterangan awal bahwa runtime belum dibuat di bagian persiapan di atas adalah konteks implementasi 31 Oktober. Production masih memasang AUTH, CATALOG dan ORDER_HEALTH, belum binding bisnis ORDER/PAYMENT. Worker Payment belum ditemukan pada akun gateway saat pemeriksaan ulang.
+
+Readiness online lulus 12 request/14 assertion setelah skrip mengenali ORDER_HEALTH. Health 200 tidak berarti checkout terhubung. Jangan memasang binding bisnis sebelum konfigurasi service terkait siap. Tidak ada pengiriman event Queue atau transaksi Midtrans online yang dibuktikan oleh pemeriksaan ini.

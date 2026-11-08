@@ -15,6 +15,7 @@
 | [Implementasi sesi 09](project/sesi-09-implementation.md) | Gateway, cara menjalankan frontend melalui gateway, hasil uji lokal dan batas deployment |
 | [Postman sesi 08](../postman/README.md) | Koleksi Auth/Catalog, environment contoh, dan pengujian demo otomatis tanpa input token |
 | [Permohonan aktivasi akun](reactivation-flow.md) | Alur pengguna/admin, endpoint, migrasi dan persiapan rilis Auth |
+| [Status Auth + Gateway](project/auth-gateway-handoff.md) | Status implementasi, verifikasi dan ketergantungan integrasi sampai sesi 11 |
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
 | [Pemeriksaan sebelum publik](project/publication-checklist.md) | Langkah wajib sebelum repository dibuat public |
 | [report/](report/outline.md) | Kerangka laporan gabungan format jurnal |
