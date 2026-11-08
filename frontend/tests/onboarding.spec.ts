@@ -205,6 +205,59 @@ test('admin directory error is recoverable and does not imply an empty successfu
   await expect(directory.getByRole('alert')).toHaveCount(0);
 });
 
+test('FR-PTR-03 FR-UI-05: admin issues, rotates, and revokes partner keys without persisting the raw key', async ({ page }) => {
+  await connect(page, 'ui-admin');
+  const rawKeys = ['partner-key-once-1', 'partner-key-once-2'];
+  const keyIds = ['partner-key-id-1', 'partner-key-id-2'];
+  const requests: Array<{ query: string; variables: Record<string, unknown>; authorization?: string }> = [];
+  await page.route('**/api/catalog/graphql', async route => {
+    const request = route.request();
+    const body = request.postDataJSON() as { query: string; variables: Record<string, unknown> };
+    requests.push({ ...body, authorization: request.headers().authorization });
+    const index = requests.length;
+    const result = body.query.includes('issuePartnerKey')
+      ? { issuePartnerKey: { id: keyIds[0], key: rawKeys[0], shopId: 'shop-1', scope: 'write:stock', expiresAt: '2026-12-01T00:00:00.000Z' } }
+      : body.query.includes('rotatePartnerKey')
+        ? { rotatePartnerKey: { id: keyIds[1], key: rawKeys[1], shopId: 'shop-1', scope: 'write:stock', expiresAt: '2026-12-01T00:00:00.000Z' } }
+        : { revokePartnerKey: true };
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: result }) });
+    expect(index).toBeLessThanOrEqual(3);
+  });
+  await page.goto(frontendOrigin + '/#/admin');
+
+  const panel = page.getByRole('region', { name: 'API key partner' });
+  await panel.getByLabel('ID toko').fill('shop-1');
+  await panel.getByRole('button', { name: 'Terbitkan API key' }).click();
+  await expect(panel.getByLabel('Key mentah (tampil sekali)')).toHaveValue(rawKeys[0]);
+  await expect(panel.getByLabel('ID API key')).toHaveValue(keyIds[0]);
+  const storedValues = await page.evaluate(() => [
+    ...Object.values(localStorage),
+    ...Object.values(sessionStorage),
+  ]);
+  expect(storedValues.join(' ')).not.toContain(rawKeys[0]);
+
+  await panel.getByRole('button', { name: 'Saya sudah menyimpan key' }).click();
+  await expect(panel.getByLabel('Key mentah (tampil sekali)')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Rotasi API key' }).click();
+  await expect(panel.getByLabel('Key mentah (tampil sekali)')).toHaveValue(rawKeys[1]);
+  await expect(panel.getByLabel('ID API key')).toHaveValue(keyIds[1]);
+  await panel.getByRole('button', { name: 'Saya sudah menyimpan key' }).click();
+  await panel.getByRole('button', { name: 'Cabut API key' }).click();
+  await expect(panel.getByLabel('ID API key')).toHaveValue('');
+  await expect(panel.getByRole('status')).toContainText('API key berhasil dicabut.');
+
+  expect(requests).toHaveLength(3);
+  expect(requests.map(request => request.query)).toEqual([
+    expect.stringContaining('issuePartnerKey'),
+    expect.stringContaining('rotatePartnerKey'),
+    expect.stringContaining('revokePartnerKey'),
+  ]);
+  expect(requests.every(request => request.authorization?.startsWith('Bearer '))).toBe(true);
+  expect(requests[0].variables.input).toMatchObject({ shopId: 'shop-1', scope: 'write:stock' });
+  expect(requests[1].variables).toMatchObject({ id: keyIds[0] });
+  expect(requests[2].variables).toMatchObject({ id: keyIds[1] });
+});
+
 test('suspended login shows an account message while other login failures stay generic', async ({ page }) => {
   let error = 'ACCOUNT_SUSPENDED';
   await page.context().route('http://127.0.0.1:3001/auth/login?ui=1', route => route.fulfill({

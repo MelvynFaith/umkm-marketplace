@@ -11,6 +11,7 @@ Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. S
 - Query `myShop` memerlukan seller dengan scope `write:catalog` dan mengembalikan toko milik subject token, termasuk jika toko belum memiliki produk. Query mengembalikan `null` bila seller belum memiliki toko.
 - Query `myProducts` memerlukan seller dengan scope `write:catalog` dan memfilter produk berdasarkan pemilik toko di penyimpanan sebelum pagination. Parameter pemilik tidak diterima dari klien.
 - Mutation `createShop(input)` memerlukan seller dengan scope `write:catalog`, mengambil pemilik dari subject token, memangkas nama, dan menolak toko kedua untuk seller yang sama.
+- Mutation `updateMyShop(input)` mengubah nama toko berdasarkan pemilik dari token; pemanggil tidak dapat memilih atau mengubah toko milik seller lain.
 - Mutation `createProduct(input)` memerlukan pemilik toko dengan scope `write:catalog`; harga/stok berupa integer nonnegatif dan atribut produk mengikuti kategori FOOD atau CLOTHING.
 - Mutation `deleteProduct(id)` melakukan soft delete, menyembunyikan produk dari query publik, dan menolak penghapusan selama ada reservasi `ACTIVE`.
 - Mutation `updateProduct(input)` memerlukan seller, scope write:catalog, dan userId pemilik toko dari penyimpanan. Header shop/role dari klien tidak menjadi otoritas.
@@ -51,6 +52,16 @@ mutation {
 }
 ```
 
+Seller dapat memperbarui nama toko yang terikat ke subject token:
+
+```graphql
+mutation {
+  updateMyShop(input: { name: "Kedai Baru Diperbarui" }) {
+    id name
+  }
+}
+```
+
 ```graphql
 mutation {
   createProduct(input: {
@@ -74,6 +85,8 @@ mutation {
 ```
 
 Admin key management requires a JWT with role `admin`. Keep the returned key securely; it is displayed only once.
+
+Admin can manage keys in the frontend at `/#/admin` after signing in. The page supports issuing a key for a shop, rotating by key ID, and revoking by key ID. The key ID is shown in the form after issue or rotation; Catalog has no key-list query, so keep the ID separately if it must be managed after the browser session ends. The raw key is held only in the page's memory, is not written to browser storage, and should be copied to a secure store before dismissing its one-time display. If a key is lost, rotate it.
 
 ```graphql
 mutation IssuePartnerKey($input: IssuePartnerKeyInput!) {
@@ -131,7 +144,7 @@ PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}` sebagai 
 
 ## Batas Tahap Ini
 
-FR-CAT-01 mendukung pembuatan satu toko per seller; pembaruan detail toko belum tersedia. FR-CAT-02 mendukung pembuatan, update, dan soft delete produk; riwayat reservasi tetap utuh dan produk dengan reservasi aktif tidak dapat dihapus. Order belum terhubung ke operasi reservasi. Worker Catalog menyediakan endpoint internal reserve/commit/release dan Cron expiry; service binding serta pengujian deployment tetap perlu dilakukan. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
+FR-CAT-01 mendukung pembuatan satu toko per seller, pencarian toko milik seller, dan perubahan nama toko; deskripsi toko belum disimpan Catalog. FR-CAT-02 mendukung pembuatan, update, dan soft delete produk; riwayat reservasi tetap utuh dan produk dengan reservasi aktif tidak dapat dihapus. Order memanggil Catalog lewat service binding untuk reserve/release; pemanggilan commit setelah pembayaran belum terhubung. Worker Catalog menyediakan endpoint internal reserve/commit/release dan Cron expiry. Pengujian end-to-end pada deployment tetap perlu dilakukan. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
 
 ## Data contoh tambahan
 

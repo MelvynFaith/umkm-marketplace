@@ -51,6 +51,7 @@ export type ReservationActionResult =
 export interface CatalogStore {
   createShop(id: string, name: string, ownerUserId: string): Promise<Shop | null>;
   shopByOwner(ownerUserId: string): Promise<Shop | null>;
+  updateShopByOwner(ownerUserId: string, name: string): Promise<Shop | null>;
   createProduct(id: string, ownerUserId: string, input: ProductInput): Promise<Product | null>;
   deleteProduct(id: string, ownerUserId: string): Promise<DeleteProductResult>;
   findPartnerKeyByHash(hash: string): Promise<StoredPartnerKey | null>;
