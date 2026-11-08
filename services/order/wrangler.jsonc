@@ -15,5 +15,19 @@
   "services": [
     { "binding": "AUTH", "service": "umkm-auth" },
     { "binding": "CATALOG", "service": "umkm-catalog" }
-  ]
+  ],
+  // ADR-0006: Order publishes to order-events (consumed by Payment) and consumes payment-events.
+  "queues": {
+    "producers": [{ "queue": "order-events", "binding": "ORDER_EVENTS" }],
+    "consumers": [{
+      "queue": "payment-events",
+      "max_batch_size": 10,
+      "max_batch_timeout": 5,
+      "max_retries": 5,
+      "retry_delay": 30,
+      "dead_letter_queue": "payment-events-dlq"
+    }]
+  },
+  // Outbox relay, expiry at commitDeadline, auto-complete and outbox cleanup.
+  "triggers": { "crons": ["* * * * *"] }
 }
