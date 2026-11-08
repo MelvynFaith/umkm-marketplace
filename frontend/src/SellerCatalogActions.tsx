@@ -15,6 +15,7 @@ export function SellerCatalogActions({
 }) {
   const [knownShop, setKnownShop] = useState<Shop | null>(() => products[0]?.shop ?? null);
   const [shopName, setShopName] = useState("");
+  const [updatedShopName, setUpdatedShopName] = useState("");
   const [category, setCategory] = useState<Category>("FOOD");
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
@@ -22,15 +23,17 @@ export function SellerCatalogActions({
   const [attribute, setAttribute] = useState("");
   const [creatingShop, setCreatingShop] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
+  const [updatingShop, setUpdatingShop] = useState(false);
   const [productFormOpen, setProductFormOpen] = useState(false);
+  const [shopFormOpen, setShopFormOpen] = useState(false);
   const [shopLoaded, setShopLoaded] = useState(Boolean(products[0]));
   const [loadingShop, setLoadingShop] = useState(false);
   const [shopLookupError, setShopLookupError] = useState(false);
   const [shopLookupAttempt, setShopLookupAttempt] = useState(0);
   const [error, setError] = useState("");
   const [shopConflict, setShopConflict] = useState(false);
-  const shop = products[0]?.shop ?? knownShop;
-  const busy = creatingShop || creatingProduct;
+  const shop = knownShop ?? products[0]?.shop ?? null;
+  const busy = creatingShop || creatingProduct || updatingShop;
 
   useEffect(() => {
     let active = true;
@@ -88,6 +91,27 @@ export function SellerCatalogActions({
       if (conflict) setShopLookupAttempt((attempt) => attempt + 1);
     } finally {
       setCreatingShop(false);
+    }
+  }
+
+  async function updateShop(event: FormEvent) {
+    event.preventDefault();
+    if (!shop || updatingShop) return;
+    setUpdatingShop(true);
+    setError("");
+    try {
+      const data = await graphql<{ updateMyShop: Shop }>(
+        "mutation UpdateMyShop($input: UpdateMyShopInput!) { updateMyShop(input: $input) { id name } }",
+        { input: { name: updatedShopName.trim() } },
+        token,
+      );
+      setKnownShop(data.updateMyShop);
+      setUpdatedShopName(data.updateMyShop.name);
+      setShopFormOpen(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Nama toko belum dapat diperbarui.");
+    } finally {
+      setUpdatingShop(false);
     }
   }
 
@@ -184,6 +208,34 @@ export function SellerCatalogActions({
           <p className="seller-action-description">
             Produk baru akan ditambahkan ke toko ini.
           </p>
+          {!shopFormOpen ? (
+            <button
+              className="button outline"
+              type="button"
+              onClick={() => { setError(""); setUpdatedShopName(shop.name); setShopFormOpen(true); }}
+            >
+              Ubah nama toko
+            </button>
+          ) : (
+            <form className="seller-action-form" onSubmit={updateShop}>
+              <label>
+                Nama toko
+                <input
+                  value={updatedShopName}
+                  onChange={(event) => setUpdatedShopName(event.target.value)}
+                  maxLength={120}
+                  required
+                  disabled={busy}
+                />
+              </label>
+              <button className="button" type="submit" disabled={busy || !updatedShopName.trim()}>
+                {updatingShop ? "Menyimpan…" : "Simpan nama toko"}
+              </button>
+              <button className="button outline" type="button" disabled={busy} onClick={() => setShopFormOpen(false)}>
+                Batal
+              </button>
+            </form>
+          )}
           {!productFormOpen ? (
             <button
               className="button"

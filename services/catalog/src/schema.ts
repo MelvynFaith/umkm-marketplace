@@ -59,6 +59,7 @@ input UpdateProductInput {
 }
 
 input CreateShopInput { name: String! }
+input UpdateMyShopInput { name: String! }
 
 input CreateProductInput {
   shopId: ID!
@@ -83,6 +84,7 @@ type Query {
 
 type Mutation {
   createShop(input: CreateShopInput!): Shop!
+  updateMyShop(input: UpdateMyShopInput!): Shop!
   createProduct(input: CreateProductInput!): Product!
   deleteProduct(id: ID!): Boolean!
   updateProduct(input: UpdateProductInput!): Product!

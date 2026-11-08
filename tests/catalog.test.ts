@@ -75,6 +75,28 @@ test('FR-CAT-01: createShop requires seller scope, trims names and enforces one 
   }
 });
 
+test('FR-CAT-01, NFR-SEC-03: seller can rename only their own shop and invalid or missing shops are rejected', async () => {
+  const api = client();
+  const update = 'mutation UpdateMyShop($input:UpdateMyShopInput!){updateMyShop(input:$input){id name}}';
+  assert.equal((await api.gql(update, undefined, { input: { name: 'Nama Baru' } })).body.errors[0].extensions.code, 'UNAUTHENTICATED');
+  for (const identity of [buyer, { ...seller, scope: 'read:catalog' }, { ...seller, role: 'admin' as const }]) {
+    const result = await api.gql(update, await issueToken(identity, env), { input: { name: 'Nama Baru' } });
+    assert.equal(result.body.errors[0].extensions.code, 'FORBIDDEN');
+  }
+  const owner = await issueToken(seller, env);
+  for (const name of ['', '   ', 'x'.repeat(121)]) {
+    assert.equal((await api.gql(update, owner, { input: { name } })).body.errors[0].extensions.code, 'BAD_USER_INPUT');
+  }
+  const renamed = await api.gql(update, owner, { input: { name: '  Kedai Rumpun Baru  ' } });
+  assert.equal(renamed.body.data.updateMyShop.name, 'Kedai Rumpun Baru');
+  assert.deepEqual((await api.gql('{ myShop { id name } }', owner)).body.data.myShop, {
+    id: 'shop-d',
+    name: 'Kedai Rumpun Baru',
+  });
+  const sellerWithoutShop = await issueToken({ ...seller, sub: 'seller:without-shop' }, env);
+  assert.equal((await api.gql(update, sellerWithoutShop, { input: { name: 'Tidak Ada' } })).body.errors[0].extensions.code, 'NOT_FOUND');
+});
+
 test('FR-CAT-01, NFR-SEC-03: myShop recovers an empty owned shop and rejects non-sellers', async () => {
   const store = createMemoryStore();
   const api = client(env, createCatalogApp({ store }));

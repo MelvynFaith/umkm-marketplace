@@ -209,6 +209,10 @@ test("FR-UI-03: seller can create a shop, add a product, and delete it through C
   await page.getByLabel("Nama toko", { exact: true }).fill("Toko Siklus UI");
   await page.getByRole("button", { name: "Buat toko", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Toko Siklus UI" })).toBeVisible();
+  await page.getByRole("button", { name: "Ubah nama toko", exact: true }).click();
+  await page.getByLabel("Nama toko", { exact: true }).fill("Toko Siklus UI Diperbarui");
+  await page.getByRole("button", { name: "Simpan nama toko", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Toko Siklus UI Diperbarui" })).toBeVisible();
 
   await page.getByRole("button", { name: "Tambah produk", exact: true }).click();
   await page.getByLabel("Nama produk baru").fill("Produk Siklus UI");

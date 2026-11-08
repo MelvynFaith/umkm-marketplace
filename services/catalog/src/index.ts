@@ -89,6 +89,15 @@ const schema = createSchema<Context>({
         if (!shop) return fail('CONFLICT', 'Seller sudah memiliki toko');
         return shop;
       },
+      async updateMyShop(_parent, { input }: { input: { name: string } }, ctx) {
+        if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
+        if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
+        const name = input.name.trim();
+        if (!name || name.length > 120) return fail('BAD_USER_INPUT', 'Nama toko harus 1 sampai 120 karakter');
+        const shop = await ctx.store.updateShopByOwner(ctx.identity.sub, name);
+        if (!shop) return fail('NOT_FOUND', 'Toko tidak ditemukan');
+        return shop;
+      },
       async createProduct(_parent, { input }: { input: {
         shopId: string; category: Product['category']; name: string; price: number; onHand: number;
         expiryDate?: string | null; size?: string | null;
