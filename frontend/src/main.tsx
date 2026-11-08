@@ -22,6 +22,8 @@ import { AccountMenu, AccountProfile, roleLabel, useAccountProfile } from "./Acc
 import { SellerApplication, AdminApplications } from './onboarding';
 import { SellerCatalogActions, SellerDeleteProductButton } from "./SellerCatalogActions";
 import { HeroCarousel } from "./HeroCarousel";
+import { BuyBox, OrderDetail, OrderList } from "./Orders";
+import type { Session } from "./auth";
 import "./styles.css";
 
 function Icon({
@@ -428,7 +430,7 @@ function Catalog({
   );
 }
 
-function Detail({ id, editLink }: { id: string; editLink: boolean }) {
+function Detail({ id, editLink, session }: { id: string; editLink: boolean; session: Session | null }) {
   const imageDialog = useRef<HTMLDialogElement>(null);
   const [product, setProduct] = useState<Product | null>(null),
     [loading, setLoading] = useState(true),
@@ -495,6 +497,7 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
             <button className="detail-shop" onClick={() => document.getElementById('informasi-toko')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icon name="bag" size={18} />{product.shop.name}<Icon name="arrow" size={14} /></button>
             <div className="detail-price-panel"><span>Harga produk</span><p className="detail-price">{rupiah(product.price)}</p></div>
             <span className={`availability ${product.available === 0 ? "sold-out" : ""}`}><Icon name={product.available ? "check" : "box"} size={16} />{product.available ? `Tersedia ${product.available} produk` : "Stok habis"}</span>
+            <BuyBox key={product.id} productId={product.id} available={product.available} session={session} />
             <div className="detail-actions">
               <a href="#/" className="button outline">Kembali ke katalog <Icon name="arrow" size={16} /></a>
               {editLink && <a className="text-link seller-detail-link" href="#/seller">Kelola produk toko saya <Icon name="arrow" size={16} /></a>}
@@ -1092,7 +1095,7 @@ function App() {
   useEffect(() => { if (categoryRoute) { setSearch(""); setDraftSearch(""); } }, [categoryRoute]);
   const seller = auth.session?.role === "seller";
   useEffect(() => {
-    document.title = `${route === "/profil" ? "Profil Saya" : route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · ZENTA`;
+    document.title = `${route === "/profil" ? "Profil Saya" : route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : route.startsWith("/pesanan") ? "Pesanan" : "Katalog Produk"} · ZENTA`;
   }, [route]);
   function submitSearch(e: FormEvent) {
     e.preventDefault();
@@ -1176,6 +1179,7 @@ function App() {
               Toko Saya
             </a>
           )}
+          {(auth.session?.role === 'buyer' || seller) && <a href="#/pesanan" className={route.startsWith('/pesanan') ? 'active' : ''}>{seller ? 'Pesanan Masuk' : 'Pesanan Saya'}</a>}
           {auth.session && auth.session.role !== 'admin' && <a href="#/pengajuan-seller" className={route === '/pengajuan-seller' ? 'active' : ''}>Pengajuan Seller</a>}
           {auth.session?.role === 'admin' && <a href="#/admin" className={route === '/admin' ? 'active' : ''}>Administrasi</a>}
           <span>Kenali karya. Dukung usaha lokal.</span>
@@ -1239,8 +1243,13 @@ function App() {
           ) : (
             <Seller key={auth.session.sub} token={auth.session.token} />
           )
+        ) : route === "/pesanan" || /^\/pesanan\/[^/]+$/.test(route) ? (
+          !auth.session ? <EmptyState title="Masuk untuk melihat pesanan" action={<a className="button" href="#/masuk">Masuk dengan Google</a>}>Pesanan hanya dapat dilihat oleh pembeli dan toko yang bersangkutan.</EmptyState>
+          : auth.session.role !== 'buyer' && !seller ? <EmptyState title="Halaman pesanan untuk pembeli dan seller">Akun ini tidak memiliki pesanan.</EmptyState>
+          : route === "/pesanan" ? <OrderList key={auth.session.sub} session={auth.session} />
+          : <OrderDetail key={route} id={route.slice("/pesanan/".length)} session={auth.session} />
         ) : /^\/produk\/[^/]+$/.test(route) ? (
-          <Detail id={decodeProductId(route)} editLink={seller} />
+          <Detail id={decodeProductId(route)} editLink={seller} session={auth.session} />
         ) : (
           <EmptyState
             title="Halaman tidak ditemukan"

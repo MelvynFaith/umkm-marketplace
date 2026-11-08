@@ -5,9 +5,10 @@ import { AdminConfirmation, request, message } from './onboarding-shared';
 export function ReactivationForm({ ticket, onClose }: { ticket: string; onClose: () => void }) {
   const [open,setOpen] = useState(false), [busy,setBusy] = useState(false), [sent,setSent] = useState(false);
   const [reason,setReason] = useState(''), [error,setError] = useState('');
-  useEffect(() => { setOpen(false); setSent(false); setReason(''); setError(''); }, [ticket]);
+  const [reviewed,setReviewed] = useState(false);
+  useEffect(() => { setOpen(false); setSent(false); setReason(''); setError(''); setReviewed(false); }, [ticket]);
   async function submit(event: FormEvent) {
-    event.preventDefault(); if (busy) return;
+    event.preventDefault(); if (busy || reviewed) return;
     setBusy(true); setError('');
     try {
       const response = await fetch(authOrigin + '/auth/reactivation-requests', {
@@ -15,6 +16,7 @@ export function ReactivationForm({ ticket, onClose }: { ticket: string; onClose:
         cache:'no-store',signal:AbortSignal.timeout(15000),
       });
       const result = await response.json().catch(() => null);
+      if (response.status === 409 && result?.error?.code === 'REQUEST_REVIEWED') setReviewed(true);
       if (!response.ok) throw new Error(result?.error?.message || 'Permohonan belum terkirim. Coba lagi.');
       setSent(true);
     } catch (e) { setError(e instanceof Error ? e.message : 'Koneksi terputus. Coba lagi.'); }
@@ -27,7 +29,7 @@ export function ReactivationForm({ ticket, onClose }: { ticket: string; onClose:
       <label>Alasan permohonan<textarea required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} disabled={busy} /></label>
       {error && <p role="alert">{error}</p>}
     </div>
-    <div className="login-notification-actions">{closeButton}<button className="button" disabled={busy || !reason.trim()}>{busy ? 'Mengirim…' : 'Kirim permohonan'}</button></div>
+    <div className="login-notification-actions">{closeButton}<button className="button" disabled={busy || reviewed || !reason.trim()}>{busy ? 'Mengirim…' : 'Kirim permohonan'}</button></div>
   </form> : <div className="login-notification-actions">{closeButton}<button type="button" className="button" onClick={()=>setOpen(true)}>Ajukan Aktivasi</button></div>;
 }
 

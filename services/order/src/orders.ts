@@ -18,6 +18,9 @@ export type Claim =
 export interface Page { orders: OrderRecord[]; nextCursor: string | null }
 // Why an unpaid order ended. EXPIRED is a status of its own; the other two end in CANCELLED.
 export type EndReason = 'BUYER_CANCELLED' | 'PAYMENT_FAILED' | 'EXPIRED';
+// A consumed event. Recording it in the same transaction as its effect makes a redelivery a no-op (NFR-REL-05).
+export interface InboxEntry { consumer: string; eventId: string }
+export interface OutboxRow { eventId: string; payload: unknown }
 
 // A claim is held this long; a worker that dies mid-checkout frees the key for a retry after it.
 const leaseSeconds = 30;
@@ -41,6 +44,14 @@ async function move(tx: Query, id: string, from: OrderStatus, to: OrderStatus, e
   const rows = (await tx.query(`UPDATE order_orders SET status = $3, updated_at = now(), version = version + 1${extraSet}
     WHERE id = $1 AND status = $2 RETURNING version, reservation_id AS "reservationId"`, [id, from, to, ...values])).rows;
   return rows[0] as { version: number; reservationId: string } | undefined;
+}
+
+// False when this event was already processed; the caller then skips its effect.
+async function claimInbox(tx: Query, inbox: InboxEntry | undefined): Promise<boolean> {
+  if (!inbox) return true;
+  const rows = (await tx.query(`INSERT INTO order_inbox(consumer_name, event_id) VALUES($1, $2) ON CONFLICT DO NOTHING RETURNING event_id`,
+    [inbox.consumer, inbox.eventId])).rows;
+  return rows.length === 1;
 }
 
 export function createOrders(db: Database) {
@@ -104,8 +115,9 @@ export function createOrders(db: Database) {
       });
     },
     // Ends an unpaid order after Catalog released its stock, and records order.cancelled in the outbox.
-    async end(id: string, reason: EndReason, correlationId: string): Promise<boolean> {
+    async end(id: string, reason: EndReason, correlationId: string, inbox?: InboxEntry): Promise<boolean> {
       return db.transaction(async tx => {
+        if (!await claimInbox(tx, inbox)) return false;
         const moved = reason === 'EXPIRED'
           ? await move(tx, id, 'PENDING_PAYMENT', 'EXPIRED')
           : await move(tx, id, 'PENDING_PAYMENT', 'CANCELLED', ', cancelled_at = now(), cancellation_reason = $4', [reason]);
@@ -120,6 +132,33 @@ export function createOrders(db: Database) {
         return true;
       });
     },
+    async pay(id: string, paidAt: string, inbox: InboxEntry): Promise<boolean> {
+      return db.transaction(async tx => await claimInbox(tx, inbox) && !!await move(tx, id, 'PENDING_PAYMENT', 'PAID', ', paid_at = $4', [paidAt]));
+    },
+    // ADR-0006: a payment or stock state that Order cannot settle by itself; an operator follows up.
+    async flag(id: string, inbox?: InboxEntry): Promise<void> {
+      await db.transaction(async tx => {
+        if (await claimInbox(tx, inbox)) await tx.query(`UPDATE order_orders SET requires_reconciliation = true, updated_at = now() WHERE id = $1`, [id]);
+      });
+    },
+    remember: async (inbox: InboxEntry) => { await claimInbox(db, inbox); },
+    processed: async (inbox: InboxEntry) => (await db.query(`SELECT 1 FROM order_inbox WHERE consumer_name = $1 AND event_id = $2`,
+      [inbox.consumer, inbox.eventId])).rows.length === 1,
+    async expirable(limit: number): Promise<OrderRecord[]> {
+      const rows = (await db.query(`SELECT ${orderColumns} FROM order_orders WHERE status = 'PENDING_PAYMENT' AND commit_deadline < now()
+        AND NOT requires_reconciliation ORDER BY commit_deadline LIMIT $1`, [limit])).rows;
+      return withItems(db, rows);
+    },
+    // ADR-0009: a shipped order the buyer never confirmed completes 3 days after shipping.
+    autoComplete: async () => (await db.query(`UPDATE order_orders SET status = 'COMPLETED', completed_at = now(), updated_at = now(), version = version + 1
+      WHERE status = 'SHIPPED' AND shipped_at < now() - interval '3 days' RETURNING id`)).rows.length,
+    unsent: async (options: { olderThanSeconds: number; limit: number; aggregateId?: string }): Promise<OutboxRow[]> => (await db.query(
+      `SELECT event_id AS "eventId", payload FROM order_outbox WHERE sent_at IS NULL AND created_at <= now() - make_interval(secs => $1)
+        AND ($2::uuid IS NULL OR aggregate_id = $2::uuid) ORDER BY created_at LIMIT $3`,
+      [options.olderThanSeconds, options.aggregateId ?? null, options.limit])).rows,
+    markSent: async (eventId: string) => { await db.query(`UPDATE order_outbox SET sent_at = now() WHERE event_id = $1 AND sent_at IS NULL`, [eventId]); },
+    // ADR-0006: sent rows are kept 7 days for tracing, then removed.
+    cleanOutbox: async () => (await db.query(`DELETE FROM order_outbox WHERE sent_at < now() - interval '7 days' RETURNING event_id`)).rows.length,
     ship: async (id: string) => !!await move(db, id, 'PAID', 'SHIPPED', ', shipped_at = now()'),
     complete: async (id: string) => !!await move(db, id, 'SHIPPED', 'COMPLETED', ', completed_at = now()'),
     async get(id: string): Promise<OrderRecord | undefined> {
