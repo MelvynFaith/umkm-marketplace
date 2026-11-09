@@ -1,0 +1,64 @@
+# Ruang lingkup: model pembatalan terisolasi, tidak menjalankan aplikasi Reservasi Klinik.
+
+TAP version 13
+# Subtest: WB-01 Akses reservasi ditolak
+ok 1 - WB-01 Akses reservasi ditolak
+  ---
+  duration_ms: 1.8764
+  type: 'test'
+  ...
+# Subtest: WB-02 Dokter tidak boleh membatalkan
+ok 2 - WB-02 Dokter tidak boleh membatalkan
+  ---
+  duration_ms: 0.1082
+  type: 'test'
+  ...
+# Subtest: WB-03 Reservasi sudah batal
+ok 3 - WB-03 Reservasi sudah batal
+  ---
+  duration_ms: 0.0838
+  type: 'test'
+  ...
+# Subtest: WB-04 Admin boleh membatalkan
+ok 4 - WB-04 Admin boleh membatalkan
+  ---
+  duration_ms: 0.0845
+  type: 'test'
+  ...
+# Subtest: WB-05 Pasien pada 59 menit 59 detik
+ok 5 - WB-05 Pasien pada 59 menit 59 detik
+  ---
+  duration_ms: 0.0989
+  type: 'test'
+  ...
+# Subtest: WB-06 Pasien tepat 60 menit
+ok 6 - WB-06 Pasien tepat 60 menit
+  ---
+  duration_ms: 0.0688
+  type: 'test'
+  ...
+# Subtest: WB-07 Pasien lebih dari 60 menit
+ok 7 - WB-07 Pasien lebih dari 60 menit
+  ---
+  duration_ms: 0.1075
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 161.878
+# start of coverage report
+# ----------------------------------------------------------------------
+# file                  | line % | branch % | funcs % | uncovered lines
+# ----------------------------------------------------------------------
+# white_box             |        |          |         |
+#  model_pembatalan.mjs | 100.00 |   100.00 |  100.00 |
+# ----------------------------------------------------------------------
+# all files             | 100.00 |   100.00 |  100.00 |
+# ----------------------------------------------------------------------
+# end of coverage report

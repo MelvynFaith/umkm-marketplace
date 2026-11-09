@@ -38,6 +38,10 @@ Batasan arsitektur minimal yang juga berlaku untuk Kelompok C: minimal 2 service
 | Bug report (di issue tracker Kelompok C) | | Sesi 13 sampai 14 | 20% |
 | Retest dan verifikasi | | Sesi 14 | 10% |
 
+## Paket Minggu 11
+
+[Paket pengujian Reservasi Klinik](minggu-11/README.md) memuat rancangan, skenario, kasus, dan otomasi lokal. Rancangan teknis menunggu pencocokan dengan catatan wawancara. Kasus sistem masih Not Run.
+
 ## Serah Terima dari Kelompok C untuk Eksekusi
 
 Butir berikut dibutuhkan saat eksekusi pengujian (sesi 12 dan sesudahnya), bukan untuk menyusun rancangan test plan:
