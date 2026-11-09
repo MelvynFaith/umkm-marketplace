@@ -59,7 +59,11 @@ function Failure({ error }: { error: unknown }) {
 export function BuyBox({ productId, available, session }: { productId: string; available: number; session: Session | null }) {
   const [quantity, setQuantity] = useState(1), [pending, setPending] = useState(false), [error, setError] = useState<unknown>(null);
   const key = useRef(crypto.randomUUID());
-  if (!session) return <a className="button buy-button" href="#/masuk">Masuk untuk membeli</a>;
+  if (!session) return (
+    <div className="buy-box">
+      <a className="button buy-button" href="#/masuk">Masuk untuk membeli</a>
+    </div>
+  );
   if (session.role !== "buyer" || available < 1) return null;
   const max = Math.min(available, 100);
   async function buy() {

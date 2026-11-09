@@ -807,7 +807,6 @@ select {
 }
 .seller-detail-link {
   display: flex;
-  margin-top: 20px;
 }
 .login-layout {
   display: grid;
@@ -2043,7 +2042,8 @@ select {
 .login-notification > .reactivation-result { margin: 0; padding: 0 26px 24px; color: #176638; }
 
 /* Orders (FR-UI-04) */
-.buy-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0 4px; }
+.buy-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 16px; }
+.buy-box + .detail-actions { margin-top: 16px; }
 .buy-box label { display: grid; gap: 6px; font-weight: 600; color: var(--muted); }
 .buy-box input { width: 90px; padding: 10px; border: 1px solid #bbb; border-radius: 6px; }
 .buy-button { min-width: 180px; justify-content: center; }
