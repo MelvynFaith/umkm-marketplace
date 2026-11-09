@@ -1,6 +1,6 @@
 # Catalog Service - Fondasi Sesi 08
 
-Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak REST reservasi internal dan sinkronisasi stok partner berada di [internal-openapi.yaml](internal-openapi.yaml). Skenario runnable tersedia pada [koleksi Postman Catalog Lifecycle](../../postman/catalog-lifecycle.postman_collection.json) dan dijalankan bersama koleksi sesi 08 lewat `npm run postman:test`.
+Stack: TypeScript, Hono, GraphQL Yoga, DataLoader, dan Neon serverless driver. SDL publik berada di [schema.graphql](schema.graphql); file itu diperiksa kesamaannya dengan SDL pada runtime melalui test. Kontrak REST reservasi internal dan sinkronisasi stok partner berada di [internal-openapi.yaml](internal-openapi.yaml). Skenario runnable tersedia pada [koleksi Postman Catalog Lifecycle](../../postman/catalog-lifecycle.postman_collection.json) dan dijalankan bersama koleksi sesi 08 lewat `npm run postman:test`. `npm test` juga menjalankan [tes integrasi Catalog langsung](../../tests/catalog-live-integration.test.ts): client Catalog milik Order memanggil Worker Catalog nyata dengan penyimpanan memory; hanya penerbit token Client Credentials yang disediakan fixture test.
 
 ## Perilaku yang Sudah Diimplementasikan
 
