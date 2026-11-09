@@ -11,7 +11,7 @@ export interface Application {
 export interface Query { query(sql: string, values?: any[]): Promise<{ rows: any[] }> }
 export interface Database extends Query { transaction<T>(work: (tx: Query) => Promise<T>): Promise<T>; close(): Promise<void> }
 export class AccountError extends Error {
-  constructor(readonly status: 400 | 403 | 404 | 409 | 503, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: 400 | 403 | 404 | 409 | 503, readonly code: string, message: string, readonly userId?: string) { super(message); }
 }
 const denied = () => new AccountError(403, 'FORBIDDEN', 'Akun atau izin tidak sesuai');
 const conflict = () => new AccountError(409, 'CONFLICT', 'Status sudah berubah atau operasi tidak diizinkan');
@@ -63,6 +63,40 @@ export function createAccounts(db: Database) {
     return user;
   }
   return {
+    requestReactivation(userId: string, ticketId: string, reason: string) {
+      return transaction(async tx => {
+        const user = (await tx.query('SELECT status FROM auth_users WHERE id=$1', [userId])).rows[0];
+        if (user?.status !== 'SUSPENDED') throw conflict();
+        const pending = (await tx.query("SELECT id,status FROM auth_reactivation_requests WHERE user_id=$1 AND status='PENDING'", [userId])).rows[0];
+        if (pending) return pending;
+        const recent = (await tx.query("SELECT id FROM auth_reactivation_requests WHERE user_id=$1 AND (ticket_id=$2 OR reviewed_at > now()-interval '24 hours') LIMIT 1", [userId, ticketId])).rows[0];
+        if (recent) throw new AccountError(409, 'REQUEST_REVIEWED', 'Permohonan sudah ditinjau. Pengajuan baru dapat dibuat 24 jam setelah peninjauan.');
+        return (await tx.query('INSERT INTO auth_reactivation_requests(user_id,ticket_id,reason) VALUES($1,$2,$3) RETURNING id,status', [userId,ticketId,reason])).rows[0];
+      });
+    },
+    reactivations(adminId: string, after?: string) {
+      return transaction(async tx => {
+        await actor(tx, adminId, ['admin']);
+        const rows = (await tx.query(`SELECT r.id,r.user_id AS "userId",r.reason,r.status,r.created_at AS "createdAt",u.email,u.display_name AS "displayName"
+          FROM auth_reactivation_requests r JOIN auth_users u ON u.id=r.user_id
+          WHERE r.status='PENDING' AND ($1::uuid IS NULL OR r.id > $1::uuid) ORDER BY r.id LIMIT 21`, [after ?? null])).rows;
+        return { items: rows.slice(0,20), nextCursor: rows.length > 20 ? rows[19].id : null };
+      });
+    },
+    reviewReactivation(adminId: string, id: string, approved: boolean, reason: string | null) {
+      return transaction(async tx => {
+        await actor(tx, adminId, ['admin']);
+        const row = (await tx.query("SELECT user_id FROM auth_reactivation_requests WHERE id=$1 AND status='PENDING'", [id])).rows[0];
+        if (!row) throw conflict();
+        if (row.user_id === adminId) throw denied();
+        if (approved) {
+          const user = (await tx.query("UPDATE auth_users SET status='ACTIVE',updated_at=now() WHERE id=$1 AND status='SUSPENDED' RETURNING id", [row.user_id])).rows[0];
+          if (!user) throw conflict();
+        }
+        return (await tx.query(`UPDATE auth_reactivation_requests SET status=$2,reviewed_at=now(),reviewed_by=$3,review_reason=$4 WHERE id=$1 RETURNING id,status`,
+          [id,approved ? 'APPROVED' : 'REJECTED',adminId,reason])).rows[0];
+      });
+    },
     users(adminId: string, filters: UserFilters, limit: number, after?: string) {
       return transaction(async tx => {
         await actor(tx, adminId, ['admin']);
@@ -87,7 +121,7 @@ export function createAccounts(db: Database) {
     login(profile: { subject: string; email: string; name: string }, admins: string[]) {
       return transaction(async tx => {
         const previous = (await tx.query('SELECT id, role, status FROM auth_users WHERE google_sub=$1', [profile.subject])).rows[0] as UserAccess | undefined;
-        if (previous?.status === 'SUSPENDED') throw new AccountError(403, 'ACCOUNT_SUSPENDED', 'Akun Anda sedang ditangguhkan. Hubungi admin.');
+        if (previous?.status === 'SUSPENDED') throw new AccountError(403, 'ACCOUNT_SUSPENDED', 'Akun Anda sedang ditangguhkan. Hubungi admin.', previous.id);
         const result = await tx.query(`INSERT INTO auth_users(id,google_sub,email,display_name,role)
           VALUES($1,$2,$3,$4,$5) ON CONFLICT(google_sub) DO UPDATE SET
           email=EXCLUDED.email, display_name=EXCLUDED.display_name, updated_at=now() RETURNING id,role,status`,
@@ -142,6 +176,7 @@ export function createAccounts(db: Database) {
         const user = (await tx.query('SELECT id,role,status FROM auth_users WHERE id=$1', [id])).rows[0] as UserAccess | undefined;
         if (!user) throw new AccountError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan');
         if (user.status !== 'SUSPENDED') throw conflict();
+        await tx.query("UPDATE auth_reactivation_requests SET status='APPROVED',reviewed_at=now(),reviewed_by=$2 WHERE user_id=$1 AND status='PENDING'", [id, adminId]);
         return (await tx.query("UPDATE auth_users SET status='ACTIVE',updated_at=now() WHERE id=$1 AND status='SUSPENDED' RETURNING id,role,status", [id])).rows[0] as UserAccess;
       });
     },

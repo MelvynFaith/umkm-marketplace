@@ -1,3 +1,4 @@
+import { migrationChecksumMatches } from './auth-migration-checksum.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { parseEnv } from 'node:util';
@@ -49,7 +50,7 @@ async function main() {
         const sql = await readFile(`${directory}/${name}`, 'utf8');
         const hash = createHash('sha256').update(sql).digest('hex');
         const old = (await client.query('SELECT sha256 FROM auth_schema_migrations WHERE name=$1', [name])).rows[0];
-        if (old && old.sha256 !== hash) throw new Error('MIGRATION_CHECKSUM_CHANGED');
+        if (old && !migrationChecksumMatches(sql, old.sha256)) throw new Error('MIGRATION_CHECKSUM_CHANGED');
         if (!old) { await client.query(sql); await client.query('INSERT INTO auth_schema_migrations(name,sha256) VALUES($1,$2)', [name, hash]); }
       }
     } else {

@@ -16,6 +16,10 @@ order.vars = { APP_ENV: 'production' };
 order.workers_dev = false;
 order.preview_urls = false;
 delete order.dev;
+// Health only: local bindings, queues and crons name local Workers and are not part of this deployment.
+delete order.services;
+delete order.queues;
+delete order.triggers;
 const preparedGateway = { ...gateway, services: gatewayServiceBindings(gateway.services, { orderHealth: order.name }) };
 await mkdir(directory, { recursive: true });
 const candidate = resolve(directory, 'gateway-order-health.wrangler.json');
