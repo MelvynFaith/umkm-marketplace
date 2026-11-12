@@ -8,7 +8,7 @@ Panduan ini untuk Kelompok E yang menguji Order Service lewat Gateway. Akses aku
 |---|---|
 | Route `/orders*` di Gateway production | Terpasang sejak 2026-11-12 setelah [PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54) di-deploy (Worker `umkm-order` lengkap, termasuk antrean event dan Cron per menit) |
 | Database Order | Neon `umkm_order` sudah dimigrasikan; Worker memakai role runtime dengan hak minimum |
-| Checkout, baca, cancel | Siap diuji. Smoke test online dengan buyer simulasi lulus untuk daftar, detail, checkout, replay idempotency, cancel dan pengembalian stok. Login Google asli belum diuji |
+| Checkout, baca, cancel | Siap diuji. Smoke test online dengan buyer simulasi lulus untuk daftar, detail, checkout, replay idempotency, cancel dan pengembalian stok. Bambang mengonfirmasi alur buyer asli berhasil; bukti screenshot belum dilampirkan |
 | Pembayaran sampai `PAID`, lalu ship dan complete | Menunggu deployment Payment. Tanpa Payment, order berhenti di `PENDING_PAYMENT` lalu menjadi `EXPIRED` |
 
 Perbarui tabel ini saat status berubah. Jangan menganggap health `200` sebagai bukti checkout berjalan.
