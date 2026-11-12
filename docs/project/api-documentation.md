@@ -4,16 +4,16 @@ Dokumentasi online memakai gateway sesi 09 di depan fondasi Auth/Catalog sesi 08
 
 ## Alamat
 
-- [Panduan API](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/)
-- [Swagger UI Auth](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/swagger/)
-- [Apollo Sandbox Catalog](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/apollo/)
-- [OpenAPI YAML](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/generated/openapi.yaml)
-- [OpenAPI JSON](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/generated/openapi.json)
-- [GraphQL SDL](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/generated/schema.graphql)
+- [Panduan API](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/)
+- [Swagger UI Auth](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/swagger/)
+- [Apollo Sandbox Catalog](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/apollo/)
+- [OpenAPI YAML](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/generated/openapi.yaml)
+- [OpenAPI JSON](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/generated/openapi.json)
+- [GraphQL SDL](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/generated/schema.graphql)
 
 ## Mencoba Swagger
 
-Alamat API online adalah `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev`. Root gateway memberi petunjuk JSON; `GET /graphql` memberi panduan Catalog dan `POST /graphql` menjalankan query/mutation. Health gateway adalah `/health`; health Auth melalui gateway adalah `/auth/health`, dan Catalog `/catalog/health`. URL langsung service lama telah ditutup. Health tidak membuktikan login Google atau koneksi Neon berhasil.
+Alamat API online adalah `https://umkm-gateway.bambangh31-umkm-d.workers.dev`. Root gateway memberi petunjuk JSON; `GET /graphql` memberi panduan Catalog dan `POST /graphql` menjalankan query/mutation. Health gateway adalah `/health`; health Auth melalui gateway adalah `/auth/health`, dan Catalog `/catalog/health`. URL langsung service lama telah ditutup. Health tidak membuktikan login Google atau koneksi Neon berhasil.
 
 1. Buka Swagger UI dan periksa server yang dipilih.
 2. Buka `GET /auth/health` atau `GET /.well-known/jwks.json` pada dokumentasi online. Mode lokal langsung sesi 08 tetap memakai `/health`.

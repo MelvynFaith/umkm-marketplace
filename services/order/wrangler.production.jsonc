@@ -8,8 +8,8 @@
   "preview_urls": false,
   "vars": { "APP_ENV": "production", "JWT_AUDIENCE": "umkm-api" },
   "services": [
-    { "binding": "AUTH", "service": "umkm-d-auth-sesi08" },
-    { "binding": "CATALOG", "service": "umkm-d-catalog-sesi08" }
+    { "binding": "AUTH", "service": "umkm-auth" },
+    { "binding": "CATALOG", "service": "umkm-catalog" }
   ],
   "queues": {
     "producers": [{ "queue": "order-events", "binding": "ORDER_EVENTS" }],

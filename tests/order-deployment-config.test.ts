@@ -22,7 +22,7 @@ test('Production Order config keeps the local queues and crons and targets the p
   assert.equal(config.workers_dev, false);
   assert.deepEqual(config.queues, local.queues);
   assert.deepEqual(config.triggers, local.triggers);
-  assert.deepEqual(config.services.map((s: { service: string }) => s.service), ['umkm-d-auth-sesi08', 'umkm-d-catalog-sesi08']);
+  assert.deepEqual(config.services.map((s: { service: string }) => s.service), ['umkm-auth', 'umkm-catalog']);
   assert.throws(() => orderWorkerConfig(template, { accountId: 'account' }, 'x'), /GATEWAY_PRODUCTION_STATE_REQUIRED/);
   assert.throws(() => orderWorkerConfig({ ...template, vars: { APP_ENV: 'development' } }, state, 'x'), /ORDER_TEMPLATE_INVALID/);
 });
