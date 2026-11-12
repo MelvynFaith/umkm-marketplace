@@ -71,6 +71,33 @@ async function login(page: Page, role: "buyer" | "seller") {
   await expect(page.getByLabel("Menu akun", { exact: true })).toBeVisible();
 }
 
+test("guest purchase link has its own row below stock on desktop and mobile", async ({ page }) => {
+  await page.goto("/#/produk/p-1");
+  const stock = page.locator(".detail-info .availability");
+  const buy = page.getByRole("link", { name: "Masuk untuk membeli" });
+  await expect(buy).toHaveAttribute("href", "#/masuk");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const stockBox = await stock.boundingBox();
+    const buyBox = await buy.boundingBox();
+    expect(buyBox!.y).toBeGreaterThanOrEqual(stockBox!.y + stockBox!.height + 12);
+    expect(Math.abs(buyBox!.x - stockBox!.x)).toBeLessThan(1);
+  }
+});
+
+test("seller actions align on the product detail page", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page, "seller");
+  await page.goto("/#/produk/p-1");
+  const catalog = page.getByRole("link", { name: "Kembali ke katalog" });
+  const manage = page.getByRole("link", { name: "Kelola produk toko saya" });
+  await expect(manage).toHaveAttribute("href", "#/seller");
+  const left = (await catalog.boundingBox())!;
+  const right = (await manage.boundingBox())!;
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(Math.abs(left.y + left.height / 2 - right.y - right.height / 2)).toBeLessThan(1);
+});
+
 test("a buyer buys from the product page, opens the Snap payment and can cancel the order", async ({ page }) => {
   await login(page, "buyer");
   await page.goto("/#/produk/p-1");
