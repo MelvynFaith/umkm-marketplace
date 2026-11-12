@@ -21,6 +21,7 @@
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
 | [Pemeriksaan sebelum publik](project/publication-checklist.md) | Langkah wajib sebelum repository dibuat public |
 | [report/](report/outline.md) | Kerangka laporan gabungan format jurnal |
+| [Desain individual Order](design/order-service.md) | Dokumen desain UAS untuk Order Service: protokol, keamanan dan trade-off |
 | [testing-kelompok-c/](testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem Kelompok C; sistem kami diuji Kelompok E |
 | [assets/](assets/) | Gambar dan dokumen asli (PDF, diagram) |
 
