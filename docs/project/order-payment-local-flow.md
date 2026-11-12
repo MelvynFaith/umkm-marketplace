@@ -17,7 +17,7 @@ Gunakan Node 24. Script tidak membaca `.dev.vars`, tidak memerlukan akun Google/
 | Payment → Order → Catalog | Relay outbox Payment menerbitkan `payment.succeeded`, consumer Order menerimanya dua kali tetapi stok di-commit sekali. Order berubah PAID, lalu seller mengirim dan buyer menyelesaikan |
 | Pembatalan | Order kedua dibatalkan sebelum pembayaran, reservasi dilepas, dan `order.cancelled` dari Order mengubah Payment menjadi CANCELLED meski event diulang |
 
-Pemeriksaan 9 November: **16/16 langkah lulus**. Laporan aktual setiap run tersedia di `.local/marketplace-demo/report.md` dan `.local/marketplace-demo/report.json`. Laporan tidak memuat key, JWT atau signature. CI menjalankan perintah yang sama. URL `mock.midtrans` hanyalah hasil simulasi, tidak untuk dibuka atau dibayar.
+Pemeriksaan 9 November dan pengulangan 12 November: **16/16 langkah lulus**. Laporan aktual setiap run tersedia di `.local/marketplace-demo/report.md` dan `.local/marketplace-demo/report.json`. Laporan tidak memuat key, JWT atau signature. CI menjalankan perintah yang sama. URL `mock.midtrans` hanyalah hasil simulasi, tidak untuk dibuka atau dibayar.
 
 Ini belum membuktikan checkout browser terhadap deployment live, koneksi Neon, delivery Cloudflare Queues atau transaksi Midtrans Sandbox. Demo lama [Payment lokal](payment-gateway-integration.md) tetap tersedia untuk mengisolasi kontrak Payment dengan event fixture.
 
