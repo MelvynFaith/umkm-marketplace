@@ -20,7 +20,7 @@ try {
     json('postman/auth-gateway.postman_collection.json'),
   ]);
   const url = new URL(state.gatewayUrl);
-  if (url.protocol !== 'https:' || url.origin !== state.gatewayUrl || !url.hostname.startsWith('umkm-d-gateway-sesi09.') || !url.hostname.endsWith('.workers.dev') || !credentials.clientId || !credentials.clientSecret) throw new Error('DEPLOYMENT_CONFIG_INVALID');
+  if (url.protocol !== 'https:' || url.origin !== state.gatewayUrl || !url.hostname.startsWith('umkm-gateway.') || !url.hostname.endsWith('.workers.dev') || !credentials.clientId || !credentials.clientSecret) throw new Error('DEPLOYMENT_CONFIG_INVALID');
   const readiness = gatewayReadiness(gateway.services);
   Object.assign(report, readiness);
   const environment = { name: 'Auth Gateway private runtime', values: Object.entries({

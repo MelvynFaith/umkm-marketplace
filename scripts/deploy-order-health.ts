@@ -8,7 +8,7 @@ const directory = resolve('.local/cloudflare-production');
 const read = async (name: string) => JSON.parse(await readFile(resolve(directory, name), 'utf8'));
 const state = await read('state.json');
 const gateway = await read('gateway.wrangler.json');
-if (!state.accountId || gateway.account_id !== state.accountId || gateway.name !== 'umkm-d-gateway-sesi09') throw new Error('GATEWAY_DEPLOYMENT_MISMATCH');
+if (!state.accountId || gateway.account_id !== state.accountId || gateway.name !== 'umkm-gateway') throw new Error('GATEWAY_DEPLOYMENT_MISMATCH');
 const order = JSON.parse(await readFile('services/order/wrangler.jsonc', 'utf8'));
 order.main = resolve('services/order/src/index.ts');
 order.account_id = state.accountId;

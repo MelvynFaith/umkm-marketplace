@@ -4,7 +4,7 @@ export interface WorkerBinding { binding: string; service: string }
 export function gatewayServiceBindings(previous: unknown, selected: { order?: string; payment?: string; orderHealth?: string } = {}): WorkerBinding[] {
   if (previous !== undefined && !Array.isArray(previous)) throw new Error('GATEWAY_BINDINGS_INVALID');
   const result: WorkerBinding[] = [
-    { binding: 'AUTH', service: 'umkm-d-auth-sesi08' },
+    { binding: 'AUTH', service: 'umkm-auth' },
     { binding: 'CATALOG', service: 'umkm-catalog' },
   ];
   for (const [binding, choice] of [['ORDER', selected.order], ['PAYMENT', selected.payment], ['ORDER_HEALTH', selected.orderHealth]] as const) {
