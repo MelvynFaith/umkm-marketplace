@@ -6,16 +6,16 @@ Panduan ini untuk Kelompok E yang menguji Order Service lewat Gateway. Akses aku
 
 | Bagian | Status |
 |---|---|
-| Route `/orders*` di Gateway production | Belum terpasang; hanya `/orders/health`. Terpasang setelah [PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54) di-deploy |
+| Route `/orders*` di Gateway production | Terpasang sejak 2026-11-12 setelah [PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54) di-deploy (Worker `umkm-order` lengkap, termasuk antrean event dan Cron per menit) |
 | Database Order | Neon `umkm_order` sudah dimigrasikan; Worker memakai role runtime dengan hak minimum |
-| Checkout, baca, cancel | Siap diuji setelah route terpasang |
+| Checkout, baca, cancel | Siap diuji. Smoke test online dengan buyer simulasi lulus untuk daftar, detail, checkout, replay idempotency, cancel dan pengembalian stok. Login Google asli belum diuji |
 | Pembayaran sampai `PAID`, lalu ship dan complete | Menunggu deployment Payment. Tanpa Payment, order berhenti di `PENDING_PAYMENT` lalu menjadi `EXPIRED` |
 
 Perbarui tabel ini saat status berubah. Jangan menganggap health `200` sebagai bukti checkout berjalan.
 
 ## Mulai dari sini
 
-1. Base URL: `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev`. Semua path di bawah relatif ke Gateway.
+1. Base URL: `https://umkm-gateway.bambangh31-umkm-d.workers.dev`. Semua path di bawah relatif ke Gateway.
 2. Kontrak lengkap: [OpenAPI Order](../../../services/order/openapi.yaml). Setiap respons error memiliki contoh beserta kode error-nya.
 3. Koleksi Postman: [order.postman_collection.json](../../../postman/order.postman_collection.json) dan [environment online](../../../postman/order.online.postman_environment.json), dengan petunjuk di [README Postman](../../../postman/README.md#koleksi-order). Satu run membuat satu order lalu membatalkannya.
 4. Desain dan alasan keputusan: [dokumen desain Order](../../design/order-service.md).
@@ -98,7 +98,7 @@ Jangan menjalankan uji beban terhadap Gateway production tanpa koordinasi. Batas
 
 - [x] Kontrak OpenAPI dengan contoh error, koleksi Postman dan environment tanpa token tersedia.
 - [x] Database Order production dibuat dan dimigrasikan.
-- [ ] Deploy Worker Order lengkap dan pasang binding `ORDER` di Gateway (#54).
+- [x] Deploy Worker Order lengkap dan pasang binding `ORDER` di Gateway (#54).
 - [ ] Jalankan koleksi Order terhadap Gateway production dan catat hasilnya.
 - [ ] Siapkan slot Buyer B serta toko dan produk uji bersama pemilik Auth dan Catalog.
 - [ ] Perbarui status pembayaran setelah Payment online.
