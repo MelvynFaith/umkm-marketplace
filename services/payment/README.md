@@ -125,6 +125,18 @@ npm run db:payment:migrate -- --apply
 - Tabel utama: `payment`, `outbox`, `inbox`, `provider_jobs`, `cancelled_orders`,
   `webhook_events`, `payment_schema_migrations`.
 
+## Deployment Sandbox di Cloudflare
+
+Benaya menyiapkan kode Payment dan konfigurasi Midtrans; Bambang menjalankan deployment serta integrasi Gateway sesuai [pembagian tugas](../../docs/project/collaboration-plan.md).
+
+1. Gunakan mesin operator dengan `.local/cloudflare-production/` yang berisi `state.json`, `auth.secrets.json`, `catalog.secrets.json` dan `order.secrets.json` dari deployment yang berlaku.
+2. Isi `PAYMENT_DATABASE_URL` pooled, `PAYMENT_DATABASE_NAME`, `MIDTRANS_SERVER_KEY` Sandbox asli dan `MIDTRANS_IS_PRODUCTION=false` di `services/payment/.dev.vars`. Simpan konfigurasi ini secara privat.
+3. Pastikan queue `order-events`, `order-events-dlq`, `payment-events` dan `payment-events-dlq` tersedia pada akun Cloudflare yang sama.
+4. Jalankan `npm run deploy:payment:prepare`, `npm run deploy:payment:validate`, kemudian `npm run deploy:payment`.
+5. Ikuti [pemasangan binding PAYMENT](../../docs/project/payment-gateway-integration.md#pemasangan-production), lalu uji transaksi Sandbox, webhook dan perubahan Order menjadi PAID.
+
+Setiap perintah membaca ulang konfigurasi dan memeriksa koneksi database secara read-only sebelum menulis berkas deployment. Pemeriksaan menolak key kosong/placeholder/production, koneksi non-pooled atau TLS yang salah, database bersama Auth/Catalog/Order, role administratif dan grant tabel yang kurang. Konfigurasi memakai public key serta issuer Auth production, `APP_ENV=production`, endpoint Midtrans Sandbox, Queue/Cron dan ingress internal. Perintah tidak mengirim transaksi Midtrans saat validasi; bentuk key yang lolos tetap memerlukan pengujian provider Sandbox.
+
 ## Catatan Keamanan
 
 - Jangan menampilkan atau meng-commit isi `.dev.vars`, server key, atau signature.

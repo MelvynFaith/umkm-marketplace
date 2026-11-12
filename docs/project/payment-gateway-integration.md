@@ -54,9 +54,17 @@ CI juga menjalankan `dev:session09 -- --payment` tanpa konfigurasi privat Paymen
 
 ## Pemasangan production
 
-Pemeriksaan 6 November 2026 (dikonfirmasi ulang 8 November lewat API deployment Cloudflare, HTTP 404/kode 10007): repo mencatat nama `umkm-payment`. Cloudflare mengembalikan `10007` (Worker tidak ditemukan) saat membaca deployment Worker tersebut pada akun yang dikonfigurasi di laptop Bambang. Karena itu binding Payment online belum dipasang; clone atau merge kode tidak otomatis membuat Worker.
+Status 12 November: Worker `umkm-payment` sudah dibuat dan masih berisi Hello World. Database Payment dan role runtime sudah diperiksa, sedangkan Server Key Midtrans Sandbox di laptop operator masih placeholder. Binding PAYMENT dan runtime Payment lengkap belum aktif. Order lengkap, binding ORDER, empat Queue yang dibutuhkan dan Cron Order sudah tersedia.
 
-Owner Payment perlu menyediakan Worker aktif pada akun Cloudflare yang sama dengan gateway, beserta secret, database dan Queue yang diperlukan. Jangan deploy Payment dengan `APP_ENV=test` untuk memaksa mock online. Jangan membuat ulang Worker beserta cron/consumer hanya untuk tes routing tanpa menyiapkan deployment Payment.
+Owner Payment menyiapkan konfigurasi provider, lalu Bambang menjalankan deployment pada akun Cloudflare gateway. Setelah key Sandbox asli tersedia di file privat, jalankan:
+
+```powershell
+npm run deploy:payment:prepare
+npm run deploy:payment:validate
+npm run deploy:payment
+```
+
+Perintah tersebut memeriksa key, isolasi dan izin database pada setiap pemanggilan. Placeholder ditolak dengan `MIDTRANS_SANDBOX_KEY_REQUIRED` sebelum berkas deployment ditulis. Mode runtime production dan `MIDTRANS_IS_PRODUCTION=false` memakai provider Sandbox. Rincian prasyarat ada di [README Payment](../../services/payment/README.md#deployment-sandbox-di-cloudflare).
 
 Setelah Worker aktif dan nama dikonfirmasi, operator dapat memakai generator yang sudah ada:
 
@@ -69,6 +77,12 @@ Remove-Item Env:PAYMENT_WORKER_NAME
 ```
 
 Periksa isi binding privat sebelum deploy. Generator mempertahankan binding Order/Payment yang sudah ada; perintah deploy di atas hanya mempublikasikan Gateway. `gateway/wrangler.jsonc` adalah konfigurasi pengembangan; jangan gunakan langsung untuk menimpa gateway production.
+
+## Pemeriksaan sebelum code freeze
+
+Demo marketplace lokal dijalankan ulang pada 12 November dan lulus **16/16 langkah**: checkout, idempotensi, event berulang, URL pembayaran simulasi, signature salah/benar, Order PAID, pengiriman, penyelesaian, dan pembatalan dengan pemulihan stok. Batas simulasi dijelaskan di [alur Order/Payment lokal](order-payment-local-flow.md).
+
+Code freeze masih menunggu deployment Payment lengkap dan verifikasi Sandbox online. Setelah deployment, catat transaksi Sandbox dan callback `/webhooks/midtrans`, delivery event Queue dua arah, Order PAID, serta skenario gagal, kedaluwarsa, duplikasi dan retry. Hasil demo lokal tetap dipisahkan dari hasil online dan penerimaan akses Kelompok E.
 
 ## Signature manual dan batas dummy key
 
