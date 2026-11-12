@@ -15,7 +15,9 @@ Skenario ini membantu pembangun dan penguji memahami perilaku API saat serah-ter
 | AG-09 | Admin menyetujui PENDING akun uji; pengguna login ulang | Akun ACTIVE; ID/peran tetap. Keputusan ulang 409 | API sintetis online; pemulihan akun nyata memakai endpoint aktivasi langsung, kemudian Google login dikonfirmasi pengguna |
 | AG-10 | Ulangi kirim setelah 503 sementara, lalu setelah pesan cooldown | Sesudah 503 boleh retry; sesudah cooldown tidak mengirim ulang, termasuk lewat submit formulir | Tes browser PR #49; tidak perlu membuat kegagalan production untuk mengulang |
 | AG-11 | Uji Google callback/ticket tidak valid di lingkungan terisolasi | State/nonce/signature/ticket salah atau expired ditolak | Tests auth/security/activation; jangan memalsukan identitas pada provider asli |
-| AG-12 | Ketika Order/Payment siap, uji role, ownership, idempotensi dan webhook | Sesuai kontrak; bukti transaksi/event harus memakai service nyata | Belum dinyatakan selesai pada production, meski route dan tes lokal tersedia |
+| AG-12 | Buyer membuat pesanan, mengulang Idempotency-Key yang sama, membaca detail lalu membatalkan | Satu order PENDING_PAYMENT; pembatalan menghasilkan CANCELLED dan stok kembali | Uji online 12 November dengan buyer simulasi lulus; halaman list/detail memakai API online. Bambang mengonfirmasi alur buyer asli berhasil; bukti screenshot manual belum dilampirkan |
+| AG-13 | Penguji baru membuka website dan login Google tanpa provisioning akun sebelumnya | Identitas baru tanpa provisioning admin menjadi buyer ACTIVE; dapat membuka Pesanan Saya | Perilaku default buyer dan persistensi callback dicakup tes Auth terisolasi; login pertama Kelompok E belum dikonfirmasi |
+| AG-14 | Setelah Payment siap, jalankan pembayaran Sandbox, webhook, duplikasi dan retry event | Status pembayaran dan order konsisten; transaksi/event memakai service nyata | Menunggu Server Key Midtrans Sandbox, deployment Payment dan binding PAYMENT |
 
 ## Urutan uji perubahan status
 
