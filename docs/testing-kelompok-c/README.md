@@ -1,6 +1,6 @@
 # Pengujian Sistem Kelompok C
 
-> **Status:** Daftar pertanyaan dan templat catatan wawancara tersedia. Wawancara belum dilakukan.
+> **Status:** Jawaban tertulis Kelompok C untuk pertanyaan 1 sampai 70 diterima pada 2026-11-09. Berkas jawaban disimpan di luar repository karena memuat kredensial demo. [Paket minggu 11](minggu-11/README.md) tersedia sebagai rancangan dan masih dicocokkan dengan jawaban tersebut. Eksekusi menunggu serah terima sesi 12.
 
 Untuk mata kuliah Software Testing, Kelompok D menguji sistem milik **Kelompok C**. Sistem marketplace Kelompok D sendiri diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
@@ -35,7 +35,7 @@ Batasan arsitektur minimal yang juga berlaku untuk Kelompok C: minimal 2 service
 | Test plan | Rancangan dari catatan wawancara | Sesi 10 (rancangan), sesi 11 (final) | 20% |
 | Test case design | Test scenario, test case, traceability matrix | Sesi 11 | 25% |
 | Hasil eksekusi pengujian (fungsional, performa, keamanan) | | Sesi 13 | 25% |
-| Bug report (di issue tracker Kelompok C) | | Sesi 13 sampai 14 | 20% |
+| Bug report (di issue tracker Kelompok C) | [Alur, templat dan log defect](laporan-defect/README.md) | Sesi 13 sampai 14 | 20% |
 | Retest dan verifikasi | | Sesi 14 | 10% |
 
 ## Paket Minggu 11

@@ -1,6 +1,6 @@
 # Catatan Wawancara Kelompok C
 
-> **Status:** Templat, belum diisi. Wawancara belum dilakukan.
+> **Status:** Templat, belum diisi. Jawaban tertulis Kelompok C diterima pada 2026-11-09 dan disimpan di luar repository karena memuat kredensial demo; jawaban belum disalin ke templat ini.
 
 Dokumen ini menyimpan hasil wawancara dengan Kelompok C. Hasil wawancara adalah satu-satunya sumber rancangan test plan. Nomor jawaban mengikuti [daftar pertanyaan](pertanyaan-wawancara.md).
 

@@ -28,6 +28,10 @@ Satu laporan per sistem dalam format jurnal ilmiah. Laporan untuk sistem D ditul
 
 Terpisah dari laporan gabungan. Setiap anggota menulis dokumen desain untuk komponen yang ia miliki ([pembagian komponen](../project/collaboration-plan.md#paket-kerja), C-11). Isi minimal: pilihan protokol, strategi keamanan, dan trade-off arsitektur komponen tersebut. Bahan utamanya adalah ADR, kontrak, dan SRS bagian komponen terkait.
 
+| Komponen | Dokumen |
+|---|---|
+| Order Service | [design/order-service.md](../design/order-service.md) |
+
 ## Referensi Utama dari Mata Kuliah
 
 - Sam Newman, *Building Microservices*, 2nd Ed.
