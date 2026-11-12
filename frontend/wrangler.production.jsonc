@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "umkm-d-frontend-sesi08",
+  "name": "umkm-frontend",
   "compatibility_date": "2026-10-25",
   "workers_dev": true,
   "preview_urls": false,

@@ -17,10 +17,10 @@
 
 | Keperluan | Alamat |
 |---|---|
-| Website | <https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/> |
-| Login website | <https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/#/masuk> |
-| API Gateway | <https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev> |
-| Swagger Auth | <https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/swagger/> |
+| Website | <https://umkm-frontend.bambangh31-umkm-d.workers.dev/> |
+| Login website | <https://umkm-frontend.bambangh31-umkm-d.workers.dev/#/masuk> |
+| API Gateway | <https://umkm-gateway.bambangh31-umkm-d.workers.dev> |
+| Swagger Auth | <https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/swagger/> |
 | OpenAPI sumber | [services/auth/openapi.yaml](../../../services/auth/openapi.yaml) |
 | Koleksi awal baca-saja | [auth-gateway-handoff.postman_collection.json](../../../postman/auth-gateway-handoff.postman_collection.json) |
 | Environment kosong | [auth-gateway-testing.example.postman_environment.json](../../../postman/auth-gateway-testing.example.postman_environment.json) |
