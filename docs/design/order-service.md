@@ -160,7 +160,7 @@ Sistem kami diuji Kelompok E melalui URL deployment dan akun uji. Skenario yang 
 
 ## 8. Batasan dan Pekerjaan Lanjutan
 
-- Pengujian online baru memakai identitas buyer simulasi. Login Google asli dan koleksi Postman dengan akun uji belum dijalankan terhadap deployment.
+- Smoke test online memakai buyer simulasi. Bambang mengonfirmasi alur buyer asli berhasil, tetapi bukti screenshot belum dilampirkan. Koleksi Postman Order belum dijalankan terhadap deployment dengan akun uji.
 - Alur bayar penuh (Midtrans Sandbox sampai `PAID`) menunggu deployment Payment.
 - Refund otomatis untuk pembayaran terlambat di luar lingkup; ditangani operator di Sandbox.
 - mTLS antar service tidak didemonstrasikan (NFR-SEC-09). Service binding sudah tidak melewati internet publik, dan Client Credentials memberi identitas service di lapisan aplikasi.
