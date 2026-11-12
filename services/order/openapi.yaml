@@ -100,6 +100,19 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+              examples:
+                badRequest:
+                  value:
+                    error: { code: BAD_REQUEST, message: 'Body order tidak valid', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
+                idempotencyKeyRequired:
+                  value:
+                    error: { code: IDEMPOTENCY_KEY_REQUIRED, message: 'Header Idempotency-Key berupa UUID wajib diisi', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
+                productNotFound:
+                  value:
+                    error: { code: PRODUCT_NOT_FOUND, message: 'Item order ditolak Catalog', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
+                multipleShops:
+                  value:
+                    error: { code: MULTIPLE_SHOPS, message: 'Item order ditolak Catalog', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
@@ -109,6 +122,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+              examples:
+                stockConflict:
+                  value:
+                    error: { code: STOCK_CONFLICT, message: 'Stok tidak cukup', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
+                idempotencyConflict:
+                  value:
+                    error: { code: IDEMPOTENCY_CONFLICT, message: 'Idempotency-Key sudah dipakai untuk body lain', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -118,6 +138,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error: { code: CATALOG_UNAVAILABLE, message: 'Catalog tidak dapat dihubungi; ulangi dengan Idempotency-Key yang sama', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     get:
       operationId: listOrders
       tags: [Orders]
@@ -289,34 +311,34 @@ components:
       additionalProperties: false
       required: [productId, quantity]
       properties:
-        productId: { type: string, minLength: 1, maxLength: 100 }
-        quantity: { type: integer, minimum: 1, maximum: 100 }
+        productId: { type: string, minLength: 1, maxLength: 100, example: p-1 }
+        quantity: { type: integer, minimum: 1, maximum: 100, example: 2 }
     OrderItem:
       type: object
       required: [productId, name, unitPrice, quantity, subtotal]
       properties:
-        productId: { type: string }
-        name: { type: string, description: Nama produk saat checkout }
-        unitPrice: { type: integer, minimum: 0, description: 'Harga satuan saat checkout, dalam rupiah' }
-        quantity: { type: integer, minimum: 1 }
-        subtotal: { type: integer, minimum: 0, description: unitPrice x quantity }
+        productId: { type: string, example: p-1 }
+        name: { type: string, description: Nama produk saat checkout, example: Kopi UMKM }
+        unitPrice: { type: integer, minimum: 0, description: 'Harga satuan saat checkout, dalam rupiah', example: 35000 }
+        quantity: { type: integer, minimum: 1, example: 2 }
+        subtotal: { type: integer, minimum: 0, description: unitPrice x quantity, example: 70000 }
     Order:
       type: object
       required: [id, status, buyerId, shopId, items, totalAmount, currency, expiresAt, createdAt, updatedAt, requiresReconciliation, _links]
       properties:
-        id: { type: string, format: uuid }
+        id: { type: string, format: uuid, example: 7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10 }
         status: { $ref: '#/components/schemas/OrderStatus' }
-        buyerId: { type: string }
-        shopId: { type: string }
+        buyerId: { type: string, example: 'google:1234567890' }
+        shopId: { type: string, example: shop-d }
         items:
           type: array
           minItems: 1
           items: { $ref: '#/components/schemas/OrderItem' }
-        totalAmount: { type: integer, minimum: 0, description: 'Jumlah seluruh subtotal, dalam rupiah' }
+        totalAmount: { type: integer, minimum: 0, description: 'Jumlah seluruh subtotal, dalam rupiah', example: 70000 }
         currency: { type: string, enum: [IDR] }
-        expiresAt: { type: string, format: date-time, description: Batas pembayaran; sama dengan expiry reservasi stok }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: Batas pembayaran; sama dengan expiry reservasi stok, example: '2026-10-30T10:15:00Z' }
+        createdAt: { type: string, format: date-time, example: '2026-10-30T10:00:00Z' }
+        updatedAt: { type: string, format: date-time, example: '2026-10-30T10:00:00Z' }
         paidAt: { type: string, format: date-time, nullable: true }
         shippedAt: { type: string, format: date-time, nullable: true }
         completedAt: { type: string, format: date-time, nullable: true }
@@ -344,8 +366,8 @@ components:
       type: object
       required: [href, method]
       properties:
-        href: { type: string }
-        method: { type: string, enum: [GET, POST] }
+        href: { type: string, example: /orders/7b0e8a52-2f4c-4c43-9a51-0e6f3c1d2a10 }
+        method: { type: string, enum: [GET, POST], example: GET }
     OrderList:
       type: object
       required: [nodes, pageInfo]
@@ -367,45 +389,59 @@ components:
           type: object
           required: [code, message, correlationId]
           properties:
-            code: { type: string }
-            message: { type: string }
-            correlationId: { type: string, format: uuid }
+            code: { type: string, example: NOT_FOUND }
+            message: { type: string, example: Order tidak ditemukan }
+            correlationId: { type: string, format: uuid, example: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
   responses:
     BadRequest:
       description: Parameter tidak valid (`BAD_REQUEST`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: BAD_REQUEST, message: 'Limit harus 1 sampai 50', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     Unauthenticated:
       description: Token tidak ada, tidak valid atau kedaluwarsa (`UNAUTHENTICATED`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: UNAUTHENTICATED, message: 'Token tidak valid', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     Forbidden:
       description: Role tidak diizinkan untuk operasi ini (`FORBIDDEN`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: FORBIDDEN, message: 'Role tidak diizinkan untuk aksi ini', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     NotFound:
       description: Order tidak ada atau tidak terlihat oleh pemanggil (`NOT_FOUND`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: NOT_FOUND, message: 'Order tidak ditemukan', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     InvalidTransition:
       description: Status order saat ini tidak mengizinkan aksi ini (`INVALID_TRANSITION`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: INVALID_TRANSITION, message: 'Order berstatus PAID tidak dapat di-cancel', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     PayloadTooLarge:
       description: Body melebihi 64 KiB (`BODY_TOO_LARGE`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: BODY_TOO_LARGE, message: 'Body melebihi 64 KiB', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     UnsupportedMediaType:
       description: Content-Type bukan `application/json` (`UNSUPPORTED_MEDIA_TYPE`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: UNSUPPORTED_MEDIA_TYPE, message: 'Gunakan application/json', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     RateLimited:
       description: Kuota gateway habis (`RATE_LIMITED`)
       headers:
@@ -415,13 +451,19 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: RATE_LIMITED, message: 'Terlalu banyak permintaan; coba lagi nanti', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     CatalogUnavailable:
       description: Catalog tidak dapat dihubungi; status order tidak berubah (`CATALOG_UNAVAILABLE`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: CATALOG_UNAVAILABLE, message: 'Catalog tidak dapat dihubungi; status order tidak berubah', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }
     InternalError:
       description: Kesalahan internal tanpa stack trace atau secret
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error: { code: INTERNAL_SERVER_ERROR, message: 'Kesalahan internal', correlationId: f3b9c1e2-6d4a-4b8e-9c71-2a5d0e8f4b13 }

@@ -1,6 +1,6 @@
 # Order Service
 
-**Status:** Checkout, pembacaan, cancel, ship, complete, relay outbox ke Queues, consumer event payment dan pekerjaan terjadwal berjalan lokal dan teruji. Database Neon Order dan deployment production (selain health) belum. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
+**Status:** Checkout, pembacaan, cancel, ship, complete, relay outbox ke Queues, consumer event payment dan pekerjaan terjadwal berjalan lokal dan teruji. Deployment production disiapkan lewat `npm run deploy:order`; database Neon Order dan Worker lengkap belum dipublikasikan. **Owner:** Efraim Melvyn Rafelino Lahai ([rencana kolaborasi](../../docs/project/collaboration-plan.md#paket-kerja)).
 
 Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta reservasi stok ke Catalog secara sinkron dan berkomunikasi dengan Payment hanya lewat event (AR-02).
 
@@ -42,7 +42,7 @@ Order mengelola checkout, snapshot harga, dan siklus status order. Order meminta
 | Ship dan complete | Seller pemilik toko mengubah `PAID` menjadi `SHIPPED`; buyer pemilik mengubah `SHIPPED` menjadi `COMPLETED`. Aksi yang diulang pada status tujuan menjawab `200`; role salah `403`; status lain `409 INVALID_TRANSITION` |
 | Konfigurasi | Tanpa JWT, database atau binding Catalog, route bisnis menjawab `503`, bukan terbuka tanpa pemeriksaan |
 
-Client Catalog (`src/catalog.ts`) memanggil Auth `/auth/token` lewat binding `AUTH` dengan scope `reserve:stock commit:stock release:stock`, lalu Catalog lewat binding `CATALOG` dengan timeout 3 detik. Binding lokal menunjuk Worker `umkm-auth` dan `umkm-catalog`; `scripts/deploy-order-health.ts` membuang binding tersebut agar deployment health tetap seperti sebelumnya. `tests/order-lifecycle.test.ts` menjalankan checkout dan cancel terhadap endpoint token Auth dan reservasi Catalog asli.
+Client Catalog (`src/catalog.ts`) memanggil Auth `/auth/token` lewat binding `AUTH` dengan scope `reserve:stock commit:stock release:stock`, lalu Catalog lewat binding `CATALOG` dengan timeout 3 detik. Binding lokal menunjuk Worker `umkm-auth` dan `umkm-catalog`; konfigurasi production menunjuk `umkm-d-auth-sesi08` dan `umkm-d-catalog-sesi08` (lihat [Deployment Production](#deployment-production)). `tests/order-lifecycle.test.ts` menjalankan checkout dan cancel terhadap endpoint token Auth dan reservasi Catalog asli.
 
 ## Event dan Pekerjaan Terjadwal
 
@@ -63,8 +63,6 @@ Validasi event payment (`src/events.ts`) ditulis manual karena Ajv tidak dapat b
 2. Jalankan `npm run dev:order` (port `3003`, Worker `umkm-order`).
 3. Tes otomatis tidak memerlukan Neon: `tests/order-api.test.ts` memakai PGlite, mock Catalog dan gateway asli.
 
-Gateway production baru memasang binding health Order. Route bisnis `/orders*` lewat gateway tetap `503 SERVICE_NOT_CONFIGURED` sampai binding `ORDER` dipasang.
-
 ## Database
 
 Order memakai database Neon sendiri, terpisah dari Auth dan Catalog. Skema ada di [migrations/001_orders.sql](migrations/001_orders.sql) dan diperiksa oleh `tests/order-migration.test.ts` dengan PGlite.
@@ -82,3 +80,29 @@ Migrasi:
 1. Salin [.dev.vars.example](.dev.vars.example) menjadi `services/order/.dev.vars`, lalu isi `ORDER_DIRECT_DATABASE_URL` (koneksi direct, bukan `-pooler`, dengan `sslmode=verify-full`) dan `ORDER_DATABASE_NAME`.
 2. Jalankan `npm run db:order:migrate` untuk dry run tanpa menghubungi database.
 3. Jalankan `npm run db:order:migrate -- --apply`. Migrasi yang sudah diterapkan dilewati; migrasi yang isinya berubah ditolak (`MIGRATION_CHECKSUM_CHANGED`).
+
+Di Neon, database `umkm_order` dimiliki `neondb_owner`, yang juga menjalankan migrasi. Worker memakai role `umkm_order_runtime` dengan hak minimum sesuai query di `src/` (NFR-SEC-06). Role ini dibuat dengan SQL, bukan lewat Console, CLI atau API Neon, karena role dari jalur tersebut otomatis menjadi anggota `neon_superuser` dan dapat membaca serta menulis semua tabel.
+
+```sql
+CREATE ROLE umkm_order_runtime LOGIN PASSWORD '<acak, minimal 32 byte>' NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+GRANT CONNECT ON DATABASE umkm_order TO umkm_order_runtime;
+GRANT USAGE ON SCHEMA public TO umkm_order_runtime;
+GRANT SELECT, INSERT, UPDATE ON order_orders TO umkm_order_runtime;
+GRANT SELECT, INSERT ON order_items, order_inbox TO umkm_order_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON order_idempotency_keys, order_outbox TO umkm_order_runtime;
+```
+
+Role runtime tidak dapat membuat tabel, membaca `order_schema_migrations`, menghapus order, atau mengubah item. Tabel baru dari migrasi berikutnya memerlukan `GRANT` tambahan.
+
+## Deployment Production
+
+Order production memakai Worker `umkm-order` yang sama dengan deployment health, di akun Cloudflare gateway. Template [wrangler.production.jsonc](wrangler.production.jsonc) membawa binding Auth/Catalog production serta queue dan Cron yang sama dengan konfigurasi lokal; `tests/order-deployment-config.test.ts` memeriksa kesamaannya. Perintah di bawah dijalankan di mesin operator yang memiliki folder privat `.local/cloudflare-production/`.
+
+1. Buat queue sekali saja: `npx wrangler queues create order-events`, lalu `order-events-dlq`, `payment-events` dan `payment-events-dlq`.
+2. Terapkan migrasi ke database Order (bagian [Database](#database)).
+3. Isi `ORDER_DATABASE_URL` (pooled, role `umkm_order_runtime`, `sslmode=verify-full`) dan `ORDER_DATABASE_NAME` di `services/order/.dev.vars` atau environment.
+4. `npm run deploy:order:prepare` menulis `order.wrangler.json` dan `order.secrets.json` di folder privat. Issuer JWT diambil dari state production dan public key dari Auth. Secret client `order-service` harus cocok dengan hash di Auth, dan database yang sama dengan Auth atau Catalog ditolak.
+5. `npm run deploy:order:validate` menjalankan dry-run; `npm run deploy:order` mempublikasikan Worker Order saja.
+6. Pasang route bisnis di gateway: tetapkan `ORDER_WORKER_NAME=umkm-order`, jalankan `npm run deploy:gateway:prepare`, periksa binding `ORDER`, lalu deploy konfigurasi gateway yang dihasilkan ([panduan gateway](../../docs/project/payment-gateway-integration.md#pemasangan-production)).
+
+Jangan menjalankan `npm run deploy:order:health` setelah langkah 5, karena script itu menimpa Worker dengan versi health saja.
