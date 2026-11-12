@@ -264,7 +264,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Draft | Sebagian (Auth, Catalog, Order) |
 | NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Draft | Ada untuk Catalog (hash SHA-256, header X-API-Key, scope write:stock, terikat toko, masa berlaku maksimal 90 hari, issue/rotate/revoke admin; PARTNER_KEYS_JSON tetap fallback) |
 | NFR-SEC-05 | Webhook pembayaran diproses hanya jika signature valid | M | Draft | Belum |
-| NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Draft | Sebagian (TLS ada; database production dan lokal masih sama) |
+| NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Draft | Sebagian (TLS ada; Order memakai database `umkm_order` dan role runtime `umkm_order_runtime` dengan hak minimum; service lain belum seluruhnya terpisah) |
 | NFR-SEC-07 | GraphQL dibatasi depth dan complexity; introspection tetap aktif; mutation memerlukan scope `write:catalog` | M | Draft | Ada |
 | NFR-SEC-08 | Secret hanya disimpan di environment variable atau secret store platform | M | Draft | Ada |
 | NFR-SEC-09 | mTLS antar service didemonstrasikan di Docker Compose atau dibahas sebagai rancangan | C | Draft | Belum |

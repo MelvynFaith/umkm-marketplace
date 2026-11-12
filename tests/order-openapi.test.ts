@@ -83,3 +83,15 @@ test('error responses share the gateway error envelope', () => {
     }
   }
 });
+
+test('Lab 11: every Order error response documents an example with its error code', () => {
+  const media = (response: Node) => (response.$ref ? resolve(response.$ref) as Node : response).content?.['application/json'];
+  for (const { path, method, operation } of operations) {
+    for (const [code, response] of Object.entries(operation.responses as Node)) {
+      if (!code.startsWith('4') && !code.startsWith('5')) continue;
+      const content = media(response as Node);
+      const examples = content.examples ? Object.values(content.examples as Node).map((e: Node) => e.value) : [content.example];
+      for (const example of examples) assert.match(example?.error?.code ?? '', /^[A-Z_]+$/, `${method} ${path} ${code}`);
+    }
+  }
+});

@@ -1,5 +1,7 @@
 # Postman - Fondasi Sesi 08
 
+Pengujian Auth/admin lengkap tersedia pada [panduan Auth/Admin](AUTH-ADMIN.md): import koleksi `auth-admin.postman_collection.json` dan environment `auth-admin.online.postman_environment.json`. Untuk menjalankan tanpa mengubah Neon, gunakan `npm run postman:auth-admin`; [bukti respons](../docs/project/auth-admin-postman-evidence.md) membedakan hasil terisolasi dan login Google/online yang belum dijalankan.
+
 Koleksi ini menguji API Auth dan Catalog yang sudah tersedia. Environment lokal sesi 08 mengakses service langsung, sedangkan environment online memakai gateway sesi 09. Variabel collection `auth_health_path`/`catalog_health_path` default ke `/health` untuk lokal; environment online menggantinya dengan `/auth/health` dan `/catalog/health`. Laporan PDF tidak diubah.
 
 ## Jalankan Otomatis
@@ -109,3 +111,18 @@ Newman adalah dependency development untuk koleksi lokal tepercaya ini. Audit sa
 ## Serah-terima sesi 12
 
 Import [koleksi baca-saja](auth-gateway-handoff.postman_collection.json) dan [environment penguji](auth-gateway-testing.example.postman_environment.json), lalu jalankan hanya folder 00 Public terlebih dahulu. Folder 01 Own profile memerlukan user_token pribadi dan expected_role yang sesuai. Delapan pemeriksaan publik tidak membutuhkan credential layanan. Akun Google khusus penguji dan data mutation disiapkan terpisah; [panduan lengkap](../docs/project/session-12-auth-gateway/README.md) mencatat status serta batas aksesnya.
+
+## Koleksi Order
+
+[Koleksi Order](order.postman_collection.json) menguji checkout, idempotensi, pembacaan, kepemilikan (BOLA) dan transisi status Order lewat gateway dalam 22 request berurutan. Kontraknya [OpenAPI Order](../services/order/openapi.yaml). Alur bayar (`PAID`, `SHIPPED`, `COMPLETED`) memerlukan Payment dan belum dicakup.
+
+`tests/order-postman.test.ts` menjalankan koleksi ini dengan Newman terhadap gateway, Auth dan Order asli (PGlite dan Catalog tiruan sesuai kontrak), sehingga koleksi ikut diperiksa CI.
+
+Untuk menjalankan pada deployment online setelah Worker Order lengkap terpasang:
+
+1. Salin [environment online](order.online.postman_environment.json) ke `.local/order.online.postman_environment.json` (diabaikan Git).
+2. Isi `buyer_token`, `other_buyer_token` dan `seller_token` dari login Google online. Buyer dan buyer lain harus akun yang berbeda; seller harus pemilik toko `product_id`.
+3. Isi `product_id` dengan produk toko uji yang stoknya antara 1 dan 99, dan `other_shop_product_id` dengan produk dari toko lain.
+4. Jalankan `npx newman run postman/order.postman_collection.json -e .local/order.online.postman_environment.json`.
+
+Satu run membuat satu order lalu membatalkannya, sehingga stok kembali seperti semula. Jangan commit environment yang sudah berisi token.
