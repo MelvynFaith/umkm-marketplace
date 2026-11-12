@@ -1,0 +1,1055 @@
+{
+  "info": {
+    "name": "UMKM - Auth Admin Lifecycle",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "FR-AUTH-06/07/08/09 and NFR-SEC-03. Run folder 00 sequentially using a dedicated ACTIVE buyer with no pending application. Mutates that account into an ACTIVE seller. No automatic cleanup or downgrade. Google OAuth is manual in folder 90; JWT fixtures in the isolated runner do not prove real Google login."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "invalid_token",
+      "value": "invalid.jwt.signature"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base = pm.environment.get('gateway_base_url');",
+          "if (!/^https:\\/\\/[^/?#]+$/.test(base || '') && !/^http:\\/\\/127\\.0\\.0\\.1:\\d+$/.test(base || '')) { pm.execution.skipRequest(); throw new Error('Use HTTPS gateway or isolated loopback runner'); }",
+          "const lifecycle = !pm.info.requestName.startsWith('MANUAL');",
+          "if (lifecycle) {",
+          "  const deny = message => { pm.execution.skipRequest(); throw new Error(message); };",
+          "  if (pm.environment.get('allow_test_account_mutations') !== 'YES_DEDICATED_TEST_ACCOUNT') deny('Explicit dedicated-account opt-in required');",
+          "  if (!pm.environment.get('test_user_id') || !pm.environment.get('buyer_token') || !pm.environment.get('admin_token')) deny('Dedicated buyer and admin JWT required');",
+          "  const claims = name => { try { const part = pm.environment.get(name).split('.')[1]; return JSON.parse(Buffer.from(part, 'base64').toString()); } catch { deny('Malformed JWT'); } };",
+          "  const buyer = claims('buyer_token'), admin = claims('admin_token');",
+          "  if (buyer.sub !== pm.environment.get('test_user_id') || buyer.role !== 'buyer' || admin.role !== 'admin' || admin.sub === buyer.sub) deny('Dedicated buyer subject / separate admin mismatch');",
+          "  const recovery = pm.info.requestName === '26 Admin reactivates same seller';",
+          "  if (!Number.isFinite(admin.exp) || admin.exp * 1000 <= Date.now() || (!recovery && (!Number.isFinite(buyer.exp) || buyer.exp * 1000 <= Date.now()))) deny('Expired JWT: login again');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Dedicated account lifecycle",
+      "item": [
+        {
+          "name": "01 Anonymous profile denied",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway_base_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Invalid token denied",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{invalid_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Buyer profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Same dedicated account', () => pm.expect(authAdminPayload.id).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('role = buyer', () => pm.expect(authAdminPayload.role).to.eql('buyer'));",
+                  "pm.test('status = ACTIVE', () => pm.expect(authAdminPayload.status).to.eql('ACTIVE'));",
+                  "pm.test('Profile excludes provider identity', () => pm.expect(Object.keys(authAdminPayload).sort()).to.eql(['displayName','email','id','role','status']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Admin profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('role = admin', () => pm.expect(authAdminPayload.role).to.eql('admin'));",
+                  "pm.test('status = ACTIVE', () => pm.expect(authAdminPayload.status).to.eql('ACTIVE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Anonymous admin list denied",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway_base_url}}/admin/seller-applications"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Buyer admin list denied",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/seller-applications"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Admin pending list",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/seller-applications?status=PENDING&limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Paginated list', () => { pm.expect(authAdminPayload.items).to.be.an('array'); pm.expect(authAdminPayload).to.have.property('nextCursor'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Submit dedicated application",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/seller-applications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"shopName\":\"Postman Auth Admin Test\",\"shopDescription\":\"Dedicated test account; no real shop is created.\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Dedicated test owner', () => pm.expect(authAdminPayload.userId).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('status = PENDING', () => pm.expect(authAdminPayload.status).to.eql('PENDING'));",
+                  "pm.test('Application UUID', () => pm.expect(authAdminPayload.id).to.match(/^[a-f0-9-]{36}$/i));",
+                  "if (pm.response.code === 201 && authAdminPayload.userId === pm.environment.get('test_user_id')) pm.environment.set('application_id', authAdminPayload.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Duplicate submission denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/seller-applications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"shopName\":\"Duplicate\",\"shopDescription\":\"Duplicate pending application\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Buyer approval denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/seller-applications/{{application_id}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 Buyer rejection denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/seller-applications/{{application_id}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Unauthorized\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 Buyer suspension denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/users/{{test_user_id}}/suspend",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13 Buyer reactivation denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/users/{{test_user_id}}/reactivate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14 Application remains pending after denied actions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/seller-applications/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Dedicated test owner', () => pm.expect(authAdminPayload.userId).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('status = PENDING', () => pm.expect(authAdminPayload.status).to.eql('PENDING'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15 Admin rejects application",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/seller-applications/{{application_id}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Please complete test shop details\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Dedicated test owner', () => pm.expect(authAdminPayload.userId).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('status = REJECTED', () => pm.expect(authAdminPayload.status).to.eql('REJECTED'));",
+                  "pm.test('reason = Please complete test shop details', () => pm.expect(authAdminPayload.reason).to.eql('Please complete test shop details'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16 Repeated rejection denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/seller-applications/{{application_id}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Already rejected\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17 Rejection visible to applicant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/seller-applications/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Dedicated test owner', () => pm.expect(authAdminPayload.userId).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('status = REJECTED', () => pm.expect(authAdminPayload.status).to.eql('REJECTED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "18 Rejected applicant remains buyer",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Same dedicated account', () => pm.expect(authAdminPayload.id).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('role = buyer', () => pm.expect(authAdminPayload.role).to.eql('buyer'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "19 Reapply after rejection",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/seller-applications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"shopName\":\"Postman Auth Admin Revised\",\"shopDescription\":\"Revised dedicated test application\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Dedicated test owner', () => pm.expect(authAdminPayload.userId).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('status = PENDING', () => pm.expect(authAdminPayload.status).to.eql('PENDING'));",
+                  "pm.test('New application ID', () => pm.expect(authAdminPayload.id).not.to.eql(pm.environment.get('application_id')));",
+                  "if (pm.response.code === 201 && authAdminPayload.userId === pm.environment.get('test_user_id')) pm.environment.set('application_id', authAdminPayload.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "20 Admin approves application",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/seller-applications/{{application_id}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Dedicated test owner', () => pm.expect(authAdminPayload.userId).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('status = APPROVED', () => pm.expect(authAdminPayload.status).to.eql('APPROVED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "21 Repeated approval denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/seller-applications/{{application_id}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "22 Profile reflects saved seller role",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Same dedicated account', () => pm.expect(authAdminPayload.id).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('role = seller', () => pm.expect(authAdminPayload.role).to.eql('seller'));",
+                  "pm.test('status = ACTIVE', () => pm.expect(authAdminPayload.status).to.eql('ACTIVE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "23 Admin suspends test seller",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/users/{{test_user_id}}/suspend",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Same dedicated account', () => pm.expect(authAdminPayload.id).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('role = seller', () => pm.expect(authAdminPayload.role).to.eql('seller'));",
+                  "pm.test('status = SUSPENDED', () => pm.expect(authAdminPayload.status).to.eql('SUSPENDED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "24 Suspended profile denied with existing JWT",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "25 Suspended application access denied",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/seller-applications/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "26 Admin reactivates same seller",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/users/{{test_user_id}}/reactivate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Same dedicated account', () => pm.expect(authAdminPayload.id).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('role = seller', () => pm.expect(authAdminPayload.role).to.eql('seller'));",
+                  "pm.test('status = ACTIVE', () => pm.expect(authAdminPayload.status).to.eql('ACTIVE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "27 Repeated reactivation denied",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_base_url}}/admin/users/{{test_user_id}}/reactivate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Structured error', () => { pm.expect(authAdminPayload.error.code).to.be.a('string'); pm.expect(authAdminPayload.error.correlationId).to.eql(pm.response.headers.get('x-correlation-id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "28 Reactivated profile accessible",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Same dedicated account', () => pm.expect(authAdminPayload.id).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('role = seller', () => pm.expect(authAdminPayload.role).to.eql('seller'));",
+                  "pm.test('status = ACTIVE', () => pm.expect(authAdminPayload.status).to.eql('ACTIVE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "29 Approved application preserved",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/seller-applications/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const authAdminPayload = pm.response.json();",
+                  "pm.test('Correlation ID', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.be.a('string').and.not.empty);",
+                  "pm.test('Dedicated test owner', () => pm.expect(authAdminPayload.userId).to.eql(pm.environment.get('test_user_id')));",
+                  "pm.test('status = APPROVED', () => pm.expect(authAdminPayload.status).to.eql('APPROVED'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "90 Google login - MANUAL ONLY",
+      "description": "Excluded from automatic runner. Open gateway_base_url/auth/login in a normal browser, complete Google consent, put access_token into buyer_token/admin_token according to actual role. After approval login again to obtain a seller JWT; check role seller and write:catalog. While suspended a new login must fail ACCOUNT_SUSPENDED; after reactivation login must succeed for same ID and seller role. Never use a simulated token as online login evidence.",
+      "item": [
+        {
+          "name": "MANUAL Google login redirect (disable follow redirects)",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway_base_url}}/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Redirect to Google', () => { pm.response.to.have.status(302); pm.expect(pm.response.headers.get('Location')).to.match(/^https:\\/\\/accounts\\.google\\.com\\//); });",
+                  "// A redirect does not prove the callback or login succeeded."
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Postman - Fondasi Sesi 08
 
+Pengujian Auth/admin lengkap tersedia pada [panduan Auth/Admin](AUTH-ADMIN.md): import koleksi `auth-admin.postman_collection.json` dan environment `auth-admin.online.postman_environment.json`. Untuk menjalankan tanpa mengubah Neon, gunakan `npm run postman:auth-admin`; [bukti respons](../docs/project/auth-admin-postman-evidence.md) membedakan hasil terisolasi dan login Google/online yang belum dijalankan.
+
 Koleksi ini menguji API Auth dan Catalog yang sudah tersedia. Environment lokal sesi 08 mengakses service langsung, sedangkan environment online memakai gateway sesi 09. Variabel collection `auth_health_path`/`catalog_health_path` default ke `/health` untuk lokal; environment online menggantinya dengan `/auth/health` dan `/catalog/health`. Laporan PDF tidak diubah.
 
 ## Jalankan Otomatis
