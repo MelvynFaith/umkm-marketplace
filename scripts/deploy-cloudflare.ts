@@ -154,7 +154,7 @@ async function prepare() {
   required(response.ok && subdomain.success && subdomain.result?.subdomain, 'WORKERS_SUBDOMAIN_REQUIRED');
   const suffix = subdomain.result.subdomain;
   const state: State = { accountId: account.id, authUrl: `https://umkm-d-auth-sesi08.${suffix}.workers.dev`,
-    catalogUrl: `https://umkm-d-catalog-sesi08.${suffix}.workers.dev`, frontendUrl: `https://umkm-d-frontend-sesi08.${suffix}.workers.dev` };
+    catalogUrl: `https://umkm-catalog.${suffix}.workers.dev`, frontendUrl: `https://umkm-d-frontend-sesi08.${suffix}.workers.dev` };
   await mkdir(directory, { recursive: true });
   if (existsSync(resolve(directory, 'state.json'))) {
     const old = await json<State>('state.json');

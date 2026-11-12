@@ -73,7 +73,7 @@ Nama Worker:
 |---|---|
 | Gateway publik | `umkm-d-gateway-sesi09` |
 | Auth | `umkm-d-auth-sesi08` |
-| Catalog | `umkm-d-catalog-sesi08` |
+| Catalog | `umkm-catalog` |
 | Frontend static assets | `umkm-d-frontend-sesi08` |
 
 Callback production adalah `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/auth/callback`; gateway meneruskannya ke Auth. Pengguna telah mengonfirmasi URI ini ditambahkan dan disimpan. Issuer JWT tetap memakai identifier Auth sesi 08 agar identitas token konsisten; identifier issuer tidak berarti URL tersebut masih merupakan ingress publik. JWKS diakses melalui gateway/binding. `FRONTEND_ORIGIN` tetap website yang sama; CORS gateway mengizinkan website dan Apollo Sandbox.
