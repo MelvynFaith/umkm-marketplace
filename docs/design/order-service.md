@@ -3,7 +3,7 @@
 - **Penulis:** Efraim Melvyn Rafelino Lahai (owner Order, [paket kerja](../project/collaboration-plan.md#paket-kerja))
 - **Mata kuliah:** Web Service, UAS kuliah (dokumen desain individual, C-11)
 - **Tanggal:** 2026-11-12
-- **Status implementasi:** checkout, pembacaan, cancel, ship, complete, event Payment dan Cron berjalan dan teruji lokal. Database Neon `umkm_order` sudah dibuat dan dimigrasikan. Worker lengkap menunggu deployment production ([PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54)).
+- **Status implementasi:** checkout, pembacaan, cancel, ship, complete, event Payment dan Cron berjalan dan teruji lokal. Database Neon `umkm_order` sudah dibuat dan dimigrasikan. Worker lengkap `umkm-order` sudah dideploy pada 2026-11-12 setelah [PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54) dan terpasang di gateway production. Smoke test online dengan buyer simulasi lulus untuk daftar, detail, checkout, replay idempotency, cancel dan pengembalian stok.
 
 Dokumen ini membahas tiga hal yang diminta UAS untuk satu komponen: pilihan protokol, strategi keamanan, dan trade-off arsitektur. Detail kontrak tidak disalin di sini; rujukannya ada di setiap bagian.
 
@@ -160,7 +160,7 @@ Sistem kami diuji Kelompok E melalui URL deployment dan akun uji. Skenario yang 
 
 ## 8. Batasan dan Pekerjaan Lanjutan
 
-- Worker Order lengkap belum dipublikasikan; gateway production baru memiliki route health Order.
+- Pengujian online baru memakai identitas buyer simulasi. Login Google asli dan koleksi Postman dengan akun uji belum dijalankan terhadap deployment.
 - Alur bayar penuh (Midtrans Sandbox sampai `PAID`) menunggu deployment Payment.
 - Refund otomatis untuk pembayaran terlambat di luar lingkup; ditangani operator di Sandbox.
 - mTLS antar service tidak didemonstrasikan (NFR-SEC-09). Service binding sudah tidak melewati internet publik, dan Client Credentials memberi identitas service di lapisan aplikasi.
