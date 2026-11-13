@@ -3,37 +3,37 @@ TAP version 13
 # Subtest: GW-01 health dan request ID
 ok 1 - GW-01 health dan request ID
   ---
-  duration_ms: 27.7686
+  duration_ms: 31.7791
   type: 'test'
   ...
-# Subtest: AU-03 tanpa token ditolak
-ok 2 - AU-03 tanpa token ditolak
+# Subtest: AU-05 tanpa token ditolak
+ok 2 - AU-05 tanpa token ditolak
   ---
-  duration_ms: 6.3322
+  duration_ms: 2.9969
   type: 'test'
   ...
-# Subtest: AU-03 token rusak ditolak
-ok 3 - AU-03 token rusak ditolak
+# Subtest: AU-05 token rusak ditolak
+ok 3 - AU-05 token rusak ditolak
   ---
-  duration_ms: 3.2484
+  duration_ms: 5.1733
   type: 'test'
   ...
-# Subtest: AU-01 bagian userinfo mengembalikan role patient
-ok 4 - AU-01 bagian userinfo mengembalikan role patient
+# Subtest: AU-03 bagian userinfo mengembalikan role patient
+ok 4 - AU-03 bagian userinfo mengembalikan role patient
   ---
-  duration_ms: 2.3895
+  duration_ms: 15.517
   type: 'test'
   ...
 # Subtest: CL-01 bagian REST mengembalikan daftar dokter
 ok 5 - CL-01 bagian REST mengembalikan daftar dokter
   ---
-  duration_ms: 2.4101
+  duration_ms: 15.4573
   type: 'test'
   ...
 # Subtest: GQ-01 daftar dokter GraphQL konsisten dengan REST
 ok 6 - GQ-01 daftar dokter GraphQL konsisten dengan REST
   ---
-  duration_ms: 10.8931
+  duration_ms: 33.9539
   type: 'test'
   ...
 1..6
@@ -44,4 +44,4 @@ ok 6 - GQ-01 daftar dokter GraphQL konsisten dengan REST
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 68.5879
+# duration_ms 117.3491

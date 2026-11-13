@@ -70,7 +70,7 @@
           ]
         },
         {
-          "name": "AU-03 Tanpa token",
+          "name": "AU-05 Tanpa token",
           "request": {
             "method": "GET",
             "header": [],
@@ -93,7 +93,7 @@
           ]
         },
         {
-          "name": "AU-03 Token rusak",
+          "name": "AU-05 Token rusak",
           "request": {
             "method": "GET",
             "header": [
@@ -121,7 +121,7 @@
           ]
         },
         {
-          "name": "AU-01 Login pasien A",
+          "name": "AU-03 Login pasien A",
           "request": {
             "method": "POST",
             "header": [
@@ -164,7 +164,7 @@
           ]
         },
         {
-          "name": "AU-01 Identitas pasien A",
+          "name": "AU-03 Identitas pasien A",
           "request": {
             "method": "GET",
             "header": [
@@ -289,7 +289,7 @@
       "name": "02 Lifecycle pada staging",
       "item": [
         {
-          "name": "AU-01 Login pasien A untuk lifecycle",
+          "name": "AU-03 Login pasien A untuk lifecycle",
           "request": {
             "method": "POST",
             "header": [
@@ -377,7 +377,7 @@
           ]
         },
         {
-          "name": "SC-03 Login dokter",
+          "name": "EC-CL-11 Login dokter",
           "request": {
             "method": "POST",
             "header": [
@@ -462,7 +462,7 @@
           ]
         },
         {
-          "name": "SC-03 Dokter ditolak ketika booking",
+          "name": "EC-CL-11 Dokter ditolak ketika booking",
           "request": {
             "method": "POST",
             "header": [
@@ -677,7 +677,7 @@
           ]
         },
         {
-          "name": "CL-08 Batalkan reservasi uji",
+          "name": "CL-11 Batalkan reservasi uji",
           "request": {
             "method": "PATCH",
             "header": [
@@ -716,7 +716,7 @@
           ]
         },
         {
-          "name": "CL-08 Pembatalan ulang ditolak",
+          "name": "CL-15 Pembatalan ulang ditolak",
           "request": {
             "method": "PATCH",
             "header": [
@@ -744,8 +744,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
-                  "if (pm.response.code === 409) {",
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "if (pm.response.code === 422) {",
                   "  const data = pm.response.json();",
                   "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.error).to.equal('invalid_state'); });",
                   "}"
@@ -760,7 +760,7 @@
       "name": "03 Login negatif terisolasi",
       "item": [
         {
-          "name": "AU-02 Login salah satu kali",
+          "name": "AU-04 Login salah satu kali",
           "request": {
             "method": "POST",
             "header": [
@@ -791,8 +791,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "if (pm.response.code === 400) {",
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "if (pm.response.code === 401) {",
                   "  const data = pm.response.json();",
                   "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.error).to.equal('invalid_grant'); pm.expect(data).to.not.have.property('access_token'); });",
                   "}"

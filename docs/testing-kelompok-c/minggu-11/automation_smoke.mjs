@@ -77,19 +77,19 @@ test('GW-01 health dan request ID', async () => {
   assert.ok(result.headers.get('x-request-id'));
 });
 
-test('AU-03 tanpa token ditolak', async () => {
+test('AU-05 tanpa token ditolak', async () => {
   const result = await request('/api/doctors');
   assert.equal(result.status, 401);
   assert.equal(result.data.error, 'unauthorized');
 });
 
-test('AU-03 token rusak ditolak', async () => {
+test('AU-05 token rusak ditolak', async () => {
   const result = await request('/api/doctors', { bearer: 'invalid-smoke-token' });
   assert.equal(result.status, 401);
   assert.equal(result.data.error, 'unauthorized');
 });
 
-test('AU-01 bagian userinfo mengembalikan role patient', async () => {
+test('AU-03 bagian userinfo mengembalikan role patient', async () => {
   const result = await request('/auth/oauth/userinfo', { bearer: token });
   assert.equal(result.status, 200);
   assert.equal(result.data.role, 'patient');

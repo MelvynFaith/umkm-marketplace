@@ -1,23 +1,28 @@
 # Paket penguji Reservasi Klinik
 
-**Status verifikasi:** Rancangan Minggu 11 dari Kelompok D. Cocokkan kebutuhan, angka batas, dan kontrak API dengan [catatan wawancara Kelompok C](../catatan-wawancara.md) sebelum dipakai sebagai rencana yang disepakati.
+**Status verifikasi:** Versi 1.6, 13 November 2026. Isi disusun dari jawaban tertulis Kelompok C atas wawancara test plan (diterima 9 November 2026), lalu ditambah pengujian edge case. Rencana menunggu konfirmasi tertulis Kelompok C atas ringkasan wawancara dan jawaban daftar konfirmasi edge case (Lampiran B Test Plan) pada serah terima sesi 12.
 
-Finalisasi minggu 11 · 9 November 2026 · Versi 1.4. Rencana disusun berdasarkan wawancara dengan kelompok pembangun Reservasi Klinik.
-Seluruh kasus berstatus **Not Run**. Gunakan minggu 12 untuk serah-terima dan minggu 13 untuk eksekusi.
+Seluruh 105 kasus berstatus **Not Run**. Gunakan minggu 12 untuk serah-terima dan minggu 13 untuk eksekusi.
+
+| Versi | Tanggal | Perubahan |
+|---|---|---|
+| 1.4 | 9 November 2026 | Rancangan awal: 15 skenario, 36 kasus |
+| 1.5 | 9 November 2026 | Disusun ulang dari jawaban wawancara: 17 requirement, 17 skenario, 47 kasus |
+| 1.6 | 13 November 2026 | 58 edge case (awalan EC), aturan dasar edge case ADC-1 sampai ADC-5, dan 23 pertanyaan konfirmasi untuk Kelompok C |
 
 ## Isi paket
 
-- Test_Plan_Reservasi_Klinik_Minggu_11.docx — strategi, risiko, kriteria, dan jadwal.
-- Test_Scenario_dan_Traceability_Matrix_Reservasi_Klinik.docx — 15 skenario, pemetaan REQ → TS → kasus, serta contoh lengkap positif dan negatif.
-- Test_Cases_Reservasi_Klinik.docx — 36 kasus lengkap dalam Word, dengan kolom hasil aktual, bukti, dan ID defect.
-- Test_Cases_Reservasi_Klinik.csv — 36 kasus dengan ID requirement, ID skenario, data uji, dan kolom pencatatan hasil. Buka sebagai UTF-8 dengan pemisah koma.
+- Test_Plan_Reservasi_Klinik_Minggu_11.docx — 13 komponen IEEE Std 829-2008: strategi termasuk pengujian edge case, kriteria, risiko, dan jadwal. Lampiran A berisi model white-box pembatalan, Lampiran B berisi daftar konfirmasi edge case K-01 sampai K-23.
+- Test_Scenario_dan_Traceability_Matrix_Reservasi_Klinik.docx — 17 skenario, pemetaan 17 requirement ke 105 kasus, sebaran kasus utama dan edge case per requirement, serta contoh lengkap positif, negatif, dan edge case.
+- Test_Cases_Reservasi_Klinik.docx — 105 kasus lengkap (47 utama dan 58 edge case) dengan kolom hasil aktual, bukti, dan ID defect.
+- Test_Cases_Reservasi_Klinik.csv — 105 kasus yang sama dengan ID requirement, ID skenario, data uji, dan kolom pencatatan hasil. Buka sebagai UTF-8 dengan pemisah koma.
 - Reservasi_Klinik.postman_collection.json dan Reservasi_Klinik_Staging.postman_environment.json — REST dan GraphQL.
 - k6_baseline.js — uji beban baca PF-01. Ambang merupakan usulan.
 - README.md — petunjuk eksekusi dan format bukti.
 
 ## Serah terima minggu 12
 
-Minta URL frontend/Gateway staging, versi sistem saat code freeze, kontrak API yang berlaku, akun sintetis A/B/dokter/admin, cara reset data, jendela pengujian, konfigurasi limit/TTL dan mode antrean. Untuk MQ-01/MQ-02, minta akses log atau bukti broker terisolasi. Tentukan jendela pengukuran notifikasi dan ambang performa. Cocokkan kontrak dan parameter staging dengan rancangan kasus sebelum eksekusi.
+Minta URL frontend/Gateway staging, versi sistem saat code freeze, kontrak API yang berlaku, akun sintetis A/B/dokter/admin, cara reset data, jendela pengujian, konfigurasi limit/TTL dan mode antrean. Untuk MQ-01/MQ-02, minta akses log atau bukti broker terisolasi. Tentukan jendela pengukuran notifikasi dan ambang performa. Cocokkan kontrak dan parameter staging dengan rancangan kasus sebelum eksekusi. Minta Kelompok C menjawab daftar konfirmasi edge case K-01 sampai K-23 di Lampiran B Test Plan, lalu perbarui Expected Result edge case yang terkait.
 
 ## Postman
 
@@ -26,7 +31,7 @@ Minta URL frontend/Gateway staging, versi sistem saat code freeze, kontrak API y
 3. Isi patientBEmail/Password dan doctorEmail/Password. A dan B harus berbeda. Pilih bookingDate dan bookingSlot yang kosong, sesuai hari praktik, dalam rentang 30 hari, serta lebih dari satu jam sebelum jadwal. Set allowWrites=true pada staging terisolasi dan jalankan **02 Lifecycle pada staging** saja. Biarkan koleksi menyimpan appointmentId dari respons 201. Folder ini membuat dan membatalkan reservasi, termasuk event notifikasi.
 4. Jika notifikasi belum muncul pada request pertama, jalankan NT-01 secara manual sebelum membatalkan atau ulangi dengan fixture baru. Poll GET /notifications setiap detik hingga 15 detik dan catat waktu dari 201 booking. Jika runner meneruskan ke pembatalan, simpan hasil otomatis tersebut secara terpisah dan gunakan booking baru untuk pengukuran manual.
 5. Jika alur berhenti sebelum pembatalan, gunakan ID yang tercatat untuk cleanup atau minta reset staging. Jika booking gagal atau slot terisi, pilih slot uji baru. Hapus token lokal dan set kembali kedua flag ke false setelah selesai.
-6. Untuk **03 Login negatif terisolasi**, gunakan akun negatif khusus dan kata sandi yang sengaja salah. Jalankan satu kali untuk AU-02. Jalankan AU-05 terpisah sesuai izin karena kasus itu memicu penguncian.
+6. Untuk **03 Login negatif terisolasi**, gunakan akun negatif khusus dan kata sandi yang sengaja salah. Jalankan satu kali untuk AU-04. Uji batas autentikasi AU-07 dan EC-GW-04 dijalankan terpisah pada jendela yang disepakati, karena keduanya memicu 429 selama satu menit.
 7. Evaluasi respons GraphQL berdasarkan data dan errors, termasuk saat HTTP 200. Jika ada request yang dilewati atau assertion gagal, periksa runner sebelum menandai kasus.
 
 ## Demo automated testing minggu 11
@@ -63,4 +68,6 @@ Simpan ringkasan, konfigurasi replika, limit, dan waktu mulai. Catat p95, propor
 
 Untuk tiap ID, isi Pass, Fail, Blocked, atau Not Run, hasil aktual dan lokasi bukti. Laporan defect memuat ID, judul, severity, lingkungan dan versi sistem, role sintetis, langkah, hasil harapan, hasil aktual, request ID, dan lampiran yang disamarkan. Simpan bukti yang cukup untuk reproduksi tanpa menyimpan access token, refresh token, atau data pasien nyata.
 
-Pada CL-06, pastikan slot kosong sebelum uji. Hasil yang diharapkan adalah tepat satu 201 dan lima 409. Status service discovery pada /status perlu dilengkapi log target untuk membuktikan round-robin. Notifikasi pada mode fallback HTTP tidak menjadi bukti RabbitMQ.
+Pada CL-08 dan EC-CL-12, pastikan slot kosong sebelum uji. Hasil yang diharapkan adalah tepat satu 201; permintaan lain mendapat 409 (satu pada CL-08, sembilan pada EC-CL-12). Status service discovery pada /status perlu dilengkapi log target untuk membuktikan round-robin. Notifikasi pada mode fallback HTTP tidak menjadi bukti RabbitMQ.
+
+Edge case juga dinilai dengan aturan dasar ADC-1 sampai ADC-5 di Test Plan. Butir berlabel K-xx dinilai setelah Kelompok C menjawab Lampiran B; sebelum itu hasilnya dicatat apa adanya.
