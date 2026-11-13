@@ -34,7 +34,7 @@ Batasan arsitektur minimal yang juga berlaku untuk Kelompok C: minimal 2 service
 | [catatan-wawancara.md](catatan-wawancara.md) | Jawaban, daftar kebutuhan ber-ID, pertanyaan terbuka, riwayat konfirmasi | Setelah wawancara | - |
 | Test plan | Rancangan dari catatan wawancara | Sesi 10 (rancangan), sesi 11 (final) | 20% |
 | Test case design | Test scenario, test case, traceability matrix | Sesi 11 | 25% |
-| Hasil eksekusi pengujian (fungsional, performa, keamanan) | | Sesi 13 | 25% |
+| Hasil eksekusi pengujian (fungsional, performa, keamanan) | [Rencana eksekusi: pembagian penguji, urutan dan kasus berwaktu](jadwal-eksekusi.md) | Sesi 13 | 25% |
 | Bug report (di issue tracker Kelompok C) | [Alur, templat dan log defect](laporan-defect/README.md) | Sesi 13 sampai 14 | 20% |
 | Retest dan verifikasi | | Sesi 14 | 10% |
 
