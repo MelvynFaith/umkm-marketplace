@@ -2,8 +2,8 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.11 (draf untuk review kelompok)
-**Terakhir diperbarui:** 2026-11-12
+**Versi dokumen:** 0.12 (draf untuk review kelompok)
+**Terakhir diperbarui:** 2026-11-13
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
 
@@ -204,7 +204,7 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| FR-ORD-01 | Pembeli mengelola keranjang belanja | S | Draft | Belum |
+| FR-ORD-01 | Pembeli mengelola keranjang belanja | S | Draft | Ada (frontend: penyimpanan per akun pada browser yang sama, ubah/hapus jumlah, checkout per toko dengan idempotency key) |
 | FR-ORD-02 | Pembeli membuat order; harga diambil dari Catalog, bukan dari input klien | M | Draft | Ada (deploy production 2026-11-12; smoke test online dengan buyer simulasi lulus) |
 | FR-ORD-03 | Saat order dibuat, stok direservasi; order gagal jika stok tidak cukup | M | Draft | Ada (reservasi di Catalog production; smoke test online membuktikan stok kembali setelah cancel) |
 | FR-ORD-04 | Order memiliki siklus status: `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `EXPIRED` | M | Changed | Sebagian (seluruh transisi teruji lokal; di production baru `PENDING_PAYMENT` dan `CANCELLED` terbukti, `PAID` dan seterusnya menunggu Payment) |
@@ -246,8 +246,8 @@ Frontend adalah klien API yang sama dengan klien lain. Frontend tidak memiliki a
 |---|---|---|---|---|
 | FR-UI-01 | Pengunjung menelusuri katalog dan detail produk tanpa login | M | Draft | Ada |
 | FR-UI-02 | Pengguna login dengan Google; token disimpan di memory, bukan `localStorage` | M | Draft | Ada |
-| FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Sebagian (pemulihan toko kosong, buat/perbarui nama toko, tambah/ubah/hapus produk dan stok, order masuk dan tandai dikirim) |
-| FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman Midtrans, melihat status order, dan mengonfirmasi pesanan diterima | M | Draft | Sebagian (beli satu produk, buka pembayaran Snap, status, batal, konfirmasi diterima; keranjang belum) |
+| FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Ada pada frontend (pemulihan toko kosong, buat/perbarui nama toko, tambah/ubah/hapus produk dan stok, order masuk dan tandai dikirim; diuji lokal) |
+| FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman Midtrans, melihat status order, dan mengonfirmasi pesanan diterima | M | Draft | Ada pada frontend (keranjang per akun, checkout per toko, Snap dengan tautan cadangan, pembaruan status, batal dan konfirmasi diterima). Pembayaran Midtrans online belum terverifikasi; pengujian provider memakai simulasi |
 | FR-UI-05 | Admin meninjau pengajuan seller dan mengelola API key partner | S | Draft | Ada (pengajuan, administrasi pengguna, issue/rotate/revoke API key; key mentah hanya tampil sekali dan tidak disimpan di browser storage) |
 | FR-UI-06 | Halaman dokumentasi API interaktif (Swagger UI dan Apollo Sandbox) | S | Draft | Ada |
 
@@ -523,3 +523,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-08 | 0.9 | Catalog: FR-CAT-01 mencatat query `myShop` untuk pemulihan toko tanpa produk; FR-CAT-02 diperbarui setelah fitur produk masuk `main`; FR-CAT-06 membedakan API internal Catalog dari integrasi Order yang belum mengirim commit; FR-UI-03 mencatat pemulihan toko kosong. FR-UI-05 mencatat administrasi API key partner melalui frontend dengan tampilan key mentah satu kali. Status kebutuhan tetap tidak berubah |
 | 2026-11-08 | 0.10 | Menambah perubahan nama toko milik sendiri untuk FR-CAT-01; melengkapi OpenAPI Catalog dengan health endpoint; memperbarui kriteria penerimaan, memeriksa tanggal basis Implementasi, memperjelas bukti NFR-REL-04 dan cakupan Catalog pada NFR-DOC-01/02, serta menyelaraskan model data Catalog dengan migrasi. Status kebutuhan tetap tidak berubah |
 | 2026-11-12 | 0.11 | Kolom Implementasi setelah deploy Order production ([PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54)): FR-ORD-02/03/05/06/07/08 `Ada`, FR-ORD-04/09/10 `Sebagian` (alur setelah `PAID` menunggu Payment), NFR-REL-05 `Sebagian`. FR-CAT-06 mencatat commit stok oleh Order. FR-PAY-01 sampai 04 `Prototipe` (teruji lokal, belum dideploy). Status kesepakatan tidak berubah |
+| 2026-11-13 | 0.12 | FR-ORD-01 dan FR-UI-03/04 mencatat kelengkapan frontend keranjang dan checkout. Pengujian pembayaran memakai simulasi; transaksi Midtrans online belum terverifikasi. Status kesepakatan tidak berubah |
