@@ -92,6 +92,7 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
   const [busy, setBusy] = useState(""), [actionError, setActionError] = useState<unknown>(null), [notice, setNotice] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false), [revision, setRevision] = useState(0);
   const [paymentUrl, setPaymentUrl] = useState("");
+  const mutationVersion = useRef(0), mutating = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError(null);
@@ -105,9 +106,10 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     if (order?.status !== "PENDING_PAYMENT") { setPaymentUrl(""); return; }
     const controller = new AbortController();
     function refresh() {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" || mutating.current) return;
+      const version = mutationVersion.current;
       request<Order>(`/orders/${encodeURIComponent(id)}`, session, {}, controller.signal)
-        .then(value => { if (!controller.signal.aborted) setOrder(value); })
+        .then(value => { if (!controller.signal.aborted && version === mutationVersion.current && !mutating.current) setOrder(value); })
         .catch(() => {});
     }
     const interval = window.setInterval(refresh, 15000);
@@ -115,10 +117,11 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     return () => { controller.abort(); clearInterval(interval); window.removeEventListener("focus", refresh); };
   }, [id, session.token, order?.status]);
   async function act(action: "cancel" | "ship" | "complete") {
+    mutating.current = true; mutationVersion.current += 1;
     setBusy(action); setActionError(null); setNotice(""); setConfirmCancel(false);
     try { setOrder(await request<Order>(`/orders/${encodeURIComponent(id)}/${action}`, session, { method: "POST" })); }
     catch (failure) { setActionError(failure); }
-    finally { setBusy(""); }
+    finally { mutating.current = false; setBusy(""); }
   }
   async function pay() {
     setBusy("pay"); setActionError(null); setNotice(""); setPaymentUrl("");

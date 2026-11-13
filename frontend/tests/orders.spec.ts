@@ -239,6 +239,32 @@ test("buyer refreshes a paid order, confirms delivery, and loses payment actions
   await expect(page.locator(".order-meta .order-status")).toHaveText("Selesai");
 });
 
+test("a delayed background read cannot restore payment actions after cancellation", async ({ page }) => {
+  await login(page, "buyer");
+  await page.goto("/#/produk/p-1");
+  await page.getByRole("button", { name: "Beli sekarang" }).click();
+  await expect(page.getByRole("heading", { name: "Detail Pesanan" })).toBeVisible();
+  const path = `/orders/${new URL(page.url()).hash.split("/").at(-1)}`;
+  let release!: () => void, started!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const reading = new Promise<void>(resolve => { started = resolve; });
+  await page.route(url => url.pathname === path, async route => {
+    const response = await orders.request(path, { headers: route.request().headers() }, env);
+    const stale = await response.text(); started();
+    await blocked;
+    await route.fulfill({ status: response.status, contentType: "application/json", body: stale });
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await reading;
+  await page.getByRole("button", { name: "Batalkan pesanan" }).click();
+  await page.getByRole("button", { name: "Ya, batalkan pesanan" }).click();
+  await expect(page.locator(".order-meta .order-status")).toHaveText("Dibatalkan");
+  release();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.locator(".order-meta .order-status")).toHaveText("Dibatalkan");
+  await expect(page.getByRole("button", { name: "Bayar sekarang" })).toHaveCount(0);
+});
+
 test("seller actions align on the product detail page", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page, "seller");
