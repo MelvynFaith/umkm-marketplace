@@ -23,7 +23,8 @@ Untuk gateway sesi 09 gunakan `npm run dev:session09` lalu `npm run dev:frontend
 
 ## Halaman dan data
 
-- `#/`: katalog publik, pencarian nama produk/toko, kategori, urutan harga, dan muat lebih banyak.
+- `#/`: katalog publik, pencarian nama produk/toko, kategori, urutan harga, dan pagination sepuluh produk per halaman.
+- `#/keranjang`: keranjang buyer yang tersimpan per akun pada browser yang sama; ubah/hapus jumlah dan checkout per toko.
 - `#/produk/{id}`: detail produk publik dengan atribut kategori.
 - `#/masuk`: login Google melalui popup.
 - `#/profil`: profil pribadi dari `GET /auth/me`, berisi nama, email Google, peran dan ID pengguna; seller juga melihat toko dari produk miliknya. Menu akun menyediakan Profil Saya, navigasi sesuai peran, dan Keluar. Profil dibaca dari Auth dengan JWT, tidak disimpan di browser.
@@ -34,7 +35,7 @@ Untuk gateway sesi 09 gunakan `npm run dev:session09` lalu `npm run dev:frontend
 
 Semua produk, toko, harga, dan stok berasal dari GraphQL. Pencarian dan urutan harga dilakukan di browser setelah seluruh halaman katalog dimuat secara berurutan; sesuai skala katalog tugas saat ini. Untuk katalog besar, perlu pencarian dan sorting pada API. Tidak ada produk fiktif sebagai pengganti respons API gagal.
 
-API saat ini mendukung FOOD dan CLOTHING. Field deskripsi, foto asli, upload foto, kerajinan dan keranjang belum tersedia; checkout membeli satu produk per order. Order dan Payment dipanggil lewat `VITE_GATEWAY_URL` (atau `VITE_AUTH_URL` dalam mode gateway). Gambar pada frontend merupakan ilustrasi; detail tidak mengarang atribut yang tidak dikembalikan API.
+API saat ini mendukung FOOD dan CLOTHING. Field deskripsi, foto asli, upload foto dan kerajinan belum tersedia. Checkout mendukung beli langsung atau beberapa produk dari satu toko melalui keranjang. Order dan Payment dipanggil lewat `VITE_GATEWAY_URL` (atau `VITE_AUTH_URL` dalam mode gateway). Gambar pada frontend merupakan ilustrasi; detail tidak mengarang atribut yang tidak dikembalikan API. Lihat [kelengkapan frontend dan batas verifikasi pembayaran](../docs/project/frontend-completion.md).
 
 ## Login dan otorisasi
 
