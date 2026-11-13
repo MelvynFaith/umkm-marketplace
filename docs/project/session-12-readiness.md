@@ -1,0 +1,48 @@
+# Kesiapan Code Freeze dan Paket Akses Sesi 12
+
+**Diperiksa:** 13 November 2026. **Baseline:** main `cb45db5` (PR #63). **Keputusan:** code freeze seluruh marketplace belum selesai; komponen dasar tersedia, sedangkan bukti pembayaran online dan penyerahan akun/data uji masih terbuka.
+
+Midtrans ditunda sesuai arahan operator. Pembaruan ini merapikan dokumentasi; tidak membuat akun, mengirim undangan atau pesan, mengubah data bisnis, menjalankan Postman ber-token, maupun deploy Payment.
+
+## Bukti yang sudah tersedia
+
+| Bagian | Hasil dan batas bukti |
+|---|---|
+| Frontend, halaman API docs, Swagger dan Apollo | Keempat URL menjawab HTTP 200 pada pemeriksaan baca-saja 13 November |
+| Gateway, Auth, Catalog dan Order | `/health`, `/auth/health`, `/catalog/health`, `/orders/health` melalui Gateway menjawab HTTP 200 dengan `status: ok` |
+| Order tanpa token | `GET /orders` menjawab HTTP 401 `UNAUTHENTICATED`, sesuai pembatasan akses |
+| CI main | [Run 43365108711](https://github.com/MelvynFaith/umkm-marketplace/actions/runs/43365108711) lulus pada baseline cb45db5; PR #63 mencatat 46 tes browser lulus |
+| Kontrak API | OpenAPI Auth, Order, Payment dapat dibaca sebagai YAML; Catalog memiliki SDL dan kontrak API reservasi internal |
+| Panduan akses | Auth/Gateway dan Order memiliki panduan sesi 12, koleksi Postman serta environment template tanpa token |
+| Order bisnis | Bukti historis create/replay/list/detail/cancel dan pemulihan stok online tercatat pada panduan Auth/Gateway; tidak dijalankan ulang dalam audit baca-saja ini |
+
+Health tidak membuktikan seluruh database, otorisasi per pemilik, Queue dan transaksi berjalan. Tes browser memakai hasil OAuth/provider simulasi; angka tes bukan bukti transaksi Midtrans online atau penerimaan akses oleh kelompok penguji.
+
+## Mulai dari sini
+
+| Kebutuhan | Link atau berkas |
+|---|---|
+| Website dan login | [ZENTA](https://umkm-frontend.bambangh31-umkm-d.workers.dev/), [halaman masuk](https://umkm-frontend.bambangh31-umkm-d.workers.dev/#/masuk) |
+| Dokumentasi interaktif | [API docs](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/); Swagger untuk Auth dan Apollo untuk Catalog |
+| Auth/Gateway dan akun aplikasi | [Panduan sesi 12](session-12-auth-gateway/README.md), [template akun privat](session-12-auth-gateway/accounts.private.example.json) |
+| Order, alur pengujian dan reset | [Panduan Order](session-12-order/README.md), [OpenAPI Order](../../services/order/openapi.yaml) |
+| Catalog dan reservasi | [README Catalog](../../services/catalog/README.md), [SDL](../../services/catalog/schema.graphql), [kontrak internal](../../services/catalog/internal-openapi.yaml) |
+| Payment dan prasyarat deployment | [README Payment](../../services/payment/README.md), [OpenAPI Payment](../../services/payment/openapi.yaml), [status integrasi](payment-gateway-integration.md) |
+| Import Postman | [Petunjuk dan pilihan koleksi](../../postman/README.md), [koleksi Order](../../postman/order.postman_collection.json), [environment Order kosong](../../postman/order.online.postman_environment.json) |
+| Frontend dan batas penyimpanan keranjang | [Kelengkapan frontend](frontend-completion.md) |
+
+Halaman Swagger tidak otomatis mencakup semua layanan. Kontrak Order dan Payment tersedia melalui berkas di atas. Kelompok penguji memakai akun Google yang mereka kuasai sendiri; tidak memerlukan password Google operator, database URL, private key JWT atau token Cloudflare.
+
+## Checklist sebelum dinyatakan selesai
+
+- [x] Ringkasan Auth/Gateway membedakan status terkini dari bukti 8 November.
+- [x] NFR-REL-04 selaras dengan FR-CAT-06: kode commit stok tersedia; bukti pembayaran online masih terbuka.
+- [x] Paket link frontend, kontrak, panduan akses dan Postman dihimpun di satu halaman.
+- [ ] Pemilik Order/operator menjalankan koleksi Order terhadap Gateway online dan mencatat waktu, assertion serta bukti stok sebelum/sesudah cancel. Koleksi membuat lalu membatalkan order; gunakan produk khusus uji.
+- [ ] Pemilik Catalog/Order menyiapkan toko dan produk uji dengan ID, stok awal serta cara reset yang disepakati. Produk bersama tidak dianggap fixture yang bebas dihapus.
+- [ ] Menjelang serah-terima, operator dan penguji menyepakati Buyer A/B, seller dan akses admin seperlunya; daftar disimpan privat. Undangan Cloudflare anggota kelompok berbeda dari akses akun aplikasi penguji.
+- [ ] Kelompok E mengonfirmasi penerimaan link, panduan dan akun/data uji. Belum ada klaim penyerahan selesai.
+- [ ] Setelah Midtrans dilanjutkan: Server Key Sandbox asli tersedia sebagai secret, runtime Payment lengkap dan binding PAYMENT aktif.
+- [ ] Buktikan transaksi Sandbox, webhook, event Queue dua arah, commit stok dan transisi PAID → SHIPPED → COMPLETED online; sertakan skenario gagal/kedaluwarsa, duplikasi serta retry.
+
+Penyusunan test plan dan pengujian independen sistem D tetap pekerjaan Kelompok E. Pekerjaan kelompok D menguji sistem C adalah lingkup Software Testing terpisah. Checklist ini tidak memindahkan tugas tersebut ke Bambang dan tidak menyatakan komponen yang menunggu Payment perlu dibuat ulang.
