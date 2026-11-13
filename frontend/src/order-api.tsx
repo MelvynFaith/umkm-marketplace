@@ -43,4 +43,3 @@ export function OrderFailure({ error }: { error: unknown }) {
     {error instanceof ApiError && error.correlationId && <small> ID bantuan: {error.correlationId}</small>}
   </p>;
 }
-
