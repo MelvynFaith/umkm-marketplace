@@ -9,6 +9,7 @@ Panduan ini untuk Kelompok E yang menguji Order Service lewat Gateway. Akses aku
 | Route `/orders*` di Gateway production | Terpasang sejak 2026-11-12 setelah [PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54) di-deploy (Worker `umkm-order` lengkap, termasuk antrean event dan Cron per menit) |
 | Database Order | Neon `umkm_order` sudah dimigrasikan; Worker memakai role runtime dengan hak minimum |
 | Checkout, baca, cancel | Siap diuji. Smoke test online dengan buyer simulasi lulus untuk daftar, detail, checkout, replay idempotency, cancel dan pengembalian stok. Bambang mengonfirmasi alur buyer asli berhasil; bukti screenshot belum dilampirkan |
+| Keranjang dan checkout di website | Tersedia sejak [PR #63](https://github.com/MelvynFaith/umkm-marketplace/pull/63): keranjang per akun pada browser yang sama, dengan tombol checkout terpisah untuk setiap toko. Lihat [kelengkapan frontend](../frontend-completion.md) |
 | Pembayaran sampai `PAID`, lalu ship dan complete | Menunggu deployment Payment. Tanpa Payment, order berhenti di `PENDING_PAYMENT` lalu menjadi `EXPIRED` |
 
 Perbarui tabel ini saat status berubah. Jangan menganggap health `200` sebagai bukti checkout berjalan.
@@ -47,6 +48,8 @@ Gunakan hanya toko dan produk uji. Data Catalog production dipakai bersama, sehi
 
 Respons order memuat `_links` sesuai status dan peran. Tautan `pay` menuju Payment dan belum berfungsi sebelum Payment online.
 
+Checkout dari keranjang website memanggil endpoint yang sama. Keranjang dikelompokkan per toko, dan setiap tombol checkout toko mengirim satu `POST /orders` dengan `Idempotency-Key` sendiri. Jika respons hilang, website mengulang dengan key yang sama sehingga order tidak ganda. Harga dan stok tetap ditentukan Order dan Catalog, bukan keranjang.
+
 ## Aturan yang diharapkan
 
 - Harga, nama produk dan toko diambil dari Catalog. Field lain di body, misalnya `unitPrice`, ditolak `400 BAD_REQUEST`.
@@ -79,6 +82,7 @@ Semua error berbentuk `{ "error": { "code", "message", "correlationId" } }`.
 ## Skenario yang disarankan
 
 - Dua buyer membeli unit terakhir bersamaan: tepat satu order dibuat, yang lain `409 STOCK_CONFLICT`.
+- Keranjang berisi produk dari dua toko: checkout satu toko membuat satu order, dan produk toko lain tetap ada di keranjang.
 - Checkout diulang dengan key yang sama setelah timeout: tidak ada order atau reservasi ganda.
 - Buyer B membaca, membatalkan atau menyelesaikan order Buyer A: `404`.
 - Seller membaca order toko lain: tidak terlihat.
