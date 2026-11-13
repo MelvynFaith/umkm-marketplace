@@ -1,6 +1,6 @@
 # Pengujian Sistem Kelompok C
 
-> **Status:** Jawaban tertulis Kelompok C untuk pertanyaan 1 sampai 70 diterima pada 2026-11-09. Berkas jawaban disimpan di luar repository karena memuat kredensial demo. [Paket minggu 11](minggu-11/README.md) tersedia sebagai rancangan dan masih dicocokkan dengan jawaban tersebut. Eksekusi menunggu serah terima sesi 12.
+> **Status:** Jawaban tertulis Kelompok C untuk pertanyaan 1 sampai 70 diterima pada 2026-11-09. Berkas jawaban disimpan di luar repository karena memuat kredensial demo. [Paket minggu 11](minggu-11/README.md) versi 1.6 disusun dari jawaban tersebut dan memuat 105 kasus, termasuk 58 edge case. Konfirmasi tertulis Kelompok C dan eksekusi menunggu serah terima sesi 12.
 
 Untuk mata kuliah Software Testing, Kelompok D menguji sistem milik **Kelompok C**. Sistem marketplace Kelompok D sendiri diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
@@ -40,7 +40,7 @@ Batasan arsitektur minimal yang juga berlaku untuk Kelompok C: minimal 2 service
 
 ## Paket Minggu 11
 
-[Paket pengujian Reservasi Klinik](minggu-11/README.md) memuat rancangan, skenario, kasus, dan otomasi lokal. Rancangan teknis menunggu pencocokan dengan catatan wawancara. Kasus sistem masih Not Run.
+[Paket pengujian Reservasi Klinik](minggu-11/README.md) memuat test plan, 17 skenario, 105 kasus (47 utama dan 58 edge case), traceability matrix, dan otomasi lokal. Versi 1.6 disusun dari jawaban wawancara; daftar konfirmasi edge case dijawab Kelompok C saat serah terima. Kasus sistem masih Not Run.
 
 ## Serah Terima dari Kelompok C untuk Eksekusi
 
