@@ -204,7 +204,7 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| FR-ORD-01 | Pembeli mengelola keranjang belanja | S | Draft | Belum |
+| FR-ORD-01 | Pembeli mengelola keranjang belanja | S | Draft | Ada (frontend: penyimpanan per akun pada browser yang sama, ubah/hapus jumlah, checkout per toko dengan idempotency key) |
 | FR-ORD-02 | Pembeli membuat order; harga diambil dari Catalog, bukan dari input klien | M | Draft | Prototipe (Order lokal; diuji terhadap Auth dan Catalog asli) |
 | FR-ORD-03 | Saat order dibuat, stok direservasi; order gagal jika stok tidak cukup | M | Draft | Prototipe (Order lokal; diuji terhadap Auth dan Catalog asli) |
 | FR-ORD-04 | Order memiliki siklus status: `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `EXPIRED` | M | Changed | Prototipe (cancel, ship, complete, event payment, expiry dan penyelesaian otomatis) |
@@ -246,8 +246,8 @@ Frontend adalah klien API yang sama dengan klien lain. Frontend tidak memiliki a
 |---|---|---|---|---|
 | FR-UI-01 | Pengunjung menelusuri katalog dan detail produk tanpa login | M | Draft | Ada |
 | FR-UI-02 | Pengguna login dengan Google; token disimpan di memory, bukan `localStorage` | M | Draft | Ada |
-| FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Sebagian (pemulihan toko kosong, buat/perbarui nama toko, tambah/ubah/hapus produk dan stok, order masuk dan tandai dikirim) |
-| FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman Midtrans, melihat status order, dan mengonfirmasi pesanan diterima | M | Draft | Sebagian (beli satu produk, buka pembayaran Snap, status, batal, konfirmasi diterima; keranjang belum) |
+| FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Ada pada frontend (pemulihan toko kosong, buat/perbarui nama toko, tambah/ubah/hapus produk dan stok, order masuk dan tandai dikirim; diuji lokal) |
+| FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman Midtrans, melihat status order, dan mengonfirmasi pesanan diterima | M | Draft | Ada pada frontend (keranjang per akun, checkout per toko, Snap dengan tautan cadangan, pembaruan status, batal dan konfirmasi diterima). Pembayaran Midtrans online belum terverifikasi; pengujian provider memakai simulasi |
 | FR-UI-05 | Admin meninjau pengajuan seller dan mengelola API key partner | S | Draft | Ada (pengajuan, administrasi pengguna, issue/rotate/revoke API key; key mentah hanya tampil sekali dan tidak disimpan di browser storage) |
 | FR-UI-06 | Halaman dokumentasi API interaktif (Swagger UI dan Apollo Sandbox) | S | Draft | Ada |
 
