@@ -12,6 +12,8 @@ Pengguna mengonfirmasi secara manual login Google online, edit harga/stok, akses
 
 Auth memakai database `umkm_auth` dengan role runtime terbatas; ID kedua seller lama dipertahankan. Lokal dan online masih memakai database yang sama, sehingga status penangguhan tetap berlaku setelah deployment. Aktivasi kembali melalui admin mempertahankan role dan ID; JWT lama tidak dicabut seketika. Frontend, Swagger dan Apollo dibahas sebagai klien gateway. Handler reservasi, Order/Payment, queue, benchmark dan pengujian independen Kelompok E belum tersedia. Scope reservasi untuk client Order sudah didukung, tetapi bukan bukti handler reservasi tersedia. Usulan pembagian owner mengikuti dokumen kelompok dan tidak dinyatakan sudah disetujui seluruh anggota.
 
+Pembaruan 13 November 2026 menambahkan Subbagian Order Service dan menyesuaikan kalimat yang menyebut Order, reservasi atau queue belum tersedia. Order dideploy pada 12 November bersama reservasi stok Catalog dan Cloudflare Queues; Payment belum dideploy. Bagian Auth, Catalog dan gateway lain belum diperbarui setelah 31 Oktober. Sumber LaTeX sudah diperbarui, tetapi `laporan-gabungan-draf.pdf` belum dikompilasi ulang.
+
 ## Pembagian Isi
 
 | Bagian | Kontributor | Status |
@@ -21,8 +23,9 @@ Auth memakai database `umkm_auth` dengan role runtime terbatas; ID kedua seller 
 | 5. Metode pengujian | E | Struktur pengisian; belum ada test plan independen |
 | 6.1 Hasil implementasi | D | Memuat bukti pengembang dan keterbatasannya |
 | 6.2 Deployment backend | D | Gateway, penutupan ingress backend dan bukti otomatis/manual sesi 09 |
-| 6.3 Hasil pengujian | E | Belum ada hasil independen |
-| 6.4 Pembahasan bersama dan kesimpulan | D dan E | Menunggu temuan dan retest independen |
+| 6.3 Order Service | D (Efraim Melvyn) | Alur checkout, siklus status, keandalan, keamanan, deployment 12 November dan bukti pengembang Order |
+| 6.4 Hasil pengujian | E | Belum ada hasil independen |
+| 6.5 Pembahasan bersama dan kesimpulan | D dan E | Menunggu temuan dan retest independen |
 
 ## Kompilasi
 
