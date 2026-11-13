@@ -66,6 +66,8 @@ Simpan ringkasan, konfigurasi replika, limit, dan waktu mulai. Catat p95, propor
 
 ## Pencatatan hasil minggu 13
 
+Pembagian penguji, urutan fase dan jam kasus berwaktu ada di [rencana eksekusi](../jadwal-eksekusi.md).
+
 Untuk tiap ID, isi Pass, Fail, Blocked, atau Not Run, hasil aktual dan lokasi bukti. Laporan defect memuat ID, judul, severity, lingkungan dan versi sistem, role sintetis, langkah, hasil harapan, hasil aktual, request ID, dan lampiran yang disamarkan. Simpan bukti yang cukup untuk reproduksi tanpa menyimpan access token, refresh token, atau data pasien nyata.
 
 Pada CL-08 dan EC-CL-12, pastikan slot kosong sebelum uji. Hasil yang diharapkan adalah tepat satu 201; permintaan lain mendapat 409 (satu pada CL-08, sembilan pada EC-CL-12). Status service discovery pada /status perlu dilengkapi log target untuk membuktikan round-robin. Notifikasi pada mode fallback HTTP tidak menjadi bukti RabbitMQ.
