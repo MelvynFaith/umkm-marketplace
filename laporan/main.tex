@@ -757,7 +757,9 @@ Role database & Koneksi direct dan pooled sebagai \texttt{umkm\_order\_runtime};
 Smoke test online & Buyer simulasi melalui gateway production: daftar, detail, checkout, replay idempotensi, cancel dan stok kembali & Lulus (12 November)\\
 Browser online & Halaman Pesanan Saya dan detail order yang dibatalkan dengan login simulasi & Lulus (12 November)\\
 Alur buyer asli & Pesanan dengan akun buyer asli, diperiksa operator deployment & Dikonfirmasi manual; screenshot belum dilampirkan\\
-Postman Order online & Koleksi yang sama dengan akun uji asli & Belum dijalankan; menunggu akun seller uji\\
+Postman Order online & Koleksi yang sama melalui gateway production dengan akun Google asli: Buyer A, Buyer B dan seller toko uji & 22 request, 51 assertion; 0 gagal (14~November)\\
+Rebutan stok online & Dua buyer membeli unit terakhir bersamaan, tiga putaran & Tiap putaran tepat satu 201 dan satu 409; tanpa oversell (14~November)\\
+Expiry online & Order tidak dibayar dibiarkan melewati \texttt{commitDeadline} & \texttt{EXPIRED} 8 detik setelah tenggat; reservasi lepas (14~November)\\
 \bottomrule
 \end{tabularx}
 \caption{Bukti pengembang Order. Smoke test dan konfirmasi manual dibedakan
@@ -863,8 +865,10 @@ rujukannya masih perlu dikonfirmasi, sehingga alur \texttt{PAID}, \texttt{SHIPPE
 \texttt{COMPLETED} belum terbukti online. Frontend sudah memiliki keranjang,
 checkout per toko dan tampilan status pembayaran, tetapi pembayaran belum dapat
 dicoba online sebelum Payment dideploy.
-\item Koleksi Postman Order belum dijalankan terhadap deployment dengan akun uji
-asli. Pembayaran yang tiba setelah stok dilepas ditandai untuk rekonsiliasi;
+\item Koleksi Postman Order, rebutan stok terakhir dan expiry sudah lulus online
+dengan akun uji asli pada 14 November, tetapi dijalankan oleh pengembang dan
+belum merupakan pengujian independen. Pembayaran yang tiba setelah stok
+dilepas ditandai untuk rekonsiliasi;
 refund otomatis berada di luar lingkup.
 \item Runtime Auth memakai role terbatas dengan pemeriksaan isolasi dari
 Catalog. Isolasi dan provisioning seluruh service belum selesai; Catalog
@@ -898,7 +902,10 @@ penangguhan, aktivasi kembali dan batas halaman admin berhasil online.
 Pemeriksaan otorisasi negatif otomatis tetap dibedakan dari konfirmasi manual.
 Pada 12 November, Order Service dideploy dengan reservasi stok di Catalog dan
 event melalui Cloudflare Queues; 50 tes Order dan koleksi Postman 22 request
-lulus, dan smoke test online lulus untuk checkout sampai pembatalan.
+lulus, dan smoke test online lulus untuk checkout sampai pembatalan. Pada
+14 November, koleksi Order lulus online dengan akun Google asli (22 request,
+51 assertion), rebutan stok terakhir tidak menghasilkan oversell, dan order
+yang tidak dibayar menjadi \texttt{EXPIRED} oleh Cron dengan stok kembali.
 
 Pembaruan 14 November menambahkan Swagger gabungan dengan contoh Auth,
 verifikasi frontend/Apollo online dan inventaris empat Queue. BayarLab disebut

@@ -20,6 +20,8 @@ Laporan memuat rilis Swagger gabungan Auth/Order/Payment, 13 contoh sintetis Aut
 
 Midtrans ditunda dan operator menyebut BayarLab sebagai pilihan pengganti. Referensi dari Benaya masih perlu dikonfirmasi: paket npm `bayarlab` yang ditemukan adalah simulator webhook lokal, bukan layanan pembuat pembayaran. Jika itulah yang dimaksud, penggunaannya tidak menggantikan checkout provider online. Kode Payment masih memakai Midtrans; tidak ada klaim migrasi provider, deployment Payment lengkap atau checkout pembayaran online selesai. Akun/fixture dan penerimaan akses Kelompok E tetap terbuka. PDF tetap draf sampai bukti integrasi serta kontribusi penguji tersedia.
 
+Pada malam yang sama, Tabel bukti Order ditambah hasil online dengan akun Google asli: koleksi Postman Order (22 request, 51 assertion), rebutan stok terakhir tiga putaran tanpa oversell, dan expiry order oleh Cron dengan stok kembali. Butir keterbatasan Order dan ringkasan diperbarui. Uji ini dijalankan pengembang, bukan pengujian independen. PDF dikompilasi ulang dengan Tectonic 0.17.0 (20 halaman).
+
 ## Pembagian Isi
 
 | Bagian | Kontributor | Status |
