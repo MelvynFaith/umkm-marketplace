@@ -2,7 +2,7 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.13 (draf untuk review kelompok)
+**Versi dokumen:** 0.14 (draf untuk review kelompok)
 **Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
@@ -205,11 +205,11 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
 | FR-ORD-01 | Pembeli mengelola keranjang belanja | S | Draft | Ada (frontend: penyimpanan per akun pada browser yang sama, ubah/hapus jumlah, checkout per toko dengan idempotency key) |
-| FR-ORD-02 | Pembeli membuat order; harga diambil dari Catalog, bukan dari input klien | M | Draft | Ada (deploy production 2026-11-12; smoke test online dengan buyer simulasi lulus) |
-| FR-ORD-03 | Saat order dibuat, stok direservasi; order gagal jika stok tidak cukup | M | Draft | Ada (reservasi di Catalog production; smoke test online membuktikan stok kembali setelah cancel) |
-| FR-ORD-04 | Order memiliki siklus status: `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `EXPIRED` | M | Changed | Sebagian (seluruh transisi teruji lokal; di production baru `PENDING_PAYMENT` dan `CANCELLED` terbukti, `PAID` dan seterusnya menunggu Payment) |
+| FR-ORD-02 | Pembeli membuat order; harga diambil dari Catalog, bukan dari input klien | M | Draft | Ada (deploy production 2026-11-12; koleksi Postman Order lulus online dengan akun Google asli pada 2026-11-14) |
+| FR-ORD-03 | Saat order dibuat, stok direservasi; order gagal jika stok tidak cukup | M | Draft | Ada (reservasi di Catalog production; online 2026-11-14: dua buyer berebut unit terakhir tiga kali, selalu tepat satu order dan satu `409 STOCK_CONFLICT`; stok kembali setelah cancel) |
+| FR-ORD-04 | Order memiliki siklus status: `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `EXPIRED` | M | Changed | Sebagian (seluruh transisi teruji lokal; di production baru `PENDING_PAYMENT`, `CANCELLED` dan `EXPIRED` terbukti, `PAID` dan seterusnya menunggu Payment) |
 | FR-ORD-05 | Pembeli melihat daftar dan detail ordernya sendiri; seller melihat order untuk tokonya | M | Draft | Ada (`GET /orders` dan detail; diuji online) |
-| FR-ORD-06 | Order yang dibatalkan atau kedaluwarsa melepas reservasi stok | M | Draft | Ada (cancel buyer terbukti online; payment.failed/expired dan expiry di `commitDeadline` teruji lokal) |
+| FR-ORD-06 | Order yang dibatalkan atau kedaluwarsa melepas reservasi stok | M | Draft | Ada (cancel buyer dan expiry oleh Cron di `commitDeadline` terbukti online pada 2026-11-14; payment.failed/expired teruji lokal) |
 | FR-ORD-07 | Respons detail order menyertakan tautan aksi berikutnya (`_links`: `pay`, `cancel`, `ship`, `complete`) | C | Draft | Ada (`self`, `pay`, `cancel`, `ship`, `complete` sesuai status dan peran; `pay` belum berfungsi sebelum Payment online) |
 | FR-ORD-08 | Usulan batas checkout awal: satu order hanya berisi produk dari satu toko, mata uang IDR dengan nilai integer rupiah | M | Draft | Ada (deploy production 2026-11-12) |
 | FR-ORD-09 | Seller pemilik toko menandai order `PAID` menjadi `SHIPPED` | M | Draft | Sebagian (teruji lokal dan sudah dideploy; di production menunggu order `PAID` dari Payment) |
@@ -525,3 +525,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-12 | 0.11 | Kolom Implementasi setelah deploy Order production ([PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54)): FR-ORD-02/03/05/06/07/08 `Ada`, FR-ORD-04/09/10 `Sebagian` (alur setelah `PAID` menunggu Payment), NFR-REL-05 `Sebagian`. FR-CAT-06 mencatat commit stok oleh Order. FR-PAY-01 sampai 04 `Prototipe` (teruji lokal, belum dideploy). Status kesepakatan tidak berubah |
 | 2026-11-13 | 0.12 | FR-ORD-01 dan FR-UI-03/04 mencatat kelengkapan frontend keranjang dan checkout. Pengujian pembayaran memakai simulasi; transaksi Midtrans online belum terverifikasi. Status kesepakatan tidak berubah |
 | 2026-11-14 | 0.13 | Menyelaraskan NFR-REL-04 dengan implementasi commit stok pada FR-CAT-06; membedakan kode/tes lokal dari bukti pembayaran online yang belum tersedia. Prioritas dan status kesepakatan tidak berubah |
+| 2026-11-14 | 0.14 | Bukti implementasi FR-ORD-02/03/04/06 diperbarui dari pengujian online dengan akun asli: koleksi Postman Order, rebutan stok terakhir dan expiry oleh Cron. Prioritas dan status kesepakatan tidak berubah |

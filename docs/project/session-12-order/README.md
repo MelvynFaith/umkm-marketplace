@@ -124,6 +124,17 @@ Koleksi Order dijalankan dengan Newman terhadap Gateway production pada 2026-11-
 
 Run ini tidak mencakup pembayaran, `ship` dari `PAID` dan `complete`, karena Payment belum online.
 
+### Rebutan stok terakhir dan expiry
+
+Pemeriksaan lanjutan pada 2026-11-14 pukul 23.00 sampai 23.26 WIB memakai skrip Node terhadap Gateway production dengan akun yang sama. Stok produk uji diubah menjadi 1 sebelum uji, lalu dikembalikan ke 10 sesudahnya.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Rebutan unit terakhir, 3 putaran | Buyer A dan Buyer B mengirim `POST /orders` bersamaan dengan key berbeda. Setiap putaran: tepat satu `201` dan satu `409 STOCK_CONFLICT`; selama reservasi `reserved` 1 dan `available` 0, tidak ada oversell. Pemenang putaran 1 dan 2 membatalkan ordernya dan stok kembali `available` 1 |
+| Kepemilikan order belum dibayar | Order putaran 3 (`44f46e87-0e5e-4469-99a1-36b0bdc7f8f1`, Buyer B): pemilik `200` dengan tautan `self`, `pay`, `cancel`; Buyer A `404`; seller toko `200` dengan `self` saja dan order ada di daftar seller |
+| Expiry | Dibuat 16.00.17 UTC, `expiresAt` 16.15.16, `commitDeadline` 16.25.16. Cron mengubah status menjadi `EXPIRED` pada 16.25.24 dan reservasi lepas paling lambat 16.25.32 |
+| Setelah expiry | Detail hanya memiliki tautan `self`; cancel ditolak `409 INVALID_TRANSITION`; order muncul pada `GET /orders?status=EXPIRED` |
+
 ## Checklist penyerahan
 
 - [x] Kontrak OpenAPI dengan contoh error, koleksi Postman dan environment tanpa token tersedia.
