@@ -72,7 +72,7 @@ pdftitle={Draf Laporan Gabungan Marketplace UMKM Lokal},pdfauthor={Kelompok D}}
 \end{titlepage}
 \setcounter{page}{1}
 \hypersetup{pageanchor=true}
-{\small\textit{Draf laporan gabungan per 31 Oktober 2026, bagian Order diperbarui 13 November 2026 -- Kelompok D.}\par}
+{\small\textit{Draf laporan gabungan diperbarui 14 November 2026 -- Kelompok D.}\par}
 \belum{Dokumen ini mencatat pengembangan sampai sesi 09: gateway di depan Auth
  dan Catalog, frontend, dokumentasi interaktif, serta deployment online.
 Pembaruan 31 Oktober menambahkan database Auth, persetujuan seller,
@@ -81,9 +81,11 @@ Hasil otomatis dipisahkan dari uji manual pengguna. Test plan dan hasil
 pengujian independen Kelompok E belum tersedia. Pembaruan 13 November
 menambahkan Order Service yang sudah dideploy bersama reservasi stok Catalog
 dan Cloudflare Queues (Subbagian~\ref{subsec:order}). Payment sudah memiliki
-kode dan tes lokal, tetapi belum dideploy. Pada bagian Auth, Catalog dan
-gateway, pembaruan 13 November hanya menyangkut URL deployment, jumlah tes CI
-dan status fitur yang sudah berubah; uraian bukti lainnya tetap per 31 Oktober.}
+kode dan tes lokal, tetapi runtime lengkapnya belum dideploy. Pembaruan
+14 November mencatat Swagger gabungan, contoh Auth, frontend yang telah
+dipublikasikan, pemeriksaan Queue dan status handover. Operator menyebut BayarLab sebagai pilihan pengganti; referensi dan perannya
+masih perlu dikonfirmasi. Integrasi yang ada masih memakai Midtrans. Bukti
+historis tetap diberi tanggal dan dipisahkan dari pemeriksaan terbaru.}
 
 \section{Abstrak}
 \penulis{draf Kelompok D; finalisasi bersama Kelompok E}
@@ -93,7 +95,7 @@ Catalog GraphQL dan frontend web. Gateway pada Cloudflare Workers menjadi
 pintu API publik dan mengakses Auth/Catalog melalui service bindings;
 ingress publik serta preview kedua backend dinonaktifkan. Sistem memakai
 TypeScript, Hono, GraphQL Yoga, Google OpenID Connect Authorization Code + PKCE,
-JWT RS256 dan PostgreSQL Neon. CI terbaru pada revisi \texttt{cb45db5}
+JWT RS256 dan PostgreSQL Neon. CI pada revisi \texttt{cb45db5}
 (13 November) menghasilkan 253 tes backend/kontrak dan 46 tes browser frontend
 lulus; pada 31 Oktober (revisi \texttt{d2e63fe}) jumlahnya 104 dan 15.
 Delapan pemeriksaan runtime gateway pada baseline sesi 09 tetap dicatat
@@ -105,9 +107,13 @@ mengonfirmasi alur persetujuan seller, penangguhan, aktivasi kembali,
 login ulang dan penolakan halaman admin bagi buyer. Penolakan
 akses lintas toko diuji otomatis secara terpisah pada store memory. Order
 Service dideploy pada 12 November 2026: checkout mereservasi stok di Catalog,
-dan Order bertukar event dengan Payment melalui Cloudflare Queues. Smoke test
+dan Order dirancang bertukar event dengan Payment melalui Cloudflare Queues. Smoke test
 online lulus untuk checkout, idempotensi, pembacaan dan pembatalan dengan stok
-kembali. Payment/Midtrans dan pengujian independen belum tersedia. Hasil ini
+kembali. Pada 14 November, Swagger gabungan Auth/Order/Payment dan contoh Auth
+sudah dipublikasikan; pemeriksaan online menemukan 26 path dan 248 referensi
+valid. Empat Queue tersedia, tetapi runtime Payment dan pengujian independen
+belum siap. BayarLab disebut sebagai pilihan pengganti, tetapi referensi dan
+peran integrasinya belum dikonfirmasi; perubahan kode belum diterapkan. Hasil ini
 mendukung integrasi gateway Auth/Catalog/Order, bukan kelulusan seluruh
 kebutuhan marketplace atau target performa produksi.
 
@@ -759,6 +765,73 @@ dari tes otomatis dan belum merupakan pengujian independen.}
 \label{tab:order-results}
 \end{table}
 
+\clearpage
+\subsection{Pembaruan Kesiapan dan Dokumentasi 14 November 2026}
+\label{subsec:readiness14}
+\penulis{Bambang Herlambang (Auth dan Gateway)}
+Pembaruan ini memakai baseline main \texttt{bb923d5}, setelah dokumentasi API
+pada PR \#69 dan paket kesiapan sesi 12 pada PR \#70 digabungkan. Frontend
+dipublikasikan dari \texttt{b576b68}; PR \#70 hanya mengubah dokumentasi.
+Pemeriksaan publik dilakukan tanpa perubahan akun, stok, order atau pembayaran.
+
+\begin{longtable}{@{}P{3.2cm}P{7.3cm}P{5.1cm}@{}}
+\toprule Bagian & Bukti yang tersedia & Batas penyelesaian\\\midrule
+\endfirsthead
+\toprule Bagian & Bukti yang tersedia & Batas penyelesaian\\\midrule
+\endhead
+Laporan & Sumber LaTeX dan PDF dikompilasi ulang setelah pembaruan ini & Tetap draf; kontribusi pengujian independen belum tersedia\\
+Postman JSON & Koleksi Auth/Admin, Gateway, Catalog, Order dan aktivasi akun tersedia di repository & Belum ada koleksi khusus Payment; eksekusi lengkap online belum dibuktikan\\
+Backend & Gateway memiliki binding AUTH, CATALOG, ORDER dan ORDER\_HEALTH & Worker Payment belum memiliki binding/secret runtime; Gateway belum memiliki PAYMENT\\
+Cloudflare Queues & order-events, order-events-dlq, payment-events dan payment-events-dlq ditemukan di akun yang sama & order-events belum memiliki consumer; keberadaan Queue bukan bukti delivery Payment\\
+Swagger REST & Kontrak Auth, Order dan Payment tergabung; 26 path dan 248 referensi valid pada dokumen online & Kontrak Payment bukan bukti runtime atau pembayaran sudah aktif\\
+Contoh Auth & Tiga belas contoh sintetis ditambahkan ke OpenAPI Auth & Placeholder credential tidak dapat dipakai untuk autentikasi\\
+Apollo Sandbox & Halaman tersedia; introspection Catalog melalui Gateway menjawab HTTP 200 dengan tipe Query dan Mutation & Tidak menjalankan mutation atau menguji seluruh operasi seller\\
+Frontend & Katalog, akun, seller/admin, keranjang, checkout dan halaman pesanan sudah dipublikasikan & Pembayaran dan transisi setelah PAID belum terbukti online\\
+Akses Kelompok E & Panduan akses dan format daftar akun privat tersedia & Penerimaan akses, akun/peran dan fixture khusus masih perlu disepakati\\
+\bottomrule
+\end{longtable}
+
+Build frontend dan dry-run lulus sebelum rilis. Versi deployment frontend adalah
+\path{2f98f2f7-8943-4d7e-9b1e-5d9f4faabf99}. Halaman utama, panduan API,
+Swagger, Apollo dan unduhan OpenAPI menjawab HTTP 200.
+
+Website: \url{https://umkm-frontend.bambangh31-umkm-d.workers.dev/}.
+Dokumentasi tersedia pada \path{/api-docs/swagger/} dan \path{/api-docs/apollo/}.
+
+Endpoint GraphQL:\\
+\url{https://umkm-gateway.bambangh31-umkm-d.workers.dev/graphql}.
+
+Sebelum PR \#69, 257 tes backend/kontrak dan tiga tes browser dokumentasi lulus
+secara lokal, disertai typecheck dan build production. Empat pemeriksaan CI
+PR tersebut lulus: backend/Workers/gateway, frontend/browser, Markdown dan
+pemindaian secret. PR \#70 juga lulus keempat pemeriksaan. Jumlah pengujian
+lokal dan CI tidak dijumlahkan. Hasil ini bukan pengujian independen Kelompok E.
+
+\paragraph{Keputusan provider pembayaran.}
+Operator menunda Midtrans karena kendala pendaftaran dan kemudian menyebut
+BayarLab sebagai pilihan pengganti. Pada saat pembaruan, tautan rujukan dari
+Benaya belum dikonfirmasi. Paket publik bernama \texttt{bayarlab} menjelaskan
+dirinya sebagai simulator webhook pembayaran lokal: paket ini membentuk dan
+menandatangani notifikasi sintetis, tetapi tidak membuat transaksi atau
+menghubungi payment gateway. Rujukan README paket tersedia di
+\url{https://registry.npmjs.org/bayarlab}.
+
+Jika paket tersebut yang dimaksud, BayarLab dapat menjadi alat uji lokal,
+sedangkan pengganti checkout online masih perlu ditetapkan. Hasil simulator
+harus dicatat sebagai pengujian sintetis, bukan transaksi provider Sandbox
+atau bukti pembayaran online. Kode Payment, Swagger dan tes saat ini tetap
+memakai kontrak Midtrans; belum ada perubahan provider atau deployment
+Payment lengkap dalam pembaruan ini.
+
+Setelah referensi dan peran BayarLab disepakati, pemilik Payment perlu
+menetapkan kebutuhan checkout online serta menyepakati kontrak checkout,
+autentikasi webhook dan pemetaan status/event bersama pemilik Order dan
+Gateway. Penyesuaian kode, secret privat, koleksi Postman, OpenAPI dan deployment
+dilakukan sebelum uji online dari order sampai pembayaran, webhook, commit stok,
+pengiriman dan penyelesaian. Bukti gagal, kedaluwarsa, duplikasi dan retry juga
+masih diperlukan. Pemilihan provider tidak boleh dianggap selesai hanya karena
+nama Midtrans diganti dalam dokumentasi.
+
 \subsection{Hasil Pengujian Independen}
 \penulis{Kelompok E -- menunggu kontribusi}
 \belum{Belum tersedia hasil eksekusi, pengukuran performa, temuan keamanan atau
@@ -784,8 +857,9 @@ CPU/latency, throughput, atau ketahanan beban di cloud. Kelulusan pemeriksaan
 fungsional tidak menjamin paket gratis mencukupi untuk seluruh workload. Batas CPU HTTP Workers
 perlu diperiksa terhadap kuota platform dan workload aktual~\cite{workerlimits}.
 \item Gateway, rate limit dan service bindings Auth/Catalog/Order sudah
-tersedia. Order, reservasi stok dan queue sudah dideploy. Payment dan Midtrans
-belum dideploy, sehingga alur \texttt{PAID}, \texttt{SHIPPED} dan
+tersedia. Order, reservasi stok dan queue sudah dideploy. Runtime Payment
+belum lengkap; BayarLab disebut sebagai pengganti tetapi peran serta
+rujukannya masih perlu dikonfirmasi, sehingga alur \texttt{PAID}, \texttt{SHIPPED} dan
 \texttt{COMPLETED} belum terbukti online. Frontend sudah memiliki keranjang,
 checkout per toko dan tampilan status pembayaran, tetapi pembayaran belum dapat
 dicoba online sebelum Payment dideploy.
@@ -794,11 +868,13 @@ asli. Pembayaran yang tiba setelah stok dilepas ditandai untuk rekonsiliasi;
 refund otomatis berada di luar lingkup.
 \item Runtime Auth memakai role terbatas dengan pemeriksaan isolasi dari
 Catalog. Isolasi dan provisioning seluruh service belum selesai; Catalog
-masih memakai role awal. Refresh token, revocation JWT di server dan
-administrasi API key lengkap belum tersedia.
+masih perlu dievaluasi terpisah. Refresh token dan revocation JWT di server
+belum tersedia; UI administrasi API key partner sudah ada, tetapi audit
+isolasi menyeluruh tidak disimpulkan dari keberadaan UI.
 \item Auth lokal dan online memakai database yang sama. Pemisahan lingkungan,
-audit log tindakan admin, pencarian/daftar pengguna dan evaluasi beban transaksi
-perlu ditindaklanjuti. UI status saat ini memerlukan ID pengguna lengkap.
+audit log tindakan admin dan evaluasi beban transaksi perlu ditindaklanjuti.
+Direktori pengguna, pencarian/filter dan tindakan status sudah tersedia;
+keberadaan fitur tersebut tidak membuktikan audit log atau uji beban.
 \item Belum dilakukan audit dependency baru dalam pembaruan laporan ini.
 CI secret scan lulus, tetapi tidak membuktikan seluruh dependency dan
 riwayat repository aman untuk publikasi. Failover/rollback produksi belum diuji.
@@ -823,6 +899,11 @@ Pemeriksaan otorisasi negatif otomatis tetap dibedakan dari konfirmasi manual.
 Pada 12 November, Order Service dideploy dengan reservasi stok di Catalog dan
 event melalui Cloudflare Queues; 50 tes Order dan koleksi Postman 22 request
 lulus, dan smoke test online lulus untuk checkout sampai pembatalan.
+
+Pembaruan 14 November menambahkan Swagger gabungan dengan contoh Auth,
+verifikasi frontend/Apollo online dan inventaris empat Queue. BayarLab disebut
+sebagai pilihan pengganti Midtrans; referensi dan perannya masih perlu dikonfirmasi.
+Implementasi Payment masih mengikuti kontrak yang ada.
 
 Pencapaian ini memenuhi fondasi integrasi gateway Auth/Catalog/Order yang
 diperiksa, bukan kelengkapan seluruh SRS. Payment, alur pembayaran sampai
@@ -874,5 +955,11 @@ panduan koleksi pada \path{postman/README.md}. CI 13 November commit
 Bagian Order berdasarkan kode,
 tes dan deployment pada 12--13 November 2026; rujukannya
 \path{docs/design/order-service.md}, \path{services/order/README.md} dan
-\path{services/order/openapi.yaml}.\par}
+\path{services/order/openapi.yaml}. Pembaruan 14 November mengikuti
+\path{docs/project/session-12-readiness.md}, \path{docs/project/api-documentation.md}
+dan kontrak Auth/Order/Payment. CI PR \#69:
+\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/43579210820};
+CI PR \#70:
+\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/43580922506}.
+Pemeriksaan terbaru tidak menggantikan bukti historis atau evaluasi Kelompok E.\par}
 \end{document}

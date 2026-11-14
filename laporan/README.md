@@ -14,6 +14,12 @@ Auth memakai database `umkm_auth` dengan role runtime terbatas; ID kedua seller 
 
 Pembaruan 13 November 2026 menambahkan Subbagian Order Service dan menyesuaikan kalimat yang menyebut Order, reservasi atau queue belum tersedia. Order dideploy pada 12 November bersama reservasi stok Catalog dan Cloudflare Queues; Payment belum dideploy. Pada bagian Auth, Catalog dan gateway, pembaruan ini hanya menyangkut URL deployment setelah penggantian nama Worker 12 November, jumlah tes CI terbaru (253 tes backend/kontrak dan 46 tes browser pada `cb45db5`) dan status fitur yang sudah berubah; uraian bukti lainnya tetap per 31 Oktober. PDF dikompilasi ulang dengan Tectonic 0.17.0.
 
+## Pembaruan 14 November 2026
+
+Laporan memuat rilis Swagger gabungan Auth/Order/Payment, 13 contoh sintetis Auth, frontend yang sudah dipublikasikan, introspection Catalog/Apollo dan inventaris empat Queue. Bagian keterbatasan diperbarui agar tidak lagi menyebut direktori pengguna serta UI administrasi API key sebagai fitur yang belum tersedia. Bukti 257 tes backend dan tiga tes browser dokumentasi dicatat terpisah dari hasil CI serta bukti historis.
+
+Midtrans ditunda dan operator menyebut BayarLab sebagai pilihan pengganti. Referensi dari Benaya masih perlu dikonfirmasi: paket npm `bayarlab` yang ditemukan adalah simulator webhook lokal, bukan layanan pembuat pembayaran. Jika itulah yang dimaksud, penggunaannya tidak menggantikan checkout provider online. Kode Payment masih memakai Midtrans; tidak ada klaim migrasi provider, deployment Payment lengkap atau checkout pembayaran online selesai. Akun/fixture dan penerimaan akses Kelompok E tetap terbuka. PDF tetap draf sampai bukti integrasi serta kontribusi penguji tersedia.
+
 ## Pembagian Isi
 
 | Bagian | Kontributor | Status |
@@ -24,8 +30,9 @@ Pembaruan 13 November 2026 menambahkan Subbagian Order Service dan menyesuaikan 
 | 6.1 Hasil implementasi | D | Memuat bukti pengembang dan keterbatasannya |
 | 6.2 Deployment backend | D | Gateway, penutupan ingress backend dan bukti otomatis/manual sesi 09 |
 | 6.3 Order Service | D (Efraim Melvyn) | Alur checkout, siklus status, keandalan, keamanan, deployment 12 November dan bukti pengembang Order |
-| 6.4 Hasil pengujian | E | Belum ada hasil independen |
-| 6.5 Pembahasan bersama dan kesimpulan | D dan E | Menunggu temuan dan retest independen |
+| 6.4 Pembaruan kesiapan 14 November | D (Bambang) | Dokumentasi, frontend, Queue dan keputusan provider yang masih terbuka |
+| 6.5 Hasil pengujian | E | Belum ada hasil independen |
+| 6.6 Pembahasan bersama dan kesimpulan | D dan E | Menunggu temuan dan retest independen |
 
 ## Kompilasi
 

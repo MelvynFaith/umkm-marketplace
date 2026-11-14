@@ -52,6 +52,10 @@ Tes integrasi memakai handler Gateway/Payment asli, JWT sementara, PGlite, dan m
 
 CI juga menjalankan `dev:session09 -- --payment` tanpa konfigurasi privat Payment dan memakai `PAYMENT_SMOKE_MODE=enabled` untuk smoke check. Respons yang diharapkan adalah `503 MIDTRANS_NOT_CONFIGURED` dari handler Payment asli, bukan `SERVICE_NOT_CONFIGURED` dari gateway. Mode ini khusus runtime tanpa server key; jangan menjalankannya terhadap konfigurasi privat yang sudah berisi key. Smoke check default (`stopped`) mengharapkan `502 UPSTREAM_UNAVAILABLE` karena binding ada tetapi runtime Payment tidak dijalankan; `unbound` hanya untuk gateway yang belum mempunyai binding Payment.
 
+## Keputusan provider pembayaran, 14 November 2026
+
+Midtrans ditunda oleh operator dan BayarLab disebut sebagai pilihan pengganti. Referensi dari Benaya masih perlu dikonfirmasi. [README paket npm bayarlab](https://registry.npmjs.org/bayarlab) mendeskripsikan simulator webhook lokal yang tidak membuat pembayaran atau menghubungi payment gateway; bila paket ini yang dimaksud, pengujian tetap sintetis dan kebutuhan checkout online masih terbuka. Kode, OpenAPI dan tes Payment saat ini masih memakai Midtrans. Instruksi deployment Midtrans tetap menjadi referensi implementasi yang ada, bukan keputusan untuk melanjutkan provider tersebut. Setelah pilihan baru disepakati, sesuaikan adapter, kontrak webhook/status, secret privat, Postman dan dokumentasi sebelum deployment serta pengujian online.
+
 ## Pemasangan production
 
 Status 12 November: Worker `umkm-payment` sudah dibuat dan masih berisi Hello World. Database Payment dan role runtime sudah diperiksa, sedangkan Server Key Midtrans Sandbox di laptop operator masih placeholder. Binding PAYMENT dan runtime Payment lengkap belum aktif. Order lengkap, binding ORDER, empat Queue yang dibutuhkan dan Cron Order sudah tersedia.
