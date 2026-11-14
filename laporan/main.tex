@@ -83,8 +83,8 @@ menambahkan Order Service yang sudah dideploy bersama reservasi stok Catalog
 dan Cloudflare Queues (Subbagian~\ref{subsec:order}). Payment sudah memiliki
 kode dan tes lokal, tetapi runtime lengkapnya belum dideploy. Pembaruan
 14 November mencatat Swagger gabungan, contoh Auth, frontend yang telah
-dipublikasikan, pemeriksaan Queue dan status handover. Provider pembayaran
-pengganti belum dipilih; integrasi yang ada masih memakai Midtrans. Bukti
+dipublikasikan, pemeriksaan Queue dan status handover. Operator menyebut BayarLab sebagai pilihan pengganti; referensi dan perannya
+masih perlu dikonfirmasi. Integrasi yang ada masih memakai Midtrans. Bukti
 historis tetap diberi tanggal dan dipisahkan dari pemeriksaan terbaru.}
 
 \section{Abstrak}
@@ -112,8 +112,8 @@ online lulus untuk checkout, idempotensi, pembacaan dan pembatalan dengan stok
 kembali. Pada 14 November, Swagger gabungan Auth/Order/Payment dan contoh Auth
 sudah dipublikasikan; pemeriksaan online menemukan 26 path dan 248 referensi
 valid. Empat Queue tersedia, tetapi runtime Payment dan pengujian independen
-belum siap. Pergantian provider pembayaran sedang dipertimbangkan, belum
-diputuskan atau diterapkan. Hasil ini
+belum siap. BayarLab disebut sebagai pilihan pengganti, tetapi referensi dan
+peran integrasinya belum dikonfirmasi; perubahan kode belum diterapkan. Hasil ini
 mendukung integrasi gateway Auth/Catalog/Order, bukan kelulusan seluruh
 kebutuhan marketplace atau target performa produksi.
 
@@ -808,14 +808,23 @@ pemindaian secret. PR \#70 juga lulus keempat pemeriksaan. Jumlah pengujian
 lokal dan CI tidak dijumlahkan. Hasil ini bukan pengujian independen Kelompok E.
 
 \paragraph{Keputusan provider pembayaran.}
-Operator menunda Midtrans dan mempertimbangkan penggantinya karena kendala
-pendaftaran. Pada saat pembaruan, Benaya belum menentukan provider pengganti;
-kendala tersebut dicatat sebagai alasan operator, bukan kesimpulan persyaratan
-resmi semua provider. Kode Payment, Swagger dan tes yang ada masih memakai
-kontrak Midtrans. Belum ada perubahan provider, deployment Payment lengkap,
-atau transaksi Sandbox baru dalam pembaruan ini.
+Operator menunda Midtrans karena kendala pendaftaran dan kemudian menyebut
+BayarLab sebagai pilihan pengganti. Pada saat pembaruan, tautan rujukan dari
+Benaya belum dikonfirmasi. Paket publik bernama \texttt{bayarlab} menjelaskan
+dirinya sebagai simulator webhook pembayaran lokal: paket ini membentuk dan
+menandatangani notifikasi sintetis, tetapi tidak membuat transaksi atau
+menghubungi payment gateway. Rujukan README paket tersedia di
+\url{https://registry.npmjs.org/bayarlab}.
 
-Setelah provider dipilih, pemilik Payment perlu menyepakati kontrak checkout,
+Jika paket tersebut yang dimaksud, BayarLab dapat menjadi alat uji lokal,
+sedangkan pengganti checkout online masih perlu ditetapkan. Hasil simulator
+harus dicatat sebagai pengujian sintetis, bukan transaksi provider Sandbox
+atau bukti pembayaran online. Kode Payment, Swagger dan tes saat ini tetap
+memakai kontrak Midtrans; belum ada perubahan provider atau deployment
+Payment lengkap dalam pembaruan ini.
+
+Setelah referensi dan peran BayarLab disepakati, pemilik Payment perlu
+menetapkan kebutuhan checkout online serta menyepakati kontrak checkout,
 autentikasi webhook dan pemetaan status/event bersama pemilik Order dan
 Gateway. Penyesuaian kode, secret privat, koleksi Postman, OpenAPI dan deployment
 dilakukan sebelum uji online dari order sampai pembayaran, webhook, commit stok,
@@ -849,7 +858,8 @@ fungsional tidak menjamin paket gratis mencukupi untuk seluruh workload. Batas C
 perlu diperiksa terhadap kuota platform dan workload aktual~\cite{workerlimits}.
 \item Gateway, rate limit dan service bindings Auth/Catalog/Order sudah
 tersedia. Order, reservasi stok dan queue sudah dideploy. Runtime Payment
-belum lengkap; pilihan provider pengganti Midtrans belum ditentukan, sehingga alur \texttt{PAID}, \texttt{SHIPPED} dan
+belum lengkap; BayarLab disebut sebagai pengganti tetapi peran serta
+rujukannya masih perlu dikonfirmasi, sehingga alur \texttt{PAID}, \texttt{SHIPPED} dan
 \texttt{COMPLETED} belum terbukti online. Frontend sudah memiliki keranjang,
 checkout per toko dan tampilan status pembayaran, tetapi pembayaran belum dapat
 dicoba online sebelum Payment dideploy.
@@ -891,8 +901,9 @@ event melalui Cloudflare Queues; 50 tes Order dan koleksi Postman 22 request
 lulus, dan smoke test online lulus untuk checkout sampai pembatalan.
 
 Pembaruan 14 November menambahkan Swagger gabungan dengan contoh Auth,
-verifikasi frontend/Apollo online dan inventaris empat Queue. Provider pengganti
-Midtrans belum dipilih; implementasi Payment masih mengikuti kontrak yang ada.
+verifikasi frontend/Apollo online dan inventaris empat Queue. BayarLab disebut
+sebagai pilihan pengganti Midtrans; referensi dan perannya masih perlu dikonfirmasi.
+Implementasi Payment masih mengikuti kontrak yang ada.
 
 Pencapaian ini memenuhi fondasi integrasi gateway Auth/Catalog/Order yang
 diperiksa, bukan kelengkapan seluruh SRS. Payment, alur pembayaran sampai

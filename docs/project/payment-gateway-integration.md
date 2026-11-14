@@ -54,7 +54,7 @@ CI juga menjalankan `dev:session09 -- --payment` tanpa konfigurasi privat Paymen
 
 ## Keputusan provider pembayaran, 14 November 2026
 
-Midtrans ditunda oleh operator. Provider pengganti belum dipilih oleh Benaya; kode, OpenAPI dan tes Payment saat ini masih memakai Midtrans. Instruksi deployment Midtrans tetap menjadi referensi implementasi yang ada, bukan keputusan untuk melanjutkan provider tersebut. Setelah pilihan baru disepakati, sesuaikan adapter, kontrak webhook/status, secret privat, Postman dan dokumentasi sebelum deployment serta pengujian online.
+Midtrans ditunda oleh operator dan BayarLab disebut sebagai pilihan pengganti. Referensi dari Benaya masih perlu dikonfirmasi. [README paket npm bayarlab](https://registry.npmjs.org/bayarlab) mendeskripsikan simulator webhook lokal yang tidak membuat pembayaran atau menghubungi payment gateway; bila paket ini yang dimaksud, pengujian tetap sintetis dan kebutuhan checkout online masih terbuka. Kode, OpenAPI dan tes Payment saat ini masih memakai Midtrans. Instruksi deployment Midtrans tetap menjadi referensi implementasi yang ada, bukan keputusan untuk melanjutkan provider tersebut. Setelah pilihan baru disepakati, sesuaikan adapter, kontrak webhook/status, secret privat, Postman dan dokumentasi sebelum deployment serta pengujian online.
 
 ## Pemasangan production
 

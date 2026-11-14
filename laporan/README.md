@@ -18,7 +18,7 @@ Pembaruan 13 November 2026 menambahkan Subbagian Order Service dan menyesuaikan 
 
 Laporan memuat rilis Swagger gabungan Auth/Order/Payment, 13 contoh sintetis Auth, frontend yang sudah dipublikasikan, introspection Catalog/Apollo dan inventaris empat Queue. Bagian keterbatasan diperbarui agar tidak lagi menyebut direktori pengguna serta UI administrasi API key sebagai fitur yang belum tersedia. Bukti 257 tes backend dan tiga tes browser dokumentasi dicatat terpisah dari hasil CI serta bukti historis.
 
-Midtrans ditunda dan provider pengganti belum dipilih. Kode Payment masih memakai Midtrans; tidak ada klaim migrasi provider, deployment Payment lengkap atau checkout pembayaran online selesai. Akun/fixture dan penerimaan akses Kelompok E tetap terbuka. PDF tetap draf sampai bukti integrasi serta kontribusi penguji tersedia.
+Midtrans ditunda dan operator menyebut BayarLab sebagai pilihan pengganti. Referensi dari Benaya masih perlu dikonfirmasi: paket npm `bayarlab` yang ditemukan adalah simulator webhook lokal, bukan layanan pembuat pembayaran. Jika itulah yang dimaksud, penggunaannya tidak menggantikan checkout provider online. Kode Payment masih memakai Midtrans; tidak ada klaim migrasi provider, deployment Payment lengkap atau checkout pembayaran online selesai. Akun/fixture dan penerimaan akses Kelompok E tetap terbuka. PDF tetap draf sampai bukti integrasi serta kontribusi penguji tersedia.
 
 ## Pembagian Isi
 
