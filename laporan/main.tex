@@ -418,8 +418,11 @@ anggota lain mereview sesuai aturan kontribusi repository.
 \section{Metode Pengujian}
 \penulis{Kelompok E -- penguji independen; menunggu kontribusi}
 \belum{Bagian ini disediakan untuk test plan Kelompok E. Uraian berikut adalah
-struktur pengisian, bukan rencana yang telah disetujui atau pengujian yang
-telah dilaksanakan.}
+struktur pengisian dan usulan skenario edge Catalog dari pemilik Catalog;
+belum menjadi test plan yang disetujui Kelompok E dan belum dilaksanakan. Produk
+uji Order yang sudah dicatat dimiliki seller pemilik Order, bukan fixture seller
+Kelompok E. Percakapan tim menyebut pengajuan seller Melvyn disetujui, tetapi
+akun dan toko Catalog khususnya belum diverifikasi pada handoff.}
 \subsection{Strategi dan Test Plan}
 Kelompok E perlu menentukan ruang lingkup, prioritas risiko, lingkungan dan
 versi sistem, akun/data uji, kriteria mulai/selesai, jadwal, alat serta
@@ -430,12 +433,68 @@ diisi karena belum ada kesepakatan atau pengukuran independen yang tersedia.
 \toprule
 Jenis & Elemen untuk dilengkapi Kelompok E & Status\\
 \midrule
-Fungsional & Skenario positif/negatif dan requirement terkait & Belum tersedia\\
+Fungsional & Skenario positif/negatif dan requirement terkait & Usulan edge Catalog di bawah; perlu dilengkapi dan disetujui Kelompok E\\
 Performa & Endpoint, beban, durasi, metrik dan target penerimaan & Belum tersedia\\
 Keamanan & Autentikasi, otorisasi, ownership dan validasi input & Belum tersedia\\
 Retest & Versi perbaikan, langkah pengulangan dan penutupan bug & Belum tersedia\\
 \bottomrule
 \end{tabularx}
+
+\subsubsection{Usulan Skenario Edge Catalog}
+Skenario berikut disiapkan pemilik Catalog agar dapat dipertimbangkan Kelompok E
+saat menyusun test plan independen. Gunakan hanya toko/produk khusus Kelompok E;
+seller harus diverifikasi dan fixture dibuat lewat alur Catalog. Skenario
+pembayaran menunggu keputusan provider, deployment Payment dan fasilitas uji
+provider online. Midtrans ditunda; BayarLab belum dikonfirmasi sebagai provider
+checkout. Tabel ini bukan bukti uji atau hasil independen. Fixture dan langkah
+persiapan dicatat pada
+\texttt{docs/project/session-12-order/README.md}.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}P{1.8cm}P{4.2cm}P{6.6cm}P{2.5cm}@{}}
+\toprule
+ID & Langkah utama & Hasil yang diharapkan & Acuan\\
+\midrule
+\endfirsthead
+\toprule
+ID & Langkah utama & Hasil yang diharapkan & Acuan\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+CAT-E-01 & Dua buyer checkout bersamaan untuk produk dengan stok satu unit &
+Tepat satu checkout berhasil; lainnya ditolak sebagai \texttt{STOCK\_CONFLICT}.
+Selama order aktif, unit tidak dapat dibeli ulang. Setelah order berhasil
+dibatalkan, stok tersedia kembali dan stok fisik tidak berkurang. &
+FR-CAT-06\\
+CAT-E-02 & Batalkan order \texttt{PENDING\_PAYMENT}, lalu ulangi pembatalan &
+Release hanya mengembalikan stok satu kali. Pengulangan aksi tidak mengubah
+stok lagi; stok fisik tetap sama dan produk kembali tersedia. &
+FR-CAT-06, NFR-REL-04\\
+CAT-E-03 & Selesaikan pembayaran uji, lalu kirim ulang notifikasi sukses untuk
+order yang sama (setelah provider dan Payment siap) &
+Commit mengurangi stok fisik sesuai kuantitas satu kali saja. Notifikasi ulang
+tidak mengubah stok lagi; order tetap \texttt{PAID}. &
+FR-CAT-06, NFR-REL-04\\
+CAT-E-04 & Jalankan pembatalan dan notifikasi pembayaran sukses secara
+bersamaan untuk satu order &
+Hanya commit atau release yang berlaku. Jika commit menang, cancel ditolak;
+jika release menang, pembayaran terlambat masuk rekonsiliasi. Tidak terjadi
+pengurangan atau pengembalian stok ganda. &
+FR-CAT-06, NFR-REL-04\\
+CAT-E-05 & Biarkan pembayaran melewati \texttt{commitDeadline}, lalu kirim
+notifikasi sukses terlambat &
+Reservasi dilepas dan order tidak mengambil stok kembali. Pembayaran terlambat
+ditandai untuk rekonsiliasi/refund; stok tidak negatif atau berkurang dua kali. &
+FR-CAT-06, NFR-REL-04\\
+CAT-E-06 & Coba hapus produk saat memiliki reservasi aktif &
+Catalog menolak penghapusan tanpa mengubah produk atau stok. Setelah order
+dibatalkan dan reservasi dilepas, owner dapat mengelola produk sesuai izin. &
+FR-CAT-02, FR-CAT-06\\
+\end{longtable}
+\endgroup
 
 \subsection{Test Case Design}
 Setiap test case perlu berisi ID, requirement, tujuan, prasyarat, role,

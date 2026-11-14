@@ -12,7 +12,7 @@ Pengguna mengonfirmasi secara manual login Google online, edit harga/stok, akses
 
 Auth memakai database `umkm_auth` dengan role runtime terbatas; ID kedua seller lama dipertahankan. Lokal dan online masih memakai database yang sama, sehingga status penangguhan tetap berlaku setelah deployment. Aktivasi kembali melalui admin mempertahankan role dan ID; JWT lama tidak dicabut seketika. Frontend, Swagger dan Apollo dibahas sebagai klien gateway. Handler reservasi, Order/Payment, queue, benchmark dan pengujian independen Kelompok E belum tersedia. Scope reservasi untuk client Order sudah didukung, tetapi bukan bukti handler reservasi tersedia. Usulan pembagian owner mengikuti dokumen kelompok dan tidak dinyatakan sudah disetujui seluruh anggota.
 
-Pembaruan 13 November 2026 menambahkan Subbagian Order Service dan menyesuaikan kalimat yang menyebut Order, reservasi atau queue belum tersedia. Order dideploy pada 12 November bersama reservasi stok Catalog dan Cloudflare Queues; Payment belum dideploy. Pada bagian Auth, Catalog dan gateway, pembaruan ini hanya menyangkut URL deployment setelah penggantian nama Worker 12 November, jumlah tes CI terbaru (253 tes backend/kontrak dan 46 tes browser pada `cb45db5`) dan status fitur yang sudah berubah; uraian bukti lainnya tetap per 31 Oktober. PDF dikompilasi ulang dengan Tectonic 0.17.0.
+Pembaruan 14 November 2026 menambahkan usulan skenario edge Catalog pada Metode Pengujian. Usulan itu belum disetujui atau dijalankan Kelompok E. PR #72 menyiapkan produk `Toko Uji Order` untuk regresi Order, bukan sebagai produk toko seller Kelompok E; percakapan tim menyebut pengajuan seller Melvyn disetujui tetapi akun dan toko Catalog-nya belum diverifikasi di handoff. Payment dan binding online belum siap; Midtrans ditunda dan BayarLab masih menunggu konfirmasi. Pada bagian Auth, Catalog dan gateway, uraian bukti lain tetap sesuai tanggal masing-masing. PDF dikompilasi ulang dengan Tectonic 0.17.0.
 
 ## Pembaruan 14 November 2026
 
@@ -26,7 +26,7 @@ Midtrans ditunda dan operator menyebut BayarLab sebagai pilihan pengganti. Refer
 |---|---|---|
 | Abstrak, pendahuluan, tinjauan pustaka | D dan E | Draf awal oleh D; perlu peninjauan bersama |
 | 4. Metode pengembangan | D | Gateway sesi 09, diagram, tabel tanggung jawab dan risiko SPOF |
-| 5. Metode pengujian | E | Struktur pengisian; belum ada test plan independen |
+| 5. Metode pengujian | E | Struktur pengisian dan usulan edge case Catalog; perlu dilengkapi/disetujui Kelompok E, belum menjadi test plan independen |
 | 6.1 Hasil implementasi | D | Memuat bukti pengembang dan keterbatasannya |
 | 6.2 Deployment backend | D | Gateway, penutupan ingress backend dan bukti otomatis/manual sesi 09 |
 | 6.3 Order Service | D (Efraim Melvyn) | Alur checkout, siklus status, keandalan, keamanan, deployment 12 November dan bukti pengembang Order |
