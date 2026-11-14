@@ -8,7 +8,7 @@ Panduan ini untuk Kelompok E yang menguji Order Service lewat Gateway. Akses aku
 |---|---|
 | Route `/orders*` di Gateway production | Terpasang sejak 2026-11-12 setelah [PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54) di-deploy (Worker `umkm-order` lengkap, termasuk antrean event dan Cron per menit) |
 | Database Order | Neon `umkm_order` sudah dimigrasikan; Worker memakai role runtime dengan hak minimum |
-| Checkout, baca, cancel | Siap diuji. Smoke test online dengan buyer simulasi lulus untuk daftar, detail, checkout, replay idempotency, cancel dan pengembalian stok. Bambang mengonfirmasi alur buyer asli berhasil; bukti screenshot belum dilampirkan |
+| Checkout, baca, cancel | Siap diuji. Koleksi Order lulus terhadap Gateway production pada 2026-11-14 dengan akun Google asli (lihat [hasil run online](#hasil-run-online-2026-11-14)) |
 | Keranjang dan checkout di website | Tersedia sejak [PR #63](https://github.com/MelvynFaith/umkm-marketplace/pull/63): keranjang per akun pada browser yang sama, dengan tombol checkout terpisah untuk setiap toko. Lihat [kelengkapan frontend](../frontend-completion.md) |
 | Pembayaran sampai `PAID`, lalu ship dan complete | Menunggu deployment Payment. Tanpa Payment, order berhenti di `PENDING_PAYMENT` lalu menjadi `EXPIRED` |
 
@@ -34,6 +34,18 @@ Token diperoleh dari login Google online sesuai slot akun di panduan Auth + Gate
 | Produk dari toko lain | `other_shop_product_id`, untuk penolakan order lintas toko |
 
 Gunakan hanya toko dan produk uji. Data Catalog production dipakai bersama, sehingga checkout pada produk toko lain mengurangi stok yang terlihat oleh pengguna sungguhan selama reservasi aktif.
+
+### Toko dan produk uji
+
+| Data | Nilai |
+|---|---|
+| Toko | Toko Uji Order, `36f93971-fd98-429d-83c5-dbc53d064495` |
+| Produk | Produk Uji Order (Makanan), `dcd68d7b-f6de-480f-920f-ddec7eb64e44` |
+| Harga dan stok awal | Rp10.000, `onHand` 10 |
+
+Toko ini dimiliki akun seller pemilik Order dan dipakai untuk run regresi. Penguji dapat memakai produknya sebagai `other_shop_product_id`. Skenario seller (membaca order toko, `ship`) memerlukan akun seller penguji dengan toko sendiri, yang dibuat lewat pengajuan seller di website lalu disetujui admin.
+
+Reset: batalkan order uji yang masih `PENDING_PAYMENT` agar reservasi lepas. Jika `onHand` berubah, pemilik toko mengembalikannya ke 10 lewat halaman seller.
 
 ## Peta endpoint
 
@@ -98,13 +110,28 @@ Jangan menjalankan uji beban terhadap Gateway production tanpa koordinasi. Batas
 - Order yang ditandai `requiresReconciliation` (pembayaran terlambat) ditangani pemilik Order dan Payment; laporkan ID order-nya.
 - Order tidak dihapus dari database; riwayat tetap ada untuk penelusuran.
 
+## Hasil run online 2026-11-14
+
+Koleksi Order dijalankan dengan Newman terhadap Gateway production pada 2026-11-14 pukul 22.41 sampai 22.42 WIB, dengan jeda 600 ms antar-request. Token berasal dari login Google asli: Buyer A dan Buyer B berbeda akun, ditambah seller pemilik toko uji. Token tidak disimpan.
+
+| Bagian | Hasil |
+|---|---|
+| Ringkasan | 22 request dan 51 assertion lulus, 0 gagal; durasi 22,3 detik; rata-rata respons 310 ms (86 sampai 911 ms) |
+| 01 Checkout | Health 200; tanpa token 401; tanpa `Idempotency-Key` 400; seller checkout 403; harga dari klien 400; dua toko 400 `MULTIPLE_SHOPS`; stok kurang 409; order dibuat 201 `PENDING_PAYMENT` dengan harga Catalog; replay 201 dengan `Idempotent-Replayed`; key sama body berbeda 409 |
+| 02 Pembacaan dan kepemilikan | Detail buyer 200 dengan `Cache-Control: no-store`; Buyer B 404; seller toko 200 dengan tautan `self` saja; daftar Buyer A memuat order, daftar Buyer B tidak; `limit=51` ditolak 400 |
+| 03 Transisi status | `ship` sebelum bayar 409; seller cancel 403; `complete` sebelum dikirim 409; Buyer B cancel 404; Buyer A cancel 200 `CANCELLED`; cancel ulang 200 tanpa efek |
+| Stok | Order uji `ca5f2a78-01f0-4a76-b4ff-4af89357e096` dibatalkan. Setelah run, produk uji kembali `onHand` 10, `reserved` 0, `available` 10 |
+
+Run ini tidak mencakup pembayaran, `ship` dari `PAID` dan `complete`, karena Payment belum online.
+
 ## Checklist penyerahan
 
 - [x] Kontrak OpenAPI dengan contoh error, koleksi Postman dan environment tanpa token tersedia.
 - [x] Database Order production dibuat dan dimigrasikan.
 - [x] Deploy Worker Order lengkap dan pasang binding `ORDER` di Gateway (#54).
-- [ ] Jalankan koleksi Order terhadap Gateway production dan catat hasilnya.
-- [ ] Siapkan slot Buyer B serta toko dan produk uji bersama pemilik Auth dan Catalog.
+- [x] Jalankan koleksi Order terhadap Gateway production dan catat hasilnya (2026-11-14).
+- [x] Siapkan toko dan produk uji beserta cara reset.
+- [ ] Sepakati slot akun Buyer A/B dan seller penguji bersama pemilik Auth.
 - [ ] Perbarui status pembayaran setelah Payment online.
 
 ## Melaporkan masalah

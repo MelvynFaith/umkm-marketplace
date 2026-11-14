@@ -20,7 +20,7 @@ Midtrans ditunda oleh operator dan BayarLab disebut sebagai pilihan pengganti. R
 | Cloudflare Queues | Pemeriksaan 14 November menemukan order-events, order-events-dlq, payment-events dan payment-events-dlq. order-events belum memiliki consumer; keberadaan queue belum membuktikan delivery Payment |
 | Binding production | Gateway memiliki AUTH, CATALOG, ORDER dan ORDER_HEALTH; PAYMENT belum dipasang. Worker umkm-payment tersedia tetapi belum memiliki binding dan secret runtime |
 | Panduan akses | Auth/Gateway dan Order memiliki panduan sesi 12, koleksi Postman serta environment template tanpa token |
-| Order bisnis | Bukti historis create/replay/list/detail/cancel dan pemulihan stok online tercatat pada panduan Auth/Gateway; tidak dijalankan ulang dalam audit baca-saja ini |
+| Order bisnis | Koleksi Order lulus terhadap Gateway production pada 14 November dengan akun Google asli: 22 request, 51 assertion, stok produk uji kembali setelah cancel ([hasil run](session-12-order/README.md#hasil-run-online-2026-11-14)) |
 
 Health tidak membuktikan seluruh database, otorisasi per pemilik, Queue dan transaksi berjalan. Tes browser memakai hasil OAuth/provider simulasi; angka tes bukan bukti transaksi Midtrans online atau penerimaan akses oleh kelompok penguji.
 
@@ -45,8 +45,8 @@ Swagger online sudah memuat kontrak Auth, Order dan Payment sejak PR #69; kebera
 - [x] NFR-REL-04 selaras dengan FR-CAT-06: kode commit stok tersedia; bukti pembayaran online masih terbuka.
 - [x] Paket link frontend, kontrak, panduan akses dan Postman dihimpun di satu halaman.
 - [x] Dokumentasi REST gabungan dan contoh Auth sudah di-merge, di-deploy dan diverifikasi online pada 14 November.
-- [ ] Pemilik Order/operator menjalankan koleksi Order terhadap Gateway online dan mencatat waktu, assertion serta bukti stok sebelum/sesudah cancel. Koleksi membuat lalu membatalkan order; gunakan produk khusus uji.
-- [ ] Pemilik Catalog/Order menyiapkan toko dan produk uji dengan ID, stok awal serta cara reset yang disepakati. Produk bersama tidak dianggap fixture yang bebas dihapus.
+- [x] Pemilik Order/operator menjalankan koleksi Order terhadap Gateway online dan mencatat waktu, assertion serta bukti stok sebelum/sesudah cancel. Koleksi membuat lalu membatalkan order; gunakan produk khusus uji.
+- [x] Pemilik Catalog/Order menyiapkan toko dan produk uji dengan ID, stok awal serta cara reset yang disepakati. Produk bersama tidak dianggap fixture yang bebas dihapus.
 - [ ] Menjelang serah-terima, operator dan penguji menyepakati Buyer A/B, seller dan akses admin seperlunya; daftar disimpan privat. Undangan Cloudflare anggota kelompok berbeda dari akses akun aplikasi penguji.
 - [ ] Kelompok E mengonfirmasi penerimaan link, panduan dan akun/data uji. Belum ada klaim penyerahan selesai.
 - [ ] Konfirmasi referensi dan peran BayarLab bersama Benaya, lalu sepakati kebutuhan provider checkout online. Sesuaikan kontrak dan konfigurasi privat Sandbox, deploy runtime Payment lengkap lalu aktifkan binding PAYMENT; implementasi saat ini masih memakai Midtrans.
