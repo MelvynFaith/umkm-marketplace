@@ -3,7 +3,7 @@
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
 **Versi dokumen:** 0.13 (draf untuk review kelompok)
-**Terakhir diperbarui:** 2026-11-13
+**Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
 
@@ -524,4 +524,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-08 | 0.10 | Menambah perubahan nama toko milik sendiri untuk FR-CAT-01; melengkapi OpenAPI Catalog dengan health endpoint; memperbarui kriteria penerimaan, memeriksa tanggal basis Implementasi, memperjelas bukti NFR-REL-04 dan cakupan Catalog pada NFR-DOC-01/02, serta menyelaraskan model data Catalog dengan migrasi. Status kebutuhan tetap tidak berubah |
 | 2026-11-12 | 0.11 | Kolom Implementasi setelah deploy Order production ([PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54)): FR-ORD-02/03/05/06/07/08 `Ada`, FR-ORD-04/09/10 `Sebagian` (alur setelah `PAID` menunggu Payment), NFR-REL-05 `Sebagian`. FR-CAT-06 mencatat commit stok oleh Order. FR-PAY-01 sampai 04 `Prototipe` (teruji lokal, belum dideploy). Status kesepakatan tidak berubah |
 | 2026-11-13 | 0.12 | FR-ORD-01 dan FR-UI-03/04 mencatat kelengkapan frontend keranjang dan checkout. Pengujian pembayaran memakai simulasi; transaksi Midtrans online belum terverifikasi. Status kesepakatan tidak berubah |
-| 2026-11-13 | 0.13 | Menyelaraskan NFR-REL-04 dengan implementasi commit stok pada FR-CAT-06; membedakan kode/tes lokal dari bukti pembayaran online yang belum tersedia. Prioritas dan status kesepakatan tidak berubah |
+| 2026-11-14 | 0.13 | Menyelaraskan NFR-REL-04 dengan implementasi commit stok pada FR-CAT-06; membedakan kode/tes lokal dari bukti pembayaran online yang belum tersedia. Prioritas dan status kesepakatan tidak berubah |

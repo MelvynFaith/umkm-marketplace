@@ -1,6 +1,6 @@
 # Status dan Serah-Terima Auth/Gateway
 
-**Ringkasan diperbarui:** 13 November 2026. **Owner:** Bambang Herlambang. Hasil pemeriksaan 8 November tetap disimpan sebagai bukti historis. Persetujuan requirements, review anggota, dan pengujian independen tidak disimpulkan dari hasil pengujian pengembang.
+**Ringkasan diperbarui:** 14 November 2026. **Owner:** Bambang Herlambang. Hasil pemeriksaan 8 November tetap disimpan sebagai bukti historis. Persetujuan requirements, review anggota, dan pengujian independen tidak disimpulkan dari hasil pengujian pengembang.
 
 Paket persiapan penguji sesi 12 tersedia pada [panduan serah-terima](session-12-auth-gateway/README.md). Penyerahan akun khusus dan integrasi bisnis belum dinyatakan selesai.
 
@@ -11,7 +11,8 @@ Paket persiapan penguji sesi 12 tersedia pada [panduan serah-terima](session-12-
 | Auth, Gateway, Catalog dan Order | Health publik melalui Gateway menjawab HTTP 200 pada 13 November. Liveness tidak membuktikan seluruh alur database, Queue atau transaksi |
 | Order bisnis | Sudah dideploy dan binding ORDER sudah terpasang sejak PR #54. Bukti create/replay/list/detail/cancel serta pemulihan stok tercatat pada [panduan sesi 12](session-12-auth-gateway/README.md); audit 13 November hanya memeriksa health dan penolakan request anonim |
 | Frontend | PR #63 sudah masuk main dan dirilis; keranjang, checkout per toko dan pagination tersedia. CI revisi tersebut lulus 46 tes browser; OAuth/provider pada tes memakai simulasi |
-| Payment | Dokumen 12 November mencatat Worker masih Hello World dan binding PAYMENT belum aktif. Midtrans ditunda; belum ada klaim transaksi Sandbox online berhasil |
+| Payment | Pemeriksaan Cloudflare 14 November menemukan Worker umkm-payment tanpa binding/secret runtime dan Gateway tanpa PAYMENT. Keempat Queue tersedia, tetapi order-events belum memiliki consumer. Key Sandbox lokal belum memenuhi validasi; Midtrans ditunda |
+| Dokumentasi REST | PR #69 sudah di-merge dan frontend di-deploy pada 14 November. Swagger online memuat Auth, Order dan Payment beserta contoh Auth; 26 path dan 248 referensi diverifikasi |
 | Code freeze penuh | Belum selesai. Lihat [checklist dan paket akses sesi 12](session-12-readiness.md) untuk sisa bukti Postman, akun/data uji dan integrasi pembayaran |
 
 Ringkasan ini menggantikan status deployment dan daftar sisa pekerjaan 8 November di bawah. Akses kelompok ke Cloudflare yang sudah disiapkan berbeda dari penyerahan akun aplikasi dan data uji kepada Kelompok E.
