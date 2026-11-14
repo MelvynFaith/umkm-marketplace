@@ -1,8 +1,21 @@
 # Status dan Serah-Terima Auth/Gateway
 
-**Diperiksa:** 8 November 2026. **Owner:** Bambang Herlambang. Lingkup dokumen ini adalah pekerjaan pembangun Auth + Gateway sampai sesi 11. Persetujuan requirements, review anggota, dan pengujian independen tidak disimpulkan dari hasil pengujian pengembang.
+**Ringkasan diperbarui:** 14 November 2026. **Owner:** Bambang Herlambang. Hasil pemeriksaan 8 November tetap disimpan sebagai bukti historis. Persetujuan requirements, review anggota, dan pengujian independen tidak disimpulkan dari hasil pengujian pengembang.
 
 Paket persiapan penguji sesi 12 tersedia pada [panduan serah-terima](session-12-auth-gateway/README.md). Penyerahan akun khusus dan integrasi bisnis belum dinyatakan selesai.
+
+## Ringkasan terkini untuk sesi 12
+
+| Bagian | Status dan batas bukti |
+|---|---|
+| Auth, Gateway, Catalog dan Order | Health publik melalui Gateway menjawab HTTP 200 pada 13 November. Liveness tidak membuktikan seluruh alur database, Queue atau transaksi |
+| Order bisnis | Sudah dideploy dan binding ORDER sudah terpasang sejak PR #54. Bukti create/replay/list/detail/cancel serta pemulihan stok tercatat pada [panduan sesi 12](session-12-auth-gateway/README.md); audit 13 November hanya memeriksa health dan penolakan request anonim |
+| Frontend | PR #63 sudah masuk main dan dirilis; keranjang, checkout per toko dan pagination tersedia. CI revisi tersebut lulus 46 tes browser; OAuth/provider pada tes memakai simulasi |
+| Payment | Pemeriksaan Cloudflare 14 November menemukan Worker umkm-payment tanpa binding/secret runtime dan Gateway tanpa PAYMENT. Keempat Queue tersedia, tetapi order-events belum memiliki consumer. Key Sandbox lokal belum memenuhi validasi; Midtrans ditunda |
+| Dokumentasi REST | PR #69 sudah di-merge dan frontend di-deploy pada 14 November. Swagger online memuat Auth, Order dan Payment beserta contoh Auth; 26 path dan 248 referensi diverifikasi |
+| Code freeze penuh | Belum selesai. Lihat [checklist dan paket akses sesi 12](session-12-readiness.md) untuk sisa bukti Postman, akun/data uji dan integrasi pembayaran |
+
+Ringkasan ini menggantikan status deployment dan daftar sisa pekerjaan 8 November di bawah. Akses kelompok ke Cloudflare yang sudah disiapkan berbeda dari penyerahan akun aplikasi dan data uji kepada Kelompok E.
 
 ## Status implementasi
 
@@ -17,7 +30,7 @@ Paket persiapan penguji sesi 12 tersedia pada [panduan serah-terima](session-12-
 | Integrasi Payment lokal | Binding PAYMENT tersedia di konfigurasi development; tes handler Gateway/Payment memakai database terisolasi dan provider/Queue simulasi. Lihat [integrasi Payment](payment-gateway-integration.md) |
 | Dokumentasi API | OpenAPI Auth, Swagger, koleksi Postman dan skrip verifikasi tersedia; laporan gabungan lama perlu dibaca sesuai tanggal buktinya |
 
-## Deployment yang diperiksa
+## Deployment yang diperiksa pada 8 November (historis)
 
 Konfigurasi production privat memuat `AUTH`, `CATALOG`, dan `ORDER_HEALTH`. Binding bisnis `ORDER` dan `PAYMENT` belum dipasang. Pemeriksaan Cloudflare 8 November menemukan satu deployment Worker `umkm-order`; Worker `umkm-payment` tidak ditemukan pada akun yang sama (HTTP 404, kode 10007). Jangan menganggap kode Payment yang sudah ada di repo sebagai Worker yang sudah aktif.
 
@@ -38,7 +51,7 @@ Skrip readiness diperbaiki agar mengenali ORDER_HEALTH selain ORDER, tanpa menya
 
 Tes Auth memakai PGlite terisolasi; kebanyakan tes Gateway memakai binding simulasi. `tests/gateway-payment.test.ts` menjalankan handler Gateway dan Payment asli dengan konfirmasi provider simulasi. Login Google manual, role pengguna nyata, transaksi Midtrans Sandbox, dan delivery Cloudflare Queues memerlukan bukti tersendiri. Lokal dan online masih dapat memakai database Auth yang sama; hindari uji perubahan status terhadap akun produksi.
 
-## Sisa pekerjaan integrasi
+## Sisa pekerjaan integrasi pada 8 November (historis)
 
 | Pekerjaan | Penanggung jawab dan langkah |
 |---|---|
@@ -52,7 +65,7 @@ Generator mempertahankan binding yang sudah terpasang. Nama Worker bisnis dipili
 
 ## Batas pencapaian
 
-Implementasi utama Auth + Gateway sampai sesi 11 tersedia dan kesiapan akses dasar online telah diperiksa. Integrasi event dan checkout online seluruh sistem belum selesai. Audit log admin, pencabutan JWT seketika, pemisahan staging/produksi dan evaluasi failover/rollback belum dibuktikan; tidak otomatis menjadi kewajiban baru sesi 11.
+Implementasi utama Auth + Gateway tersedia dan kesiapan akses dasar online telah diperiksa. Checkout dan cancel Order sudah dibuktikan secara terpisah; pembayaran serta integrasi event online seluruh sistem belum selesai. Audit log admin, pencabutan JWT seketika, pemisahan staging/produksi dan evaluasi failover/rollback belum dibuktikan; tidak otomatis menjadi kewajiban baru sesi 11.
 
 Test plan independen untuk sistem D dikerjakan Kelompok E. Pekerjaan D menguji sistem C adalah lingkup Software Testing terpisah dan tidak dikerjakan dalam pembaruan ini.
 

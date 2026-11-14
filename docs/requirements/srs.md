@@ -2,8 +2,8 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.12 (draf untuk review kelompok)
-**Terakhir diperbarui:** 2026-11-13
+**Versi dokumen:** 0.13 (draf untuk review kelompok)
+**Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
 
@@ -53,7 +53,7 @@ Output akhir adalah satu laporan gabungan per sistem dalam format jurnal ilmiah,
 | Prototipe | Kode tersedia untuk lingkungan lokal saja, belum di-deploy |
 | Belum | Belum ada kode |
 
-Kolom Implementasi diperiksa terhadap kode `main` pada 2026-11-08; baris FR-CAT-06, FR-ORD, FR-PAY dan NFR-REL-05 diperiksa ulang pada 2026-11-12. Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Won't untuk saat ini).
+Kolom Implementasi diperiksa terhadap kode `main` pada 2026-11-08; baris FR-CAT-06, FR-ORD, FR-PAY dan NFR-REL-05 diperiksa ulang pada 2026-11-12. FR-ORD-01, FR-UI-03/04 dan penjelasan NFR-REL-04 diperbarui pada 2026-11-13. Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Won't untuk saat ini).
 
 ### 1.5 Fokus Sesi 09
 
@@ -288,7 +288,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 | NFR-REL-01 | Setiap panggilan antar service memiliki timeout | M | Draft | Sebagian (gateway) |
 | NFR-REL-02 | Retry gangguan sementara memakai backoff terbatas hanya pada operasi aman/idempoten; mutation tidak diulang otomatis tanpa jaminan idempotensi | S | Draft | Sebagian (gateway tidak me-retry) |
 | NFR-REL-03 | Consumer event idempoten; pembuatan order mendukung idempotency key | M | Accepted | Sebagian (idempotency key `POST /orders`, inbox consumer Order; Payment memiliki inbox sendiri) |
-| NFR-REL-04 | Reservasi stok memakai konsistensi kuat (tidak boleh oversell); tampilan stok di katalog boleh eventual | M | Accepted | Sebagian (transaksi Catalog dan update bersyarat diuji untuk mencegah oversell; Order memakai reserve/release, tetapi commit dan uji end-to-end deployment belum tersedia) |
+| NFR-REL-04 | Reservasi stok memakai konsistensi kuat (tidak boleh oversell); tampilan stok di katalog boleh eventual | M | Accepted | Sebagian (transaksi Catalog dan update bersyarat diuji untuk mencegah oversell; Order memiliki reserve/release dan commit saat menerima payment.succeeded. Cancel dan pemulihan stok terbukti online; commit setelah pembayaran serta alur end-to-end online masih menunggu Payment) |
 | NFR-REL-05 | Perubahan data dan event keluar dicatat atomik melalui transactional outbox; consumer memproses event dengan inbox idempoten ([ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md)) | M | Accepted | Sebagian (Order: outbox, relay dan inbox berjalan di Cloudflare Queues production sejak 2026-11-12; Payment memiliki outbox dan inbox tetapi belum dideploy) |
 | NFR-REL-06 | Service discovery memakai nama service binding yang tetap, bukan URL; load balancing dan replikasi instance ditangani platform Workers. Laporan menjelaskan pemetaan ini terhadap materi sesi 10 | S | Draft | Prototipe |
 
@@ -524,3 +524,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-08 | 0.10 | Menambah perubahan nama toko milik sendiri untuk FR-CAT-01; melengkapi OpenAPI Catalog dengan health endpoint; memperbarui kriteria penerimaan, memeriksa tanggal basis Implementasi, memperjelas bukti NFR-REL-04 dan cakupan Catalog pada NFR-DOC-01/02, serta menyelaraskan model data Catalog dengan migrasi. Status kebutuhan tetap tidak berubah |
 | 2026-11-12 | 0.11 | Kolom Implementasi setelah deploy Order production ([PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54)): FR-ORD-02/03/05/06/07/08 `Ada`, FR-ORD-04/09/10 `Sebagian` (alur setelah `PAID` menunggu Payment), NFR-REL-05 `Sebagian`. FR-CAT-06 mencatat commit stok oleh Order. FR-PAY-01 sampai 04 `Prototipe` (teruji lokal, belum dideploy). Status kesepakatan tidak berubah |
 | 2026-11-13 | 0.12 | FR-ORD-01 dan FR-UI-03/04 mencatat kelengkapan frontend keranjang dan checkout. Pengujian pembayaran memakai simulasi; transaksi Midtrans online belum terverifikasi. Status kesepakatan tidak berubah |
+| 2026-11-14 | 0.13 | Menyelaraskan NFR-REL-04 dengan implementasi commit stok pada FR-CAT-06; membedakan kode/tes lokal dari bukti pembayaran online yang belum tersedia. Prioritas dan status kesepakatan tidak berubah |

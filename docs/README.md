@@ -18,6 +18,8 @@
 | [Status Auth + Gateway](project/auth-gateway-handoff.md) | Status implementasi, verifikasi dan ketergantungan integrasi sampai sesi 11 |
 | [Serah-terima Auth + Gateway sesi 12](project/session-12-auth-gateway/README.md) | Panduan akses, Postman baca-saja, template akun privat dan prasyarat integrasi |
 | [Serah-terima Order sesi 12](project/session-12-order/README.md) | Endpoint, aturan, kode error, data uji, skenario dan reset data Order untuk Kelompok E |
+| [Kesiapan code freeze sesi 12](project/session-12-readiness.md) | Hasil pemeriksaan 13–14 November, satu pintu paket akses dan checklist yang masih terbuka |
+| [Kelengkapan frontend](project/frontend-completion.md) | Keranjang, checkout, pagination dan batas pengujian pembayaran simulasi |
 | [Demo Order–Payment lokal](project/order-payment-local-flow.md) | Checkout, event dua arah, webhook simulasi dan batas kesiapan production |
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
 | [Pemeriksaan sebelum publik](project/publication-checklist.md) | Langkah wajib sebelum repository dibuat public |
