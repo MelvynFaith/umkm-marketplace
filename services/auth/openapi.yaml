@@ -40,6 +40,10 @@ paths:
                   service: { type: string, enum: [auth] }
                   status: { type: string, enum: [ok] }
                   stage: { type: string, enum: [sesi-08] }
+              example:
+                service: auth
+                status: ok
+                stage: sesi-08
   /.well-known/jwks.json:
     get:
       operationId: getPublicJwks
@@ -89,6 +93,12 @@ paths:
                   displayName: { type: string }
                   role: { type: string, enum: [buyer, seller, admin] }
                   status: { type: string, enum: [ACTIVE] }
+              example:
+                id: user:example-buyer
+                email: buyer@example.com
+                displayName: Buyer Contoh
+                role: buyer
+                status: ACTIVE
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -186,6 +196,11 @@ paths:
                 client_id: { type: string }
                 client_secret: { type: string, format: password }
                 scope: { type: string, minLength: 1, maxLength: 1000, default: 'read:catalog', description: 'Daftar scope dipisahkan spasi; contoh reserve:stock commit:stock release:stock untuk order-service.' }
+            example:
+              grant_type: client_credentials
+              client_id: order-service
+              client_secret: EXAMPLE_ONLY_REPLACE_LOCALLY
+              scope: reserve:stock commit:stock release:stock
       responses:
         '200':
           description: JWT role service dengan scope terbatas; Cache-Control no-store
@@ -720,6 +735,9 @@ components:
       properties:
         id: { type: string, format: uuid }
         status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+      example:
+        id: 33333333-3333-4333-8333-333333333333
+        status: PENDING
     TokenResponse:
       type: object
       required: [access_token, token_type, expires_in]
@@ -727,6 +745,10 @@ components:
         access_token: { type: string, description: JWT aplikasi RS256 }
         token_type: { type: string, enum: [Bearer] }
         expires_in: { type: integer, enum: [900] }
+      example:
+        access_token: EXAMPLE_ONLY_NOT_A_VALID_JWT
+        token_type: Bearer
+        expires_in: 900
     ClientTokenResponse:
       allOf:
         - $ref: '#/components/schemas/TokenResponse'
@@ -734,6 +756,11 @@ components:
           required: [scope]
           properties:
             scope: { type: string, description: 'Scope yang diminta dan diizinkan, dipisahkan satu spasi tanpa duplikasi.' }
+      example:
+        access_token: EXAMPLE_ONLY_NOT_A_VALID_JWT
+        token_type: Bearer
+        expires_in: 900
+        scope: read:catalog reserve:stock commit:stock release:stock
     ErrorResponse:
       type: object
       required: [error]
@@ -745,6 +772,11 @@ components:
             code: { type: string }
             message: { type: string }
             correlationId: { type: string, format: uuid }
+      example:
+        error:
+          code: UNAUTHENTICATED
+          message: Authentication required
+          correlationId: 11111111-1111-4111-8111-111111111111
     SellerApplicationInput:
       type: object
       additionalProperties: false
@@ -753,10 +785,14 @@ components:
         shopName: { type: string, minLength: 1, maxLength: 120 }
         shopDescription: { type: string, minLength: 1, maxLength: 2000 }
       description: Trim sebelum validasi; string whitespace-only ditolak. Tidak menerima userId, role, status atau reviewer.
+      example:
+        shopName: Toko Contoh Pengujian
+        shopDescription: Toko sintetis untuk pengujian marketplace.
     EmptyInput:
       type: object
       additionalProperties: false
       description: Body JSON kosong {}; role, target status dan actor tidak boleh dikirim klien
+      example: {}
     RejectionInput:
       type: object
       additionalProperties: false
@@ -764,6 +800,8 @@ components:
       properties:
         reason: { type: string, minLength: 1, maxLength: 500 }
       description: Trim sebelum validasi; whitespace-only ditolak
+      example:
+        reason: Lengkapi informasi usaha sebelum mengajukan kembali.
     ApplicationStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED]
@@ -782,6 +820,16 @@ components:
         reviewedBy: { type: string, nullable: true, readOnly: true }
         reason: { type: string, maxLength: 500, nullable: true, readOnly: true }
       description: PENDING memiliki reviewedAt/reviewedBy/reason null. APPROVED memiliki reviewer dan waktu, reason null. REJECTED memiliki ketiganya terisi. Data proposal toko bukan record toko Catalog.
+      example:
+        id: 22222222-2222-4222-8222-222222222222
+        userId: user:example-buyer
+        shopName: Toko Contoh Pengujian
+        shopDescription: Toko sintetis untuk pengujian marketplace.
+        status: PENDING
+        createdAt: 2026-11-14T08:00:00Z
+        reviewedAt: null
+        reviewedBy: null
+        reason: null
     ApplicationPage:
       type: object
       additionalProperties: false
@@ -792,6 +840,9 @@ components:
           maxItems: 50
           items: { $ref: '#/components/schemas/SellerApplication' }
         nextCursor: { type: string, maxLength: 512, nullable: true }
+      example:
+        items: []
+        nextCursor: null
     UserAccess:
       type: object
       additionalProperties: false
@@ -800,6 +851,10 @@ components:
         id: { type: string, minLength: 1, maxLength: 200 }
         role: { type: string, enum: [buyer, seller, admin] }
         status: { type: string, enum: [ACTIVE, SUSPENDED] }
+      example:
+        id: user:example-seller
+        role: seller
+        status: ACTIVE
   responses:
     InternalError:
       description: Kesalahan internal tanpa stack trace atau secret

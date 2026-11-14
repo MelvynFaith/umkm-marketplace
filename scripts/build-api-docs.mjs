@@ -3,6 +3,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, stringify } from "yaml";
 import { buildSchema, validateSchema } from "graphql";
+import { combineOpenApi } from "./combine-openapi.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = resolve(root, "frontend/public/api-docs/generated");
@@ -10,7 +11,7 @@ const yaml = await readFile(
   resolve(root, "services/auth/openapi.yaml"),
   "utf8",
 );
-const spec = parse(yaml);
+let spec = parse(yaml);
 if (
   spec.openapi !== "3.0.3" ||
   !spec.paths?.["/auth/token"] ||
@@ -59,25 +60,24 @@ for (const value of Object.values(config)) {
   )
     throw new Error("Only public endpoint URLs may be included in API docs");
 }
-// Preserve the direct-service source contract for the session-08 deployment.
+const sources = await Promise.all(['auth', 'order', 'payment'].map(async name => ({
+  name, spec: parse(await readFile(resolve(root, 'services', name, 'openapi.yaml'), 'utf8')),
+})));
 if (process.env.VITE_GATEWAY_URL) {
   const gateway = new URL(process.env.VITE_GATEWAY_URL);
-  if (gateway.href !== `${gateway.origin}/` || gateway.username || gateway.password ||
-      gateway.origin !== config.authUrl || config.catalogUrl !== `${gateway.origin}/graphql`)
-    throw new Error("Gateway documentation endpoints must share the configured public origin");
-  spec.servers = [{ url: gateway.origin, description: "Gateway sesi 09" }];
-  spec.paths["/auth/health"] = spec.paths["/health"];
-  delete spec.paths["/health"];
-  delete spec.paths["/"];
-  spec.info.title = "Marketplace UMKM - Auth melalui Gateway Sesi 09";
+  if (gateway.href !== gateway.origin + '/' || gateway.username || gateway.password ||
+      gateway.origin !== config.authUrl || config.catalogUrl !== gateway.origin + '/graphql')
+    throw new Error('Gateway documentation endpoints must share the configured public origin');
 }
+spec = combineOpenApi(sources, process.env.VITE_GATEWAY_URL);
+validateRefs(spec);
 await mkdir(output, { recursive: true });
 await Promise.all([
   writeFile(
     resolve(output, "openapi.json"),
     JSON.stringify(spec, null, 2) + "\n",
   ),
-  writeFile(resolve(output, "openapi.yaml"), process.env.VITE_GATEWAY_URL ? stringify(spec) : yaml),
+  writeFile(resolve(output, "openapi.yaml"), stringify(spec)),
   writeFile(resolve(output, "schema.graphql"), schema),
   writeFile(
     resolve(output, "config.json"),
@@ -85,5 +85,5 @@ await Promise.all([
   ),
 ]);
 console.log(
-  "API docs generated from Auth OpenAPI and Catalog SDL; no credentials included.",
+  "API docs generated from Auth, Order, Payment OpenAPI and Catalog SDL; no credentials included.",
 );
