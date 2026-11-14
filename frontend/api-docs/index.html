@@ -11,7 +11,7 @@
       <a href="/">ZENTA <span aria-hidden="true">/</span> API</a>
       <nav aria-label="Dokumentasi API">
         <a href="/api-docs/">Panduan API</a
-        ><a href="/api-docs/swagger/">Swagger Auth</a
+        ><a href="/api-docs/swagger/">Swagger REST</a
         ><a href="/api-docs/apollo/">Apollo Catalog</a
         ><a href="/">Kembali ke Katalog</a>
       </nav>
@@ -22,17 +22,17 @@
         <span class="docs-badge">DOKUMENTASI SISTEM</span>
         <h1>Jelajahi API ZENTA</h1>
         <p>
-          Kontrak dan alat percobaan untuk layanan yang sudah tersedia: REST
-          Auth dan GraphQL Catalog. Order dan Payment belum termasuk.
+          Kontrak REST Auth, Order dan Payment dalam satu Swagger UI, serta GraphQL
+          Catalog melalui Apollo Sandbox.
         </p>
       </section>
       <div class="docs-grid">
         <section class="docs-card">
           <span class="docs-badge">REST · OPENAPI 3.0.3</span>
-          <h2>Auth Service</h2>
+          <h2>Auth, Order dan Payment</h2>
           <p>
-            Health, public JWKS, alur Google login, dan penerbitan token client
-            layanan.
+            Login Google, akun dan seller, checkout dan siklus pesanan, status
+            pembayaran serta webhook Midtrans.
           </p>
           <p class="endpoint-line"><a id="auth-endpoint"></a></p>
           <a class="docs-button" href="/api-docs/swagger/">Buka Swagger UI</a>
@@ -62,7 +62,8 @@
         </section>
       </div>
       <aside class="docs-notice">
-        Kontrak diambil dari sumber backend yang sama. Dokumentasi tidak
+        Kontrak tidak menjamin semua layanan sudah aktif. Pembayaran menunggu deployment
+        Payment dan konfigurasi Midtrans Sandbox. Dokumentasi tidak
         menyediakan credential layanan, API key partner, atau token seller.
         Login Google dilakukan melalui website ZENTA.
       </aside>
@@ -80,7 +81,7 @@
       ><a href="/api-docs/generated/openapi.json" download>Unduh OpenAPI JSON</a
       ><a href="/api-docs/generated/schema.graphql" download
         >Unduh GraphQL SDL</a
-      ><span>Fondasi sesi 08 · Kelompok D</span>
+      ><span>Marketplace UMKM · Kelompok D</span>
     </footer>
     <script type="module" src="/src/docs/index.ts"></script>
   </body>
