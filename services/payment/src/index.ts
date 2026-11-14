@@ -3,6 +3,7 @@ import { getPool, type Env } from './lib/db.js';
 import { validateEnvelope } from './lib/event-validator.js';
 import { handleOrderCreated, handleOrderCancelled } from './consumers/order-events.js';
 import { createMidtransClient } from './lib/midtrans-client.js';
+import { createXenditClient } from './lib/xendit-client.js';
 import { runProviderWorker } from './jobs/provider-worker.js';
 import { registerPaymentsRoute } from './routes/payments.js';
 import { registerWebhooksRoute } from './routes/webhooks.js';
@@ -54,7 +55,9 @@ app.post('/dev/run-provider-worker', async c => {
     );
   }
 
-  const client = createMidtransClient(c.env);
+  const client = c.env?.XENDIT_SECRET_KEY
+    ? createXenditClient(c.env)
+    : createMidtransClient(c.env);
   const result = await runProviderWorker(db, client);
   return c.json(result);
 });
@@ -184,7 +187,9 @@ export default {
       console.error('DB not configured, skipping provider worker');
       return;
     }
-    const client = createMidtransClient(env);
+    const client = env.XENDIT_SECRET_KEY
+      ? createXenditClient(env)
+      : createMidtransClient(env);
     const result = await runProviderWorker(db, client);
     console.log('Provider worker:', result);
 

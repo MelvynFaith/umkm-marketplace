@@ -7,6 +7,8 @@ export interface Env {
   JWT_AUDIENCE: string;
   MIDTRANS_SERVER_KEY?: string;
   MIDTRANS_IS_PRODUCTION?: string;
+  XENDIT_SECRET_KEY?: string;
+  XENDIT_CALLBACK_TOKEN?: string;
   PAYMENT_QUEUE?: {
     send(message: unknown, options?: { contentType?: string }): Promise<void>;
   };

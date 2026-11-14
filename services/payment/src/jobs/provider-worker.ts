@@ -1,6 +1,9 @@
 import { withTransaction, type Queryable } from '../lib/db.js';
 import type { MidtransClient } from '../lib/midtrans-client.js';
+import type { XenditClient } from '../lib/xendit-client.js';
 import { buildPaymentEvent, writeOutboxEvent } from '../lib/outbox.js';
+
+export type ProviderClient = MidtransClient | XenditClient;
 
 export interface ProviderWorkerResult {
   processed: number;
@@ -69,7 +72,7 @@ async function claimPendingJobs(db: any): Promise<ProviderJobRow[]> {
 
 export async function runProviderWorker(
   db: any,
-  midtransClient: MidtransClient
+  providerClient: ProviderClient
 ): Promise<ProviderWorkerResult> {
   const stats: ProviderWorkerResult = {
     processed: 0,
@@ -98,21 +101,50 @@ export async function runProviderWorker(
     }
 
     // The provider request is deliberately outside SQL transactions.
-    const snapResult = await midtransClient.createSnapTransaction({
-      orderId: payment.order_id,
-      amount: Number(payment.amount),
-      expiresAt:
-        payment.expires_at instanceof Date
-          ? payment.expires_at
-          : new Date(payment.expires_at),
-      buyerId: payment.buyer_id,
-    });
+    const expiresAt =
+      payment.expires_at instanceof Date
+        ? payment.expires_at
+        : new Date(payment.expires_at);
 
-    if (snapResult.ok) {
+    let providerResult: {
+      ok: boolean;
+      permanent?: boolean;
+      error?: string;
+      redirectUrl?: string;
+      providerRef?: string;
+    };
+
+    if ('createInvoice' in providerClient) {
+      const invResult = await providerClient.createInvoice({
+        orderId: payment.order_id,
+        amount: Number(payment.amount),
+        expiresAt,
+        buyerId: payment.buyer_id,
+      });
+      if (invResult.ok) {
+        providerResult = {
+          ok: true,
+          redirectUrl: invResult.invoiceUrl,
+          providerRef: invResult.providerRef,
+        };
+      } else {
+        providerResult = invResult;
+      }
+    } else {
+      const snapResult = await providerClient.createSnapTransaction({
+        orderId: payment.order_id,
+        amount: Number(payment.amount),
+        expiresAt,
+        buyerId: payment.buyer_id,
+      });
+      providerResult = snapResult;
+    }
+
+    if (providerResult.ok) {
       const succeeded = await withTransaction(db, async (tx: Queryable) => {
         const updateRes = await tx.query(
           "UPDATE payment SET status = 'READY', payment_url = $1, provider_ref = $2, updated_at = NOW() WHERE id = $3 AND status = 'PENDING' RETURNING id",
-          [snapResult.redirectUrl, snapResult.providerRef, payment.id]
+          [providerResult.redirectUrl, providerResult.providerRef, payment.id]
         );
 
         if (updateRes.rows.length === 0) {
@@ -134,7 +166,7 @@ export async function runProviderWorker(
       continue;
     }
 
-    if (snapResult.permanent) {
+    if (providerResult.permanent) {
       const failed = await withTransaction(db, async (tx: Queryable) => {
         const updateRes = await tx.query(
           "UPDATE payment SET status = 'FAILED', updated_at = NOW() WHERE id = $1 AND status = 'PENDING' RETURNING id",
@@ -150,7 +182,7 @@ export async function runProviderWorker(
 
         await tx.query(
           "UPDATE provider_jobs SET status = 'FAILED', last_error = $1, updated_at = NOW() WHERE id = $2 AND status = 'RUNNING'",
-          [snapResult.error, job.id]
+          [providerResult.error, job.id]
         );
         await writeOutboxEvent(
           tx,
@@ -192,7 +224,7 @@ export async function runProviderWorker(
 
         await tx.query(
           "UPDATE provider_jobs SET status = 'FAILED', attempts = $1, last_error = $2, updated_at = NOW() WHERE id = $3 AND status = 'RUNNING'",
-          [attempts, snapResult.error, job.id]
+          [attempts, providerResult.error, job.id]
         );
         await writeOutboxEvent(
           tx,
@@ -204,7 +236,7 @@ export async function runProviderWorker(
       const delaySeconds = 5 * attempts;
       await tx.query(
         "UPDATE provider_jobs SET attempts = $1, status = 'PENDING', next_retry_at = NOW() + ($2 * INTERVAL '1 second'), last_error = $3, updated_at = NOW() WHERE id = $4 AND status = 'RUNNING'",
-        [attempts, delaySeconds, snapResult.error, job.id]
+        [attempts, delaySeconds, providerResult.error, job.id]
       );
       return 'retried' as const;
     });

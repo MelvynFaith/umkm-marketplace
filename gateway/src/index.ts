@@ -36,7 +36,7 @@ class GatewayError extends Error {
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 const requestLimit = 64 * 1024;
 const responseLimit = 1024 * 1024;
-const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlation-id', 'idempotency-key'];
+const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlation-id', 'idempotency-key', 'x-callback-token'];
 
 function routeFor(path: string): Route | undefined {
   const auth: Record<string, string[]> = {
@@ -60,6 +60,7 @@ function routeFor(path: string): Route | undefined {
   }
   if (path === '/payments') return { name: path, service: 'PAYMENT', path, methods: ['GET'], roles: { GET: ['buyer'] } };
   if (path === '/webhooks/midtrans') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
+  if (path === '/webhooks/xendit') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
   if (/^\/partner\/products\/[A-Za-z0-9_-]{1,100}\/stock$/.test(path)) {
     return { name: '/partner/products/:id/stock', service: 'CATALOG', path, methods: ['PATCH'], partner: true };
   }
@@ -252,7 +253,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     if (c.req.header('Content-Encoding') && c.req.header('Content-Encoding') !== 'identity') throw new GatewayError(415, 'ENCODING_NOT_SUPPORTED', 'Body terkompresi tidak didukung');
     const body = await boundedBody(c.req.raw.body, requestLimit);
     const headers = new Headers();
-    for (const name of ['accept', 'accept-language', 'content-type', 'authorization', 'origin']) {
+    for (const name of ['accept', 'accept-language', 'content-type', 'authorization', 'origin', 'x-callback-token']) {
       if (route!.webhook && name === 'authorization') continue;
       const value = c.req.header(name);
       if (value !== undefined) headers.set(name, value);

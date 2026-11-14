@@ -8,7 +8,9 @@
   "preview_urls": false,
   "dev": { "port": 3004, "ip": "127.0.0.1" },
   "vars": {
-    "APP_ENV": "production"
+    "APP_ENV": "production",
+    "XENDIT_SECRET_KEY": "xnd_development_placeholder",
+    "XENDIT_CALLBACK_TOKEN": "xendit_callback_token_placeholder"
   },
   "queues": {
     "consumers": [
