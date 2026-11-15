@@ -1,6 +1,8 @@
 # Serah-terima sesi 12: Auth + Gateway
 
-**Diperbarui:** 12 November 2026, baseline repo `5537dbf` (#54). Bagian Bambang untuk persiapan akses sistem Kelompok D oleh Kelompok E. Ini panduan akses dan verifikasi komponen pembangun; test plan independen tetap disusun Kelompok E.
+**Diperbarui:** 15 November 2026, baseline repo `78c8c45` (#75). Bagian Bambang untuk persiapan akses sistem Kelompok D oleh Kelompok E. Ini panduan akses dan verifikasi komponen pembangun; test plan independen tetap disusun Kelompok E.
+
+Ringkasan status sistem dan pekerjaan lintas service tersedia pada [checklist kesiapan sesi 12](../session-12-readiness.md). Tanggal bukti di bawah menunjukkan kapan pemeriksaan dilakukan; pembaruan panduan ini tidak menjalankan ulang transaksi, membuat akun atau mengubah deployment.
 
 ## Status kesiapan
 
@@ -8,9 +10,11 @@
 |---|---|
 | Auth, Gateway, frontend | Sudah online; [bukti rilis Auth](../auth-reactivation-release.md), [perbaikan tombol cooldown PR #49](https://github.com/MelvynFaith/umkm-marketplace/pull/49) |
 | Readiness Auth/Gateway | Pemeriksaan 8 November: 12 request/14 assertion lulus. Setelah pergantian nama Worker, health, JWKS, GraphQL, CORS, token layanan dan redirect login diperiksa kembali |
-| Binding live | AUTH, CATALOG, ORDER, ORDER_HEALTH; nama Worker Auth/Catalog adalah `umkm-auth` dan `umkm-catalog` |
-| Order bisnis | Worker lengkap, Queue dan Cron sudah aktif. Uji buyer simulasi online lulus untuk create, replay idempotensi, list/detail, cancel dan pengembalian stok. Bambang juga mengonfirmasi alur buyer asli berhasil; screenshot manual belum dilampirkan |
-| Payment | Worker masih berisi Hello World; binding PAYMENT belum dipasang. Database dan dry-run build siap, 59 tes Payment/Gateway bermock lulus; Server Key Midtrans Sandbox masih placeholder |
+| Binding terakhir diperiksa | Pemeriksaan Cloudflare 14 November: AUTH, CATALOG, ORDER, ORDER_HEALTH; PAYMENT belum dipasang. Worker Auth/Catalog bernama `umkm-auth` dan `umkm-catalog` |
+| Order bisnis | Worker lengkap, Queue dan Cron aktif. Pada 14 November, koleksi Order online memakai akun Google asli lulus 22 request/51 assertion; race stok terakhir tiga putaran dan expiry online juga berhasil. Ini bukti pengembang, bukan hasil independen Kelompok E. Rincian pada [panduan Order](../session-12-order/README.md) |
+| Payment | Xendit Test Mode dipilih pada 15 November. Operator melaporkan autentikasi HTTP 200 dan invoice uji Rp10.000 berstatus PENDING; belum membuktikan pembayaran/callback/commit stok. Kode Xendit terbaru dari Benaya belum dipush saat konfirmasi; kode di main masih memakai Midtrans. Deployment Payment dan binding PAYMENT belum dinyatakan siap |
+| Dokumentasi API | Swagger gabungan Auth/Order/Payment dan contoh Auth sudah online sejak PR #69; Apollo Sandbox melayani GraphQL Catalog. Kontrak Payment bukan bukti runtime sudah aktif |
+| Queue | Keempat queue order-events, order-events-dlq, payment-events dan payment-events-dlq ditemukan pada pemeriksaan 14 November; order-events saat itu belum memiliki consumer |
 | Akses awal Kelompok E | Akun Google baru yang tidak diprovisi sebagai admin otomatis menjadi buyer saat login pertama. Akses seller/admin dan toko khusus uji masih perlu disepakati |
 | Serah-terima seluruh marketplace | Belum dinyatakan selesai; bergantung pada pemilik service dan penyerahan akun uji |
 
@@ -21,8 +25,9 @@
 | Website | <https://umkm-frontend.bambangh31-umkm-d.workers.dev/> |
 | Login website | <https://umkm-frontend.bambangh31-umkm-d.workers.dev/#/masuk> |
 | API Gateway | <https://umkm-gateway.bambangh31-umkm-d.workers.dev> |
-| Swagger Auth | <https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/swagger/> |
-| OpenAPI sumber | [services/auth/openapi.yaml](../../../services/auth/openapi.yaml) |
+| Swagger REST Auth, Order dan Payment | <https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/swagger/> |
+| OpenAPI sumber | [Auth](../../../services/auth/openapi.yaml), [Order](../../../services/order/openapi.yaml), [Payment](../../../services/payment/openapi.yaml); kontrak Payment saat ini masih mengikuti kode Midtrans |
+| Apollo Sandbox Catalog | <https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/apollo/> |
 | Koleksi awal baca-saja | [auth-gateway-handoff.postman_collection.json](../../../postman/auth-gateway-handoff.postman_collection.json) |
 | Environment kosong | [auth-gateway-testing.example.postman_environment.json](../../../postman/auth-gateway-testing.example.postman_environment.json) |
 
@@ -30,11 +35,23 @@
 
 1. Buka link website atau login di atas dan pilih **Lanjutkan dengan Google** memakai akun Google milik penguji sendiri.
 2. Akun Google baru yang tidak terdaftar sebagai admin mendapat role **buyer** secara otomatis. Operator dapat mengidentifikasi akun setelah login pertama; penguji dapat mulai dari link website sebelum menyerahkan email kepada operator. Akun yang sudah ada mempertahankan perannya.
-3. Buka produk uji yang disepakati, catat stok awal, lalu pilih jumlah 1 dan klik **Beli sekarang**.
+3. Untuk checkout, gunakan hanya toko/produk khusus uji yang pemiliknya sudah menyetujui. Jika fixture belum siap, berhenti setelah memeriksa profil/role dan koordinasikan dengan operator serta pemilik Catalog. Setelah siap, catat stok awal, pilih jumlah 1 dan klik **Beli sekarang**.
 4. Buka **Pesanan Saya**, pastikan status **Menunggu pembayaran**, lalu buka detail dan batalkan pesanan.
 5. Periksa status **Dibatalkan** dan stok produk kembali ke jumlah awal. Catat waktu, ID pesanan dan screenshot yang menyamarkan identitas pribadi.
 
-Pembayaran melalui Midtrans menunggu konfigurasi Sandbox dan deployment Payment. Untuk menguji seller, buyer mengajukan pembukaan toko melalui aplikasi, lalu admin meninjau dan penguji login ulang setelah disetujui. Akses admin penguji diatur operator melalui proses terpisah.
+Pengujian pembayaran Xendit Test Mode menunggu kode integrasi terbaru, deployment Payment dan binding Gateway. Invoice uji berstatus PENDING tidak berarti order sudah dibayar. Ikuti [status integrasi Payment](../payment-gateway-integration.md); jangan memakai key Midtrans atau mengganti nama provider saja.
+
+### Menyiapkan akun seller dan fixture
+
+1. Penguji memakai akun Google sendiri, login ke website dan memastikan profil awalnya buyer.
+2. Buka menu **Pengajuan Seller**, isi nama/deskripsi toko, lalu kirim pengajuan.
+3. Bambang atau admin yang ditunjuk memeriksa pemohon dan menyetujui pengajuan lewat menu **Administrasi**. Persetujuan memberi role seller; belum membuat record toko di Catalog.
+4. Penguji keluar lalu login Google lagi agar token baru membawa role seller.
+5. Seller membuat toko sendiri melalui halaman seller; Catalog membatasi satu toko per seller. Pastikan toko terbaca kembali, misalnya melalui query `myShop`.
+6. Bersama pemilik Catalog, siapkan produk khusus uji, catat shop/product ID, stok awal dan langkah reset. Ikuti [fixture dan enam usulan edge case Catalog](../session-12-order/README.md#fixture-catalog-khusus-kelompok-e).
+7. Verifikasi akses memakai akun seller tersebut sebelum menandai fixture siap. Toko Uji Order milik pengembang bukan otomatis toko seller Kelompok E.
+
+Akses admin penguji hanya disiapkan bila skenarionya disepakati; jangan membagikan akun admin operator.
 
 ### Menguji API dengan Postman
 
@@ -52,14 +69,16 @@ Gunakan [accounts.private.example.json](accounts.private.example.json) sebagai f
 
 | Slot | Role/scope | Kondisi awal dan kebutuhan |
 |---|---|---|
-| Buyer | buyer; read:catalog | Dibuat ACTIVE saat login Google pertama untuk identitas baru tanpa provisioning admin; dapat mencoba Order |
+| Buyer A dan Buyer B | buyer; read:catalog | Dua akun Google berbeda, ACTIVE; Buyer A untuk checkout, Buyer B untuk uji penolakan akses order pengguna lain |
 | Seller aktif | seller; read:catalog write:catalog | ACTIVE; catat shop ID dan product ID uji miliknya. Ownership diprovisi lewat alur seller/Catalog, tidak berasal dari nama variabel Postman |
-| Seller ditangguhkan | seller; read:catalog write:catalog setelah aktif | Akun khusus uji perubahan status; SUSPENDED, tanpa PENDING dan tanpa keputusan dalam 24 jam terakhir untuk skenario permohonan baru |
-| Admin penguji | admin; read:catalog manage:accounts | ACTIVE, akses terbatas ke lingkungan/data uji yang disepakati. Operator menyiapkan melalui provisioning server; bukan role dari query login |
+| Seller ditangguhkan (bila diperlukan) | seller; read:catalog write:catalog setelah aktif | Akun khusus uji perubahan status; SUSPENDED, tanpa PENDING dan tanpa keputusan dalam 24 jam terakhir untuk skenario permohonan baru |
+| Admin penguji (bila disepakati) | admin; read:catalog manage:accounts | ACTIVE, akses terbatas ke lingkungan/data uji yang disepakati. Operator menyiapkan melalui provisioning server; bukan role dari query login |
+
+Pembagian tanggung jawab: Kelompok E menyediakan akun Google milik mereka sendiri dan mengonfirmasi login; Auth membuat akun aplikasi buyer saat login pertama. Bambang/admin memverifikasi akses dan menyetujui pengajuan seller. Seller penguji membuat toko/produk melalui Catalog bersama arahan pemilik Catalog. Kelompok E tetap menyusun test plan dan menjalankan pengujian independen.
 
 Buyer dapat mengajukan seller lewat website; admin meninjau, lalu pengguna login ulang. Jangan menangguhkan diri sendiri atau admin aktif terakhir. Persetujuan akses admin dan penyerahan daftar akun masih perlu diselesaikan oleh operator bersama penguji; template bukan bukti akun-akun tersebut sudah dibuat.
 
-Data Catalog production masih digunakan bersama; jangan menganggap produk yang tampil sebagai fixture yang bebas dihapus. Pada verifikasi rilis, satu seller dapat membaca 10 produk dalam satu toko, tetapi nilai tersebut bukan kontrak dataset tetap untuk penguji. Siapkan produk khusus bersama pemilik Catalog sebelum menjalankan mutation.
+Data Catalog production masih digunakan bersama; jangan menganggap produk yang tampil sebagai fixture yang bebas dihapus. Fixture regresi Order pada panduan Order dimiliki seller pengembang. Fixture khusus Kelompok E belum dianggap tersedia sampai ID, pemilik dan stok awalnya diverifikasi. Siapkan produk khusus bersama pemilik Catalog sebelum menjalankan mutation.
 
 ## Peta endpoint
 
@@ -98,8 +117,10 @@ Header API: `Authorization: Bearer <token>` bila diperlukan, `Content-Type: appl
 - [x] Dokumentasikan alur login Google langsung yang membuat akun buyer baru.
 - [ ] Kelompok E mencoba login dan mengonfirmasi penerimaan akses; catat akun/peran penguji secara privat setelah login, lalu sepakati akses seller/admin.
 - [ ] Siapkan toko/produk khusus uji bersama pemilik Catalog.
-- [x] Deploy Order lengkap, pasang binding ORDER, uji create/cancel/idempotensi dan stok kembali dengan buyer simulasi.
-- [ ] Lengkapi Server Key Midtrans Sandbox, deploy Payment, pasang binding PAYMENT dan uji pembayaran/webhook/event bersama owner.
+- [x] Deploy Order lengkap dan pasang binding ORDER; run pengembang 14 November dengan akun Google asli lulus 22 request/51 assertion, dilengkapi bukti stok terakhir dan expiry.
+- [x] Provider pembayaran dipilih: Xendit Test Mode (konfirmasi operator 15 November).
+- [ ] Terima kode Xendit dari Benaya, periksa kontrak/tes dan konfigurasi privat Test Mode, deploy Payment lalu pasang binding PAYMENT.
+- [ ] Uji pembayaran, callback yang terautentikasi, duplikasi/retry event, Order PAID, commit stok, ship dan complete bersama pemilik service.
 - [ ] Catat versi sistem dan waktu saat Kelompok E menerima akses; status penerimaan tidak diisi otomatis.
 
 Bila ada masalah, sertakan metode/path tanpa token, waktu, status HTTP, pesan error yang sudah disamarkan, correlation ID, peran akun dan revisi/deployment. Gunakan issue bug sesuai [CONTRIBUTING](../../../CONTRIBUTING.md); jangan mengirim credential pada issue publik. Admin/operator menangani akses akun, sedangkan pemilik Order/Payment menangani aturan bisnis service masing-masing.
