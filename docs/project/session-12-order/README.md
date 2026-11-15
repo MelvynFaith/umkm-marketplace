@@ -47,9 +47,17 @@ Toko ini dimiliki akun seller pemilik Order dan dipakai untuk run regresi. Pengu
 
 Reset: batalkan order uji yang masih `PENDING_PAYMENT` agar reservasi lepas. Jika `onHand` berubah, pemilik toko mengembalikannya ke 10 lewat halaman seller.
 
-### Fixture Catalog khusus Kelompok E
+### Panduan akun dan data Catalog untuk Kelompok E
 
-Catalog tidak membuat akun pengguna: Auth yang mengelola akun buyer/seller, sedangkan Catalog membuat toko dan produk dengan JWT seller. Percakapan tim 14 November menyebut pengajuan akun seller Melvyn sudah disetujui admin. Namun, identitas akun, role pada token terbaru, serta shop/product ID milik akun tersebut belum tercatat pada handoff ini. Verifikasi seller login ulang dan `myShop` sebelum membuat data; jangan menganggap `Toko Uji Order` di atas milik akun seller Kelompok E. Setelah role seller aktif, seller penguji dapat membuat satu toko sendiri lewat alur Catalog.
+Kelompok E mendaftar/login dengan akun Google mereka sendiri dan menguji alur autentikasi mereka; tugas Catalog adalah menyediakan panduan penggunaan. Catalog tidak membuat, memverifikasi, atau memprovisi akun. Alur pengguna:
+
+1. Buka [website](https://umkm-frontend.bambangh31-umkm-d.workers.dev/) dan daftar/login dengan akun Google penguji. Akun baru mendapat role buyer dari Auth; uji registrasi dan login merupakan bagian pengujian Auth Kelompok E.
+2. Untuk menguji seller, ajukan role seller lewat menu **Pengajuan Seller** dan lanjutkan sesuai alur/persetujuan Auth yang disiapkan untuk pengujian. Setelah login ulang dan profil menunjukkan role seller, buka menu **Toko Saya** (`#/seller`).
+3. Jika akun belum memiliki toko, masukkan nama pada **Buat toko pertama** lalu pilih **Buat toko**. Catat ID toko yang ditampilkan.
+4. Di halaman **Toko Saya**, pilih **Tambah produk**. Isi nama, harga dalam rupiah integer, stok fisik, dan kategori. Untuk FOOD isi tanggal kedaluwarsa; untuk CLOTHING isi ukuran. Simpan ID produk dari respons/halaman dan gunakan fixture itu untuk checkout.
+5. Untuk stok terakhir, buat produk FOOD terpisah dengan stok 1. Untuk alur pembayaran, buat produk lain dengan stok cukup. Jangan gunakan produk bersama `Toko Uji Order` sebagai data milik seller sendiri.
+
+Belum ada shop/product ID khusus Kelompok E yang tercatat; `Toko Uji Order` di atas tetap merupakan fixture regresi Order milik seller lain, bukan fixture seller Kelompok E.
 
 | Fixture yang disarankan | Data awal | Kegunaan |
 |---|---|---|
@@ -58,7 +66,7 @@ Catalog tidak membuat akun pengguna: Auth yang mengelola akun buyer/seller, seda
 | Produk `CAT-E-Paid-Flow` | CLOTHING, harga Rp15.000, stok 5, size M | Pembayaran Xendit Test Mode setelah implementasi/deploy siap, commit idempoten dan shipping |
 | Produk toko `Toko Uji Order` | Produk Uji Order, `dcd68d7b-f6de-480f-920f-ddec7eb64e44`, stok awal 10 | Hanya sebagai `other_shop_product_id` untuk uji checkout lintas toko; jangan dipakai sebagai fixture produk milik seller Kelompok E |
 
-Setelah seller yang benar membuat fixture lewat alur Catalog, simpan shop/product ID pada environment Postman privat Kelompok E. Jangan masukkan token atau credential ke Git, issue, laporan publik, atau chat. Catat stok awal dan perubahan yang memang diharapkan agar reset hanya dilakukan pada fixture tersebut. Fixture khusus Kelompok E belum dapat dinyatakan tersedia sampai ID-nya dan pemiliknya diverifikasi.
+Saat tahap pengujian dimulai, seller Kelompok E membuat fixture tersebut lewat alur di atas lalu menyimpan shop/product ID pada environment Postman privat Kelompok E. Jangan masukkan token atau credential ke Git, issue, laporan publik, atau chat. Catat stok awal dan perubahan yang memang diharapkan agar reset hanya dilakukan pada fixture tersebut. Catalog sudah menyediakan mutasi `createShop` dan `createProduct`; akun dan data khusus penguji disiapkan oleh Kelompok E saat fase uji, bukan diprovisi owner Catalog.
 
 ## Peta endpoint
 
@@ -121,7 +129,7 @@ Ini adalah skenario usulan untuk dimasukkan ke test plan independen Kelompok E, 
 | ID | Skenario dan langkah utama | Hasil yang diharapkan |
 |---|---|---|
 | CAT-E-01 | Dua checkout serentak membeli stok terakhir `CAT-E-Low-Stock` | Tepat satu checkout berhasil; lainnya `409 STOCK_CONFLICT`. `onHand` tetap 1, `reserved` tidak melebihi 1, dan `available` menjadi 0. |
-| CAT-E-02 | Checkout gagal karena stok habis lalu buyer membatalkan order yang berhasil | Order yang gagal tidak menahan stok. Pembatalan melepas reservasi tepat satu kali; `onHand` tidak turun dan `available` kembali ke stok awal. Ulangi pembatalan untuk memastikan tidak ada perubahan stok kedua. |
+| CAT-E-02 | Setelah satu checkout kalah pada perebutan stok, buyer yang checkout-nya berhasil membatalkan order | Checkout yang kalah tidak menahan stok. Pembatalan melepas reservasi tepat satu kali; `onHand` tidak turun dan `available` kembali ke stok awal. Ulangi pembatalan untuk memastikan tidak ada perubahan stok kedua. |
 | CAT-E-03 | Selesaikan pembayaran uji order `CAT-E-Paid-Flow`, lalu ulangi webhook/event pembayaran sukses | Setelah provider dan Payment tersedia, order menjadi `PAID`; Catalog mengurangi `onHand` sebesar jumlah yang dibayar dan mengembalikan `reserved` ke nilai sebelumnya. Delivery berulang tidak mengurangi stok lagi. |
 | CAT-E-04 | Perlombaan pembatalan dengan pembayaran sukses untuk satu order | Hanya satu transisi stok yang berlaku. Jika release menang, commit terlambat tidak mengurangi stok dan order perlu rekonsiliasi; jika commit menang, cancel ditolak. Tidak ada stok negatif atau pengurangan/pengembalian ganda. |
 | CAT-E-05 | Biarkan order tidak dibayar melewati `commitDeadline` (sekitar 25 menit), lalu coba pembayaran terlambat | Cron melepas reservasi setelah deadline. Pembayaran terlambat tidak mengambil stok yang sudah dilepas dan ditandai untuk rekonsiliasi; laporkan ke owner Order/Payment. |

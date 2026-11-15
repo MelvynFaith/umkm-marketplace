@@ -179,7 +179,11 @@ const schema = createSchema<Context>({
         if ((changes.price !== undefined && !integer(changes.price)) || (changes.onHand !== undefined && !integer(changes.onHand))) return fail('BAD_USER_INPUT', 'Harga dan stok harus integer nonnegatif');
         if (changes.onHand !== undefined && changes.onHand < product.reserved) return fail('STOCK_CONFLICT', 'Stok tidak boleh kurang dari reserved');
         if (changes.expiryDate !== undefined && (product.category !== 'FOOD' || !validDate(changes.expiryDate))) return fail('BAD_USER_INPUT', 'expiryDate hanya untuk makanan dan harus tanggal valid');
-        if (changes.size !== undefined && (product.category !== 'CLOTHING' || !changes.size.trim() || changes.size.length > 20)) return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
+        if (changes.size !== undefined) {
+          if (product.category !== 'CLOTHING') return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
+          changes.size = changes.size.trim();
+          if (!changes.size || changes.size.length > 20) return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
+        }
         const updated = await ctx.store.update(id, ctx.identity.sub, changes);
         if (!updated) return fail('STOCK_CONFLICT', 'Produk berubah; ulangi permintaan');
         return updated;

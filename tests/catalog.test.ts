@@ -266,6 +266,17 @@ test('FR-CAT-02/03: product category, date, name and numeric constraints reject 
   assert.equal((await api.gql('mutation { updateProduct(input:{id:"p-1",expiryDate:"2028-01-01"}) { ... on FoodProduct { expiryDate } } }', token)).body.data.updateProduct.expiryDate, '2028-01-01');
 });
 
+test('FR-CAT-02/03: updating a clothing size trims its value before persistence', async () => {
+  const store = createMemoryStore();
+  const api = client(env, createCatalogApp({ store }));
+  const token = await issueToken(other, env);
+  const query = 'mutation Update($input:UpdateProductInput!){updateProduct(input:$input){... on ClothingProduct{size}}}';
+  const result = await api.gql(query, token, { input: { id: 'p-2', size: ' M ' } });
+  assert.equal(result.body.errors, undefined);
+  assert.equal(result.body.data.updateProduct.size, 'M');
+  assert.equal((await store.get('p-2'))?.size, 'M');
+});
+
 test('FR-CAT-03: year-zero dates are rejected before persistence while supported boundary dates remain valid', async () => {
   const store = createMemoryStore();
   const originalUpdate = store.update;
