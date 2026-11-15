@@ -72,7 +72,7 @@ pdftitle={Draf Laporan Gabungan Marketplace UMKM Lokal},pdfauthor={Kelompok D}}
 \end{titlepage}
 \setcounter{page}{1}
 \hypersetup{pageanchor=true}
-{\small\textit{Draf laporan gabungan diperbarui 14 November 2026 -- Kelompok D.}\par}
+{\small\textit{Draf laporan gabungan diperbarui 15 November 2026 -- Kelompok D.}\par}
 \belum{Dokumen ini mencatat pengembangan sampai sesi 09: gateway di depan Auth
  dan Catalog, frontend, dokumentasi interaktif, serta deployment online.
 Pembaruan 31 Oktober menambahkan database Auth, persetujuan seller,
@@ -83,8 +83,8 @@ menambahkan Order Service yang sudah dideploy bersama reservasi stok Catalog
 dan Cloudflare Queues (Subbagian~\ref{subsec:order}). Payment sudah memiliki
 kode dan tes lokal, tetapi runtime lengkapnya belum dideploy. Pembaruan
 14 November mencatat Swagger gabungan, contoh Auth, frontend yang telah
-dipublikasikan, pemeriksaan Queue dan status handover. Operator menyebut BayarLab sebagai pilihan pengganti; referensi dan perannya
-masih perlu dikonfirmasi. Integrasi yang ada masih memakai Midtrans. Bukti
+dipublikasikan, pemeriksaan Queue dan status handover. Pada 15 November, operator memilih Xendit Test Mode; kode terbaru Benaya
+belum dipush saat konfirmasi. Implementasi yang ada masih memakai Midtrans. Bukti
 historis tetap diberi tanggal dan dipisahkan dari pemeriksaan terbaru.}
 
 \section{Abstrak}
@@ -112,8 +112,8 @@ online lulus untuk checkout, idempotensi, pembacaan dan pembatalan dengan stok
 kembali. Pada 14 November, Swagger gabungan Auth/Order/Payment dan contoh Auth
 sudah dipublikasikan; pemeriksaan online menemukan 26 path dan 248 referensi
 valid. Empat Queue tersedia, tetapi runtime Payment dan pengujian independen
-belum siap. BayarLab disebut sebagai pilihan pengganti, tetapi referensi dan
-peran integrasinya belum dikonfirmasi; perubahan kode belum diterapkan. Hasil ini
+belum siap. Xendit Test Mode dipilih pada 15 November; operator melaporkan
+invoice PENDING, sedangkan perubahan kode terbaru belum tersedia pada main. Hasil ini
 mendukung integrasi gateway Auth/Catalog/Order, bukan kelulusan seluruh
 kebutuhan marketplace atau target performa produksi.
 
@@ -444,9 +444,9 @@ Retest & Versi perbaikan, langkah pengulangan dan penutupan bug & Belum tersedia
 Skenario berikut disiapkan pemilik Catalog agar dapat dipertimbangkan Kelompok E
 saat menyusun test plan independen. Gunakan hanya toko/produk khusus Kelompok E;
 seller harus diverifikasi dan fixture dibuat lewat alur Catalog. Skenario
-pembayaran menunggu keputusan provider, deployment Payment dan fasilitas uji
-provider online. Midtrans ditunda; BayarLab belum dikonfirmasi sebagai provider
-checkout. Tabel ini bukan bukti uji atau hasil independen. Fixture dan langkah
+pembayaran menunggu kode integrasi Xendit, deployment Payment dan lingkungan
+Test Mode yang siap. Xendit Test Mode dipilih; kode terbaru, deployment dan bukti
+pembayaran/callback masih menunggu. Tabel ini bukan bukti uji atau hasil independen. Fixture dan langkah
 persiapan dicatat pada
 \texttt{docs/project/session-12-order/README.md}.
 
@@ -816,7 +816,9 @@ Role database & Koneksi direct dan pooled sebagai \texttt{umkm\_order\_runtime};
 Smoke test online & Buyer simulasi melalui gateway production: daftar, detail, checkout, replay idempotensi, cancel dan stok kembali & Lulus (12 November)\\
 Browser online & Halaman Pesanan Saya dan detail order yang dibatalkan dengan login simulasi & Lulus (12 November)\\
 Alur buyer asli & Pesanan dengan akun buyer asli, diperiksa operator deployment & Dikonfirmasi manual; screenshot belum dilampirkan\\
-Postman Order online & Koleksi yang sama dengan akun uji asli & Belum dijalankan; menunggu akun seller uji\\
+Postman Order online & Koleksi yang sama melalui gateway production dengan akun Google asli: Buyer A, Buyer B dan seller toko uji & 22 request, 51 assertion; 0 gagal (14~November)\\
+Rebutan stok online & Dua buyer membeli unit terakhir bersamaan, tiga putaran & Tiap putaran tepat satu 201 dan satu 409; tanpa oversell (14~November)\\
+Expiry online & Order tidak dibayar dibiarkan melewati \texttt{commitDeadline} & \texttt{EXPIRED} 8 detik setelah tenggat; reservasi lepas (14~November)\\
 \bottomrule
 \end{tabularx}
 \caption{Bukti pengembang Order. Smoke test dan konfirmasi manual dibedakan
@@ -867,29 +869,28 @@ pemindaian secret. PR \#70 juga lulus keempat pemeriksaan. Jumlah pengujian
 lokal dan CI tidak dijumlahkan. Hasil ini bukan pengujian independen Kelompok E.
 
 \paragraph{Keputusan provider pembayaran.}
-Operator menunda Midtrans karena kendala pendaftaran dan kemudian menyebut
-BayarLab sebagai pilihan pengganti. Pada saat pembaruan, tautan rujukan dari
-Benaya belum dikonfirmasi. Paket publik bernama \texttt{bayarlab} menjelaskan
-dirinya sebagai simulator webhook pembayaran lokal: paket ini membentuk dan
-menandatangani notifikasi sintetis, tetapi tidak membuat transaksi atau
-menghubungi payment gateway. Rujukan README paket tersedia di
-\url{https://registry.npmjs.org/bayarlab}.
+Pada 15 November 2026, operator mengonfirmasi Xendit Test Mode sebagai
+pilihan pengganti Midtrans dan rencana BayarLab. Operator melaporkan bahwa
+autentikasi API menjawab HTTP 200 dan sebuah invoice uji senilai Rp10.000
+berhasil dibuat dengan status PENDING serta URL checkout staging. Callback
+token dilaporkan tersedia pada konfigurasi privat pemilik Payment. Tidak ada
+credential atau token yang disalin ke laporan ini.
 
-Jika paket tersebut yang dimaksud, BayarLab dapat menjadi alat uji lokal,
-sedangkan pengganti checkout online masih perlu ditetapkan. Hasil simulator
-harus dicatat sebagai pengujian sintetis, bukan transaksi provider Sandbox
-atau bukti pembayaran online. Kode Payment, Swagger dan tes saat ini tetap
-memakai kontrak Midtrans; belum ada perubahan provider atau deployment
-Payment lengkap dalam pembaruan ini.
+Hasil tersebut adalah laporan uji operator; tidak dijalankan ulang pada
+pembaruan dokumentasi ini. Pembuatan invoice belum membuktikan pembayaran,
+verifikasi callback, penerbitan event, Order PAID, commit stok, pengiriman
+atau penyelesaian. Kode integrasi Xendit terbaru dari Benaya belum dipush
+saat konfirmasi, sehingga kode, OpenAPI dan tes pada main masih mengikuti
+implementasi Midtrans. Tidak ada perubahan runtime atau deployment Payment
+dalam pembaruan ini.
 
-Setelah referensi dan peran BayarLab disepakati, pemilik Payment perlu
-menetapkan kebutuhan checkout online serta menyepakati kontrak checkout,
-autentikasi webhook dan pemetaan status/event bersama pemilik Order dan
-Gateway. Penyesuaian kode, secret privat, koleksi Postman, OpenAPI dan deployment
-dilakukan sebelum uji online dari order sampai pembayaran, webhook, commit stok,
-pengiriman dan penyelesaian. Bukti gagal, kedaluwarsa, duplikasi dan retry juga
-masih diperlukan. Pemilihan provider tidak boleh dianggap selesai hanya karena
-nama Midtrans diganti dalam dokumentasi.
+Setelah kode terbaru tersedia, pemilik Payment dan Gateway perlu memeriksa
+kontrak invoice/status, autentikasi callback, idempotensi serta pemetaan event
+bersama pemilik Order. URL checkout frontend, Swagger/Postman, konfigurasi
+privat dan deployment perlu disesuaikan sebelum uji online dari order sampai
+pembayaran, callback, commit stok, pengiriman dan penyelesaian. Skenario gagal,
+kedaluwarsa, duplikasi dan retry juga masih diperlukan. BayarLab tidak lagi
+menjadi pilihan provider proyek ini.
 
 \subsection{Hasil Pengujian Independen}
 \penulis{Kelompok E -- menunggu kontribusi}
@@ -917,13 +918,15 @@ fungsional tidak menjamin paket gratis mencukupi untuk seluruh workload. Batas C
 perlu diperiksa terhadap kuota platform dan workload aktual~\cite{workerlimits}.
 \item Gateway, rate limit dan service bindings Auth/Catalog/Order sudah
 tersedia. Order, reservasi stok dan queue sudah dideploy. Runtime Payment
-belum lengkap; BayarLab disebut sebagai pengganti tetapi peran serta
-rujukannya masih perlu dikonfirmasi, sehingga alur \texttt{PAID}, \texttt{SHIPPED} dan
+belum lengkap; Xendit Test Mode telah dipilih, tetapi kode integrasi terbaru
+dan deployment masih menunggu, sehingga alur \texttt{PAID}, \texttt{SHIPPED} dan
 \texttt{COMPLETED} belum terbukti online. Frontend sudah memiliki keranjang,
 checkout per toko dan tampilan status pembayaran, tetapi pembayaran belum dapat
 dicoba online sebelum Payment dideploy.
-\item Koleksi Postman Order belum dijalankan terhadap deployment dengan akun uji
-asli. Pembayaran yang tiba setelah stok dilepas ditandai untuk rekonsiliasi;
+\item Koleksi Postman Order, rebutan stok terakhir dan expiry sudah lulus online
+dengan akun uji asli pada 14 November, tetapi dijalankan oleh pengembang dan
+belum merupakan pengujian independen. Pembayaran yang tiba setelah stok
+dilepas ditandai untuk rekonsiliasi;
 refund otomatis berada di luar lingkup.
 \item Runtime Auth memakai role terbatas dengan pemeriksaan isolasi dari
 Catalog. Isolasi dan provisioning seluruh service belum selesai; Catalog
@@ -957,12 +960,16 @@ penangguhan, aktivasi kembali dan batas halaman admin berhasil online.
 Pemeriksaan otorisasi negatif otomatis tetap dibedakan dari konfirmasi manual.
 Pada 12 November, Order Service dideploy dengan reservasi stok di Catalog dan
 event melalui Cloudflare Queues; 50 tes Order dan koleksi Postman 22 request
-lulus, dan smoke test online lulus untuk checkout sampai pembatalan.
+lulus, dan smoke test online lulus untuk checkout sampai pembatalan. Pada
+14 November, koleksi Order lulus online dengan akun Google asli (22 request,
+51 assertion), rebutan stok terakhir tidak menghasilkan oversell, dan order
+yang tidak dibayar menjadi \texttt{EXPIRED} oleh Cron dengan stok kembali.
 
 Pembaruan 14 November menambahkan Swagger gabungan dengan contoh Auth,
-verifikasi frontend/Apollo online dan inventaris empat Queue. BayarLab disebut
-sebagai pilihan pengganti Midtrans; referensi dan perannya masih perlu dikonfirmasi.
-Implementasi Payment masih mengikuti kontrak yang ada.
+verifikasi frontend/Apollo online dan inventaris empat Queue. Pada 15 November,
+Xendit Test Mode dipilih. Laporan operator menyebut invoice uji PENDING; kode
+terbaru belum dipush saat konfirmasi. Implementasi pada main masih mengikuti
+kontrak Midtrans yang ada.
 
 Pencapaian ini memenuhi fondasi integrasi gateway Auth/Catalog/Order yang
 diperiksa, bukan kelengkapan seluruh SRS. Payment, alur pembayaran sampai

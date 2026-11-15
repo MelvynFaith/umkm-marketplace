@@ -55,7 +55,7 @@ Catalog tidak membuat akun pengguna: Auth yang mengelola akun buyer/seller, seda
 |---|---|---|
 | Toko `Kelompok E - Catalog Test Shop` | Dibuat oleh seller uji terverifikasi; catat shop ID setelah berhasil | Batas ownership untuk seller dan order |
 | Produk `CAT-E-Low-Stock` | FOOD, harga Rp1.000, stok 1, expiry 2027-12-31 | Checkout bersamaan, stok terakhir, reservasi dan pelepasan |
-| Produk `CAT-E-Paid-Flow` | CLOTHING, harga Rp15.000, stok 5, size M | Pembayaran provider uji setelah diputuskan/deploy, commit idempoten dan shipping |
+| Produk `CAT-E-Paid-Flow` | CLOTHING, harga Rp15.000, stok 5, size M | Pembayaran Xendit Test Mode setelah implementasi/deploy siap, commit idempoten dan shipping |
 | Produk toko `Toko Uji Order` | Produk Uji Order, `dcd68d7b-f6de-480f-920f-ddec7eb64e44`, stok awal 10 | Hanya sebagai `other_shop_product_id` untuk uji checkout lintas toko; jangan dipakai sebagai fixture produk milik seller Kelompok E |
 
 Setelah seller yang benar membuat fixture lewat alur Catalog, simpan shop/product ID pada environment Postman privat Kelompok E. Jangan masukkan token atau credential ke Git, issue, laporan publik, atau chat. Catat stok awal dan perubahan yang memang diharapkan agar reset hanya dilakukan pada fixture tersebut. Fixture khusus Kelompok E belum dapat dinyatakan tersedia sampai ID-nya dan pemiliknya diverifikasi.
@@ -112,11 +112,11 @@ Semua error berbentuk `{ "error": { "code", "message", "correlationId" } }`.
 - Buyer B membaca, membatalkan atau menyelesaikan order Buyer A: `404`.
 - Seller membaca order toko lain: tidak terlihat.
 - Order tidak dibayar menjadi `EXPIRED` dan stok kembali. Butuh sekitar 25 menit.
-- Setelah provider pembayaran online disepakati dan siap: lakukan pembayaran uji, pastikan order menjadi `PAID`, cancel ditolak, seller mengirim, buyer menyelesaikan. Midtrans ditunda; BayarLab masih menunggu konfirmasi dan belum membuktikan pembayaran provider online.
+- Setelah provider pembayaran online disepakati dan siap: lakukan pembayaran uji, pastikan order menjadi `PAID`, cancel ditolak, seller mengirim, buyer menyelesaikan. Provider yang dipilih adalah Xendit Test Mode; kode terbaru dari Benaya, deployment Payment dan bukti pembayaran/callback/commit stok masih menunggu.
 
 ### Edge case Catalog untuk test plan Kelompok E
 
-Ini adalah skenario usulan untuk dimasukkan ke test plan independen Kelompok E, bukan hasil eksekusi atau pengganti persetujuan mereka. Gunakan hanya fixture di atas; skenario yang menyebut pembayaran menunggu keputusan provider, deployment Payment, dan lingkungan uji provider yang mendukung pembayaran online.
+Ini adalah skenario usulan untuk dimasukkan ke test plan independen Kelompok E, bukan hasil eksekusi atau pengganti persetujuan mereka. Gunakan hanya fixture di atas; skenario yang menyebut pembayaran menunggu kode integrasi Xendit, deployment Payment, dan lingkungan Test Mode yang siap.
 
 | ID | Skenario dan langkah utama | Hasil yang diharapkan |
 |---|---|---|
@@ -149,6 +149,17 @@ Koleksi Order dijalankan dengan Newman terhadap Gateway production pada 2026-11-
 | Stok | Order uji `ca5f2a78-01f0-4a76-b4ff-4af89357e096` dibatalkan. Setelah run, produk uji kembali `onHand` 10, `reserved` 0, `available` 10 |
 
 Run ini tidak mencakup pembayaran, `ship` dari `PAID` dan `complete`, karena Payment belum online.
+
+### Rebutan stok terakhir dan expiry
+
+Pemeriksaan lanjutan pada 2026-11-14 pukul 23.00 sampai 23.26 WIB memakai skrip Node terhadap Gateway production dengan akun yang sama. Stok produk uji diubah menjadi 1 sebelum uji, lalu dikembalikan ke 10 sesudahnya.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Rebutan unit terakhir, 3 putaran | Buyer A dan Buyer B mengirim `POST /orders` bersamaan dengan key berbeda. Setiap putaran: tepat satu `201` dan satu `409 STOCK_CONFLICT`; selama reservasi `reserved` 1 dan `available` 0, tidak ada oversell. Pemenang putaran 1 dan 2 membatalkan ordernya dan stok kembali `available` 1 |
+| Kepemilikan order belum dibayar | Order putaran 3 (`44f46e87-0e5e-4469-99a1-36b0bdc7f8f1`, Buyer B): pemilik `200` dengan tautan `self`, `pay`, `cancel`; Buyer A `404`; seller toko `200` dengan `self` saja dan order ada di daftar seller |
+| Expiry | Dibuat 16.00.17 UTC, `expiresAt` 16.15.16, `commitDeadline` 16.25.16. Cron mengubah status menjadi `EXPIRED` pada 16.25.24 dan reservasi lepas paling lambat 16.25.32 |
+| Setelah expiry | Detail hanya memiliki tautan `self`; cancel ditolak `409 INVALID_TRANSITION`; order muncul pada `GET /orders?status=EXPIRED` |
 
 ## Checklist penyerahan
 

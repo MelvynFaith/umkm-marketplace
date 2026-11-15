@@ -4,9 +4,9 @@
 
 Midtrans ditunda sesuai arahan operator. Pembaruan ini mencatat rilis dokumentasi dan pemeriksaan Cloudflare. Tidak membuat akun, mengirim undangan atau pesan, mengubah data bisnis, menjalankan Postman ber-token, maupun deploy Payment.
 
-## Keputusan provider pembayaran, 14 November 2026
+## Keputusan provider pembayaran, 15 November 2026
 
-Midtrans ditunda oleh operator dan BayarLab disebut sebagai pilihan pengganti. Referensi dari Benaya masih perlu dikonfirmasi. [README paket npm bayarlab](https://registry.npmjs.org/bayarlab) mendeskripsikan simulator webhook lokal yang tidak membuat pembayaran atau menghubungi payment gateway; bila paket ini yang dimaksud, pengujian tetap sintetis dan kebutuhan checkout online masih terbuka. Kode, OpenAPI dan tes Payment saat ini masih memakai Midtrans. Instruksi deployment Midtrans tetap menjadi referensi implementasi yang ada, bukan keputusan untuk melanjutkan provider tersebut. Setelah pilihan baru disepakati, sesuaikan adapter, kontrak webhook/status, secret privat, Postman dan dokumentasi sebelum deployment serta pengujian online.
+Keputusan terbaru 15 November 2026: provider yang dipilih adalah **Xendit Test Mode**, menggantikan rencana Midtrans/BayarLab. Operator melaporkan autentikasi HTTP 200 dan pembuatan invoice uji Rp10.000 berstatus PENDING; hasil ini belum dijalankan ulang dalam pembaruan dokumentasi dan belum membuktikan pembayaran, callback atau commit stok. Perubahan Payment Xendit dari Benaya belum dipush saat konfirmasi ini. Kode dan OpenAPI pada main masih memakai Midtrans; panduan lama tetap menjadi referensi implementasi historis, bukan instruksi deploy Xendit. Setelah kode terbaru tersedia, sesuaikan gateway, URL checkout frontend, verifikasi callback, Swagger/Postman dan konfigurasi privat sebelum deployment serta uji end-to-end.
 
 ## Bukti yang sudah tersedia
 
@@ -49,7 +49,8 @@ Swagger online sudah memuat kontrak Auth, Order dan Payment sejak PR #69; kebera
 - [x] Pemilik Catalog/Order menyiapkan toko dan produk uji dengan ID, stok awal serta cara reset yang disepakati. Produk bersama tidak dianggap fixture yang bebas dihapus.
 - [ ] Menjelang serah-terima, operator dan penguji menyepakati Buyer A/B, seller dan akses admin seperlunya; daftar disimpan privat. Undangan Cloudflare anggota kelompok berbeda dari akses akun aplikasi penguji.
 - [ ] Kelompok E mengonfirmasi penerimaan link, panduan dan akun/data uji. Belum ada klaim penyerahan selesai.
-- [ ] Konfirmasi referensi dan peran BayarLab bersama Benaya, lalu sepakati kebutuhan provider checkout online. Sesuaikan kontrak dan konfigurasi privat Sandbox, deploy runtime Payment lengkap lalu aktifkan binding PAYMENT; implementasi saat ini masih memakai Midtrans.
+- [x] Provider pembayaran dipilih: Xendit Test Mode (konfirmasi operator 15 November).
+- [ ] Terima kode Xendit terbaru dari Benaya, periksa tes/kontrak dan konfigurasi privat Test Mode, deploy Payment lengkap lalu aktifkan binding PAYMENT. Implementasi pada main saat ini masih memakai Midtrans.
 - [ ] Buktikan transaksi Sandbox, webhook, event Queue dua arah, commit stok dan transisi PAID → SHIPPED → COMPLETED online; sertakan skenario gagal/kedaluwarsa, duplikasi serta retry.
 
 Penyusunan test plan dan pengujian independen sistem D tetap pekerjaan Kelompok E. Pekerjaan kelompok D menguji sistem C adalah lingkup Software Testing terpisah. Checklist ini tidak memindahkan tugas tersebut ke Bambang dan tidak menyatakan komponen yang menunggu Payment perlu dibuat ulang.
