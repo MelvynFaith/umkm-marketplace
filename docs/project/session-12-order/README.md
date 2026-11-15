@@ -47,6 +47,19 @@ Toko ini dimiliki akun seller pemilik Order dan dipakai untuk run regresi. Pengu
 
 Reset: batalkan order uji yang masih `PENDING_PAYMENT` agar reservasi lepas. Jika `onHand` berubah, pemilik toko mengembalikannya ke 10 lewat halaman seller.
 
+### Fixture Catalog khusus Kelompok E
+
+Catalog tidak membuat akun pengguna: Auth yang mengelola akun buyer/seller, sedangkan Catalog membuat toko dan produk dengan JWT seller. Percakapan tim 14 November menyebut pengajuan akun seller Melvyn sudah disetujui admin. Namun, identitas akun, role pada token terbaru, serta shop/product ID milik akun tersebut belum tercatat pada handoff ini. Verifikasi seller login ulang dan `myShop` sebelum membuat data; jangan menganggap `Toko Uji Order` di atas milik akun seller Kelompok E. Setelah role seller aktif, seller penguji dapat membuat satu toko sendiri lewat alur Catalog.
+
+| Fixture yang disarankan | Data awal | Kegunaan |
+|---|---|---|
+| Toko `Kelompok E - Catalog Test Shop` | Dibuat oleh seller uji terverifikasi; catat shop ID setelah berhasil | Batas ownership untuk seller dan order |
+| Produk `CAT-E-Low-Stock` | FOOD, harga Rp1.000, stok 1, expiry 2027-12-31 | Checkout bersamaan, stok terakhir, reservasi dan pelepasan |
+| Produk `CAT-E-Paid-Flow` | CLOTHING, harga Rp15.000, stok 5, size M | Pembayaran Xendit Test Mode setelah implementasi/deploy siap, commit idempoten dan shipping |
+| Produk toko `Toko Uji Order` | Produk Uji Order, `dcd68d7b-f6de-480f-920f-ddec7eb64e44`, stok awal 10 | Hanya sebagai `other_shop_product_id` untuk uji checkout lintas toko; jangan dipakai sebagai fixture produk milik seller Kelompok E |
+
+Setelah seller yang benar membuat fixture lewat alur Catalog, simpan shop/product ID pada environment Postman privat Kelompok E. Jangan masukkan token atau credential ke Git, issue, laporan publik, atau chat. Catat stok awal dan perubahan yang memang diharapkan agar reset hanya dilakukan pada fixture tersebut. Fixture khusus Kelompok E belum dapat dinyatakan tersedia sampai ID-nya dan pemiliknya diverifikasi.
+
 ## Peta endpoint
 
 | Method dan path | Peran | Catatan |
@@ -99,7 +112,20 @@ Semua error berbentuk `{ "error": { "code", "message", "correlationId" } }`.
 - Buyer B membaca, membatalkan atau menyelesaikan order Buyer A: `404`.
 - Seller membaca order toko lain: tidak terlihat.
 - Order tidak dibayar menjadi `EXPIRED` dan stok kembali. Butuh sekitar 25 menit.
-- Setelah Payment online: bayar di Midtrans Sandbox, order menjadi `PAID`, cancel ditolak, seller mengirim, buyer menyelesaikan.
+- Setelah provider pembayaran online disepakati dan siap: lakukan pembayaran uji, pastikan order menjadi `PAID`, cancel ditolak, seller mengirim, buyer menyelesaikan. Provider yang dipilih adalah Xendit Test Mode; kode terbaru dari Benaya, deployment Payment dan bukti pembayaran/callback/commit stok masih menunggu.
+
+### Edge case Catalog untuk test plan Kelompok E
+
+Ini adalah skenario usulan untuk dimasukkan ke test plan independen Kelompok E, bukan hasil eksekusi atau pengganti persetujuan mereka. Gunakan hanya fixture di atas; skenario yang menyebut pembayaran menunggu kode integrasi Xendit, deployment Payment, dan lingkungan Test Mode yang siap.
+
+| ID | Skenario dan langkah utama | Hasil yang diharapkan |
+|---|---|---|
+| CAT-E-01 | Dua checkout serentak membeli stok terakhir `CAT-E-Low-Stock` | Tepat satu checkout berhasil; lainnya `409 STOCK_CONFLICT`. `onHand` tetap 1, `reserved` tidak melebihi 1, dan `available` menjadi 0. |
+| CAT-E-02 | Checkout gagal karena stok habis lalu buyer membatalkan order yang berhasil | Order yang gagal tidak menahan stok. Pembatalan melepas reservasi tepat satu kali; `onHand` tidak turun dan `available` kembali ke stok awal. Ulangi pembatalan untuk memastikan tidak ada perubahan stok kedua. |
+| CAT-E-03 | Selesaikan pembayaran uji order `CAT-E-Paid-Flow`, lalu ulangi webhook/event pembayaran sukses | Setelah provider dan Payment tersedia, order menjadi `PAID`; Catalog mengurangi `onHand` sebesar jumlah yang dibayar dan mengembalikan `reserved` ke nilai sebelumnya. Delivery berulang tidak mengurangi stok lagi. |
+| CAT-E-04 | Perlombaan pembatalan dengan pembayaran sukses untuk satu order | Hanya satu transisi stok yang berlaku. Jika release menang, commit terlambat tidak mengurangi stok dan order perlu rekonsiliasi; jika commit menang, cancel ditolak. Tidak ada stok negatif atau pengurangan/pengembalian ganda. |
+| CAT-E-05 | Biarkan order tidak dibayar melewati `commitDeadline` (sekitar 25 menit), lalu coba pembayaran terlambat | Cron melepas reservasi setelah deadline. Pembayaran terlambat tidak mengambil stok yang sudah dilepas dan ditandai untuk rekonsiliasi; laporkan ke owner Order/Payment. |
+| CAT-E-06 | Seller mencoba menghapus produk dengan reservasi aktif; jika operator menyediakan partner key khusus, partner juga mencoba menyetel stok di bawah `reserved` | Catalog menolak perubahan/penghapusan dan tidak mengubah stok atau produk. Setelah reservasi dilepas, hanya owner yang boleh mengelola produknya. |
 
 Jangan menjalankan uji beban terhadap Gateway production tanpa koordinasi. Batas Gateway 20 request per 10 detik berlaku per IP dan identitas.
 
@@ -141,7 +167,7 @@ Pemeriksaan lanjutan pada 2026-11-14 pukul 23.00 sampai 23.26 WIB memakai skrip 
 - [x] Database Order production dibuat dan dimigrasikan.
 - [x] Deploy Worker Order lengkap dan pasang binding `ORDER` di Gateway (#54).
 - [x] Jalankan koleksi Order terhadap Gateway production dan catat hasilnya (2026-11-14).
-- [x] Siapkan toko dan produk uji beserta cara reset.
+- [x] Siapkan toko dan produk untuk regresi Order beserta cara reset; fixture khusus seller Kelompok E tetap perlu diverifikasi/dibuat.
 - [ ] Sepakati slot akun Buyer A/B dan seller penguji bersama pemilik Auth.
 - [ ] Perbarui status pembayaran setelah Payment online.
 

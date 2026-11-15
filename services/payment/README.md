@@ -1,5 +1,7 @@
 # Payment Service (ZENTA)
 
+> **Keputusan provider 15 November 2026:** Xendit Test Mode dipilih untuk menggantikan Midtrans. Kode Xendit terbaru dari Benaya belum dipush saat konfirmasi; isi README dan implementasi Midtrans di bawah masih menjadi referensi kode yang ada. Laporan invoice Xendit PENDING dari operator belum membuktikan pembayaran/callback atau integrasi deployment. Jangan memakai instruksi deployment Midtrans sebagai konfigurasi Xendit.
+
 **Status:** 205 test PASS (`npm test`). `GET /payments` dan `POST /webhooks/midtrans` berjalan
 lokal dengan PGlite untuk tes; migrasi `001_payment_tables.sql` sudah diterapkan ke database
 Payment di Neon. **Owner:** Benaya Nathanael Yeroham.

@@ -323,7 +323,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
 | NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Draft | Sebagian (Auth, Catalog, Order, gateway, frontend) |
-| NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (Catalog: buyer, seller, admin, partner key, fixture toko/produk, dan koleksi Postman lokal) |
+| NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (Catalog lokal memiliki role dan fixture demo; toko/produk regresi Order production tersedia untuk buyer, tetapi dimiliki seller pemilik Order. Percakapan tim 14 November menyebut pengajuan seller Melvyn disetujui; akun/shop fixture khusus Kelompok E belum diverifikasi di Catalog dan masih perlu dicatat bersama operator. Koleksi Postman lokal tersedia) |
 | NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Draft | Belum |
 | NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Ada untuk Catalog (test resolver, PostgreSQL, OpenAPI, Postman, dan UI mencantumkan ID kebutuhan) |
 

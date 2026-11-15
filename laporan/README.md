@@ -12,13 +12,13 @@ Pengguna mengonfirmasi secara manual login Google online, edit harga/stok, akses
 
 Auth memakai database `umkm_auth` dengan role runtime terbatas; ID kedua seller lama dipertahankan. Lokal dan online masih memakai database yang sama, sehingga status penangguhan tetap berlaku setelah deployment. Aktivasi kembali melalui admin mempertahankan role dan ID; JWT lama tidak dicabut seketika. Frontend, Swagger dan Apollo dibahas sebagai klien gateway. Handler reservasi, Order/Payment, queue, benchmark dan pengujian independen Kelompok E belum tersedia. Scope reservasi untuk client Order sudah didukung, tetapi bukan bukti handler reservasi tersedia. Usulan pembagian owner mengikuti dokumen kelompok dan tidak dinyatakan sudah disetujui seluruh anggota.
 
-Pembaruan 13 November 2026 menambahkan Subbagian Order Service dan menyesuaikan kalimat yang menyebut Order, reservasi atau queue belum tersedia. Order dideploy pada 12 November bersama reservasi stok Catalog dan Cloudflare Queues; Payment belum dideploy. Pada bagian Auth, Catalog dan gateway, pembaruan ini hanya menyangkut URL deployment setelah penggantian nama Worker 12 November, jumlah tes CI terbaru (253 tes backend/kontrak dan 46 tes browser pada `cb45db5`) dan status fitur yang sudah berubah; uraian bukti lainnya tetap per 31 Oktober. PDF dikompilasi ulang dengan Tectonic 0.17.0.
+Pembaruan 14 November 2026 menambahkan usulan skenario edge Catalog pada Metode Pengujian. Usulan itu belum disetujui atau dijalankan Kelompok E. PR #72 menyiapkan produk `Toko Uji Order` untuk regresi Order, bukan sebagai produk toko seller Kelompok E; percakapan tim menyebut pengajuan seller Melvyn disetujui tetapi akun dan toko Catalog-nya belum diverifikasi di handoff. Payment dan binding online belum siap; Xendit Test Mode dipilih pada 15 November; kode integrasi terbaru dan bukti alur pembayaran belum tersedia di main. Pada bagian Auth, Catalog dan gateway, uraian bukti lain tetap sesuai tanggal masing-masing. PDF dikompilasi ulang dengan Tectonic 0.17.0.
 
 ## Pembaruan 14 November 2026
 
 Laporan memuat rilis Swagger gabungan Auth/Order/Payment, 13 contoh sintetis Auth, frontend yang sudah dipublikasikan, introspection Catalog/Apollo dan inventaris empat Queue. Bagian keterbatasan diperbarui agar tidak lagi menyebut direktori pengguna serta UI administrasi API key sebagai fitur yang belum tersedia. Bukti 257 tes backend dan tiga tes browser dokumentasi dicatat terpisah dari hasil CI serta bukti historis.
 
-Midtrans ditunda dan operator menyebut BayarLab sebagai pilihan pengganti. Referensi dari Benaya masih perlu dikonfirmasi: paket npm `bayarlab` yang ditemukan adalah simulator webhook lokal, bukan layanan pembuat pembayaran. Jika itulah yang dimaksud, penggunaannya tidak menggantikan checkout provider online. Kode Payment masih memakai Midtrans; tidak ada klaim migrasi provider, deployment Payment lengkap atau checkout pembayaran online selesai. Akun/fixture dan penerimaan akses Kelompok E tetap terbuka. PDF tetap draf sampai bukti integrasi serta kontribusi penguji tersedia.
+Keputusan provider diperbarui 15 November: Xendit Test Mode menggantikan rencana Midtrans/BayarLab. Operator melaporkan autentikasi HTTP 200 dan invoice uji Rp10.000 berstatus PENDING, bukan keberhasilan pembayaran/webhook. Kode terbaru dari Benaya belum dipush saat konfirmasi; kode Payment pada main masih memakai Midtrans. Tidak ada klaim migrasi, deployment Xendit atau checkout pembayaran online selesai. Akun/fixture dan penerimaan akses Kelompok E tetap terbuka. PDF tetap draf sampai bukti integrasi serta kontribusi penguji tersedia.
 
 Pada malam yang sama, Tabel bukti Order ditambah hasil online dengan akun Google asli: koleksi Postman Order (22 request, 51 assertion), rebutan stok terakhir tiga putaran tanpa oversell, dan expiry order oleh Cron dengan stok kembali. Butir keterbatasan Order dan ringkasan diperbarui. Uji ini dijalankan pengembang, bukan pengujian independen. PDF dikompilasi ulang dengan Tectonic 0.17.0 (20 halaman).
 
@@ -28,7 +28,7 @@ Pada malam yang sama, Tabel bukti Order ditambah hasil online dengan akun Google
 |---|---|---|
 | Abstrak, pendahuluan, tinjauan pustaka | D dan E | Draf awal oleh D; perlu peninjauan bersama |
 | 4. Metode pengembangan | D | Gateway sesi 09, diagram, tabel tanggung jawab dan risiko SPOF |
-| 5. Metode pengujian | E | Struktur pengisian; belum ada test plan independen |
+| 5. Metode pengujian | E | Struktur pengisian dan usulan edge case Catalog; perlu dilengkapi/disetujui Kelompok E, belum menjadi test plan independen |
 | 6.1 Hasil implementasi | D | Memuat bukti pengembang dan keterbatasannya |
 | 6.2 Deployment backend | D | Gateway, penutupan ingress backend dan bukti otomatis/manual sesi 09 |
 | 6.3 Order Service | D (Efraim Melvyn) | Alur checkout, siklus status, keandalan, keamanan, deployment 12 November dan bukti pengembang Order |

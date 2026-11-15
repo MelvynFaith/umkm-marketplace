@@ -52,9 +52,9 @@ Tes integrasi memakai handler Gateway/Payment asli, JWT sementara, PGlite, dan m
 
 CI juga menjalankan `dev:session09 -- --payment` tanpa konfigurasi privat Payment dan memakai `PAYMENT_SMOKE_MODE=enabled` untuk smoke check. Respons yang diharapkan adalah `503 MIDTRANS_NOT_CONFIGURED` dari handler Payment asli, bukan `SERVICE_NOT_CONFIGURED` dari gateway. Mode ini khusus runtime tanpa server key; jangan menjalankannya terhadap konfigurasi privat yang sudah berisi key. Smoke check default (`stopped`) mengharapkan `502 UPSTREAM_UNAVAILABLE` karena binding ada tetapi runtime Payment tidak dijalankan; `unbound` hanya untuk gateway yang belum mempunyai binding Payment.
 
-## Keputusan provider pembayaran, 14 November 2026
+## Keputusan provider pembayaran, 15 November 2026
 
-Midtrans ditunda oleh operator dan BayarLab disebut sebagai pilihan pengganti. Referensi dari Benaya masih perlu dikonfirmasi. [README paket npm bayarlab](https://registry.npmjs.org/bayarlab) mendeskripsikan simulator webhook lokal yang tidak membuat pembayaran atau menghubungi payment gateway; bila paket ini yang dimaksud, pengujian tetap sintetis dan kebutuhan checkout online masih terbuka. Kode, OpenAPI dan tes Payment saat ini masih memakai Midtrans. Instruksi deployment Midtrans tetap menjadi referensi implementasi yang ada, bukan keputusan untuk melanjutkan provider tersebut. Setelah pilihan baru disepakati, sesuaikan adapter, kontrak webhook/status, secret privat, Postman dan dokumentasi sebelum deployment serta pengujian online.
+Keputusan terbaru 15 November 2026: provider yang dipilih adalah **Xendit Test Mode**, menggantikan rencana Midtrans/BayarLab. Operator melaporkan autentikasi HTTP 200 dan pembuatan invoice uji Rp10.000 berstatus PENDING; hasil ini belum dijalankan ulang dalam pembaruan dokumentasi dan belum membuktikan pembayaran, callback atau commit stok. Perubahan Payment Xendit dari Benaya belum dipush saat konfirmasi ini. Kode dan OpenAPI pada main masih memakai Midtrans; panduan lama tetap menjadi referensi implementasi historis, bukan instruksi deploy Xendit. Setelah kode terbaru tersedia, sesuaikan gateway, URL checkout frontend, verifikasi callback, Swagger/Postman dan konfigurasi privat sebelum deployment serta uji end-to-end.
 
 ## Pemasangan production
 
