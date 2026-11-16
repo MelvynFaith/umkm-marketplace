@@ -9,6 +9,7 @@ export interface Env {
   MIDTRANS_IS_PRODUCTION?: string;
   PAYMENT_PROVIDER?: string;
   XENDIT_TEST_MODE?: string;
+  XENDIT_RECOVERY_PROBE_ORDER_ID?: string;
   XENDIT_SECRET_KEY?: string;
   XENDIT_CALLBACK_TOKEN?: string;
   PAYMENT_QUEUE?: {
