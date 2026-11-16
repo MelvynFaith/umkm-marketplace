@@ -2,6 +2,8 @@
 
 Dokumen ini adalah satu pintu untuk paket serah-terima Kelompok D ke Kelompok E dan dosen, mengikuti halaman [Code Freeze](https://ai.philipus.my.id/informatika/sesi/code-freeze) (bagian Peran, Yang dibekukan, Tagging, Paket serah-terima, Gerbang serah-terima, Kontrol perubahan, Lingkungan dan uji beban, Pemeriksaan dosen, Checklist ringkas).
 
+**Berlaku untuk:** Web Service × Software Testing, titik freeze sesi 12, rotasi silang. Kelompok D adalah pembangun dan Kelompok E adalah penguji sistem ini. Sebaliknya Kelompok D menguji Kelompok C (paket uji di [testing-kelompok-c](../testing-kelompok-c/README.md)); sisi itu hanya muncul di checklist bagian 15.
+
 **Status dokumen:** persiapan. Freeze belum dilakukan: tag `v1.0-freeze` belum dibuat dan Payment belum online. Bagian bertanda **[ISI SAAT FREEZE]** diisi pada hari freeze. Dokumen ini tidak menyatakan fitur atau uji yang belum dibuktikan sebagai selesai. Status terkini yang dapat diperiksa ada di [kesiapan sesi 12](session-12-readiness.md) dan [SRS](../requirements/srs.md).
 
 Dokumen ini hanya merujuk ke panduan yang sudah ada. Jika ada perbedaan, panduan per layanan (Auth, Order, Catalog, Payment) yang berlaku.
@@ -49,15 +51,15 @@ Sejak hari freeze tidak ada perubahan fitur atau arsitektur. Empat hal dibekukan
 | URL deployment | gateway dan frontend pada bagian 5 |
 | Skema database | migrasi di `services/*/migrations/` (Auth 001 sampai 003, Catalog 001 sampai 006, Order 001, Payment sesuai README Payment) |
 
-Perubahan yang diperbolehkan setelah freeze:
+Perubahan setelah freeze:
 
-| Jenis | Aturan |
-|---|---|
-| Perbaikan bug dari laporan penguji | Boleh. Wajib merujuk nomor issue dan dikerjakan di branch `freeze` |
-| Perbaikan dokumentasi yang diminta penguji | Boleh. Dicatat di issue dan tidak mengubah perilaku sistem |
-| Fitur baru atau perubahan arsitektur | Tidak boleh di lingkungan uji. Boleh di branch lain |
-| Perubahan kontrak API | Tidak boleh, kecuali perbaikan bug yang disetujui penguji lewat issue |
-| Perubahan skema database | Tidak boleh, kecuali diperlukan langsung oleh perbaikan bug dan dicatat di issue |
+| Perubahan setelah freeze | Boleh? | Syarat |
+|---|---|---|
+| Perbaikan bug dari laporan penguji | Ya | Wajib merujuk nomor issue, dikerjakan di branch `freeze` |
+| Perbaikan dokumentasi yang diminta penguji | Ya | Dicatat di issue dan tidak mengubah perilaku sistem |
+| Fitur baru atau perubahan arsitektur | Tidak | Tidak di lingkungan uji. Boleh di branch lain |
+| Perubahan kontrak API | Tidak | Kecuali perbaikan bug yang disetujui penguji lewat issue |
+| Perubahan skema database | Tidak | Kecuali diperlukan langsung oleh perbaikan bug dan dicatat di issue |
 
 ## 4. Menandai freeze di Git
 
@@ -77,7 +79,8 @@ Langkah lanjutan:
 1. Isi nilai **[ISI SAAT FREEZE]** pada bagian 1 sebelum Release dibuat, lalu lampirkan salinan dokumen ini pada Release.
 2. Gateway, Auth, Catalog, Order dan Payment di-deploy dari branch `freeze`, bukan dari `main`. Cloudflare Workers di proyek ini di-deploy manual oleh pemilik akun lewat skrip deploy di repository, jadi aturannya: operator melakukan `git switch freeze` sebelum menjalankan skrip deploy. Branch `main` boleh terus dipakai untuk pekerjaan setelah freeze.
 3. Repository privat: tambahkan dosen dan anggota Kelompok E sebagai collaborator dengan akses baca, dan izinkan mereka membuka issue. Pemilik repository menjalankan `gh api -X PUT repos/MelvynFaith/umkm-marketplace/collaborators/<akun>` atau lewat pengaturan GitHub. **[ISI SAAT FREEZE: daftar akun GitHub penguji dan dosen]**
-4. Proteksi branch bergantung pada paket GitHub. Repository privat pada paket gratis tidak dapat menegakkannya, jadi aturan ditegakkan lewat riwayat commit dan issue.
+4. Verifikasi (dosen dan penguji dapat menjalankannya): `git for-each-ref refs/tags/v1.0-freeze` untuk memastikan tag ada dan tanggalnya, dan `git log v1.0-freeze..origin/freeze --oneline` untuk melihat commit setelah tag. Contoh pesan commit perbaikan: `Fix #7: validasi stok negatif`. Pesan bergaya conventional commit juga sah selama memuat nomor issue, misalnya `fix(order): tolak kuantitas nol (#7)`.
+5. Proteksi branch bergantung pada paket GitHub. Repository privat pada paket gratis tidak dapat menegakkannya, jadi aturan ditegakkan lewat riwayat commit dan issue.
 
 ## 5. Akses sistem
 
@@ -109,6 +112,8 @@ Status `/payments/health` pada saat dokumen ini ditulis: gateway sudah merutekan
 | Keterbatasan yang diketahui | bagian 10 | Daftar di bawah |
 | Satu kontak teknis | bagian 2 | Diusulkan, menunggu konfirmasi |
 
+Halaman code freeze menyebut sepuluh item paket dan tidak menandai mana yang disebut "kelima item dokumentasi inti" pada formulir penerimaan. Dokumen ini menafsirkannya sebagai lima item pertama: OpenAPI REST, skema GraphQL dengan contoh query dan mutation, README, daftar environment variable, dan URL deployment. Tafsiran ini perlu dikonfirmasi ke dosen atau Kelompok E bila berbeda.
+
 Koleksi Postman (dengan environment kosong tanpa token) ada di [postman/README.md](../../postman/README.md): Auth/Gateway, Order, alur setelah pembayaran ([order-paid-flow](../../postman/order-paid-flow.postman_collection.json)), Catalog dan Payment Xendit.
 
 ## 7. Kredensial uji
@@ -120,6 +125,7 @@ Prinsip: Kelompok E memakai **akun Google miliknya sendiri**. Kelompok D tidak m
 | Buyer A dan Buyer B | Dua akun Google berbeda. A untuk checkout, B untuk memastikan order A tidak terlihat atau berubah (BOLA) | Kelompok E login pertama kali |
 | Seller aktif | Buyer mengajukan seller lewat menu **Pengajuan Seller**. Admin menyetujui, lalu login ulang | Penguji mengajukan, Bambang menyetujui |
 | Seller ditangguhkan | Hanya bila uji status akun diperlukan | Disepakati sebelum uji |
+| Kunci API partner | Untuk menguji `PATCH <gateway>/partner/products/{id}/stock` dengan header `X-API-Key`. Admin menerbitkan kunci lewat halaman admin atau GraphQL admin; kunci terikat satu toko, ber-scope `write:stock` dan masa berlaku maksimal 90 hari. Kunci mentah hanya tampil sekali, jadi diserahkan privat dan terpisah dari kunci pembangun | Bambang menerbitkan untuk toko milik penguji |
 | Admin penguji | Hanya bila disepakati; akses admin diprovisi operator lewat konfigurasi server, bukan lewat request | Bambang, bila disetujui kelompok |
 
 Aturan:
@@ -137,28 +143,33 @@ Freeze sah hanya setelah Kelompok E menjalankan uji asap 15 sampai 30 menit dan 
 
 | # | Pemeriksaan | Cara | Hasil yang diharapkan |
 |---|---|---|---|
-| 1 | Lima dokumen inti ada dan terbaca | Buka OpenAPI Auth/Order/Payment, SDL Catalog, README, `.env.example` | Semua berkas terbuka dan berisi |
+| 1 | Kelima item dokumentasi inti tersedia dan terbaca | Buka OpenAPI Auth/Order/Payment, SDL Catalog dengan contohnya, README, `.env.example` dan URL pada bagian 5 | Semua terbuka dan berisi |
 | 2 | URL merespons | `curl -i <gateway>/health` lalu `/auth/health`, `/catalog/health`, `/orders/health` | `200`. Permintaan pertama boleh lambat bila layanan tidur |
-| 3 | Contoh README berjalan | Jalankan satu query dari [README Catalog](../../services/catalog/README.md) ke `<gateway>/graphql`, dan `GET <gateway>/orders` tanpa token | Query mengembalikan produk. Order tanpa token menjawab `401` |
-| 4 | Autentikasi dengan akun uji | Login Google dari frontend, lalu `GET <gateway>/orders` dengan token buyer | Login berhasil. Daftar order milik sendiri kembali (kosong bila belum ada) |
-| 5 | Data uji dapat direset | Ikuti bagian 9: buat order lalu batalkan, stok kembali | Stok produk uji kembali ke nilai awal |
+| 3 | Contoh endpoint di README berfungsi sesuai yang tertulis | Jalankan satu query dari [README Catalog](../../services/catalog/README.md) ke `<gateway>/graphql`, dan `GET <gateway>/orders` tanpa token | Query mengembalikan produk. Order tanpa token menjawab `401` |
+| 4 | Autentikasi (token atau API key) bekerja dengan kredensial uji | Login Google dari frontend, lalu `GET <gateway>/orders` dengan token buyer. Untuk kunci partner: `PATCH` stok produk toko sendiri dengan `X-API-Key` | Login berhasil dan daftar order milik sendiri kembali (kosong bila belum ada). Kunci partner menerima `200` untuk toko terikat dan menolak toko lain |
+| 5 | Data uji bisa direset dengan cara yang dijelaskan | Ikuti bagian 9: buat order lalu batalkan, stok kembali | Stok produk uji kembali ke nilai awal |
 | 6 | Payment (setelah online) | `GET <gateway>/payments/health` | JSON `payment-service` dengan `status` `ok`. Sebelum itu, catat sebagai keterbatasan, bukan kegagalan |
 
 Pemeriksaan otomatis sebagai pembanding: `node scripts/check-production.mjs` menjalankan pemeriksaan 2 dan 3 terhadap production.
 
 Formulir penerimaan (diisi dan ditandatangani penguji):
 
-| Pemeriksaan | OK / Tidak OK | Catatan |
+| Kolom | Isi |
+|---|---|
+| Kelompok pembangun / penguji | Kelompok D / Kelompok E |
+| Tag dan hash commit | `v1.0-freeze` / **[ISI SAAT FREEZE]** |
+
+| Pemeriksaan | Ya / Tidak | Catatan |
 |---|---|---|
-| Lima dokumen inti ada dan terbaca | | |
-| URL merespons | | |
-| Contoh README berjalan | | |
-| Autentikasi berjalan dengan akun uji | | |
-| Data uji dapat direset | | |
+| Kelima item dokumentasi inti tersedia dan terbaca | | |
+| URL deployment menjawab | | |
+| Contoh endpoint di README berfungsi sesuai yang tertulis | | |
+| Autentikasi (token atau API key) bekerja dengan kredensial uji | | |
+| Data uji bisa direset dengan cara yang dijelaskan | | |
 
-Keputusan: **ACCEPTED / REJECTED**. Bila REJECTED, tuliskan alasan. Nama penguji dan waktu: ______.
+Keputusan: **DITERIMA / DITOLAK**. Alasan (jika ditolak): ______. Nama penguji dan waktu: ______.
 
-Bila ditolak, Kelompok D memperbaiki dan mengirim ulang dalam tenggat dosen (usulan 2 hari). Dosen menengahi sengketa. Formulir yang sudah ditandatangani dilampirkan pada GitHub Release atau diserahkan ke dosen.
+Bila DITOLAK, Kelompok D memperbaiki dan mengirim ulang dalam tenggat dosen (usulan 2 hari). Dosen menengahi sengketa. Formulir yang sudah ditandatangani dilampirkan pada GitHub Release atau diserahkan ke dosen.
 
 ## 9. Data uji dan reset
 
@@ -207,11 +218,11 @@ Perilaku yang sering disangka bug: pada order lewat gateway, urutan pemeriksaan 
 
 ## 11. Lingkungan, data uji dan uji beban
 
-- **Lingkungan.** Penguji memakai URL production pada bagian 5. Setelah freeze, deployment dibangun dari branch `freeze`. Kelompok D bereksperimen di branch dan lingkungan lokal lain, tidak di URL penguji. Pemisahan staging terpisah tidak tersedia (keterbatasan di atas).
-- **Data.** Data penguji dipisahkan dari data demo dengan aturan fixture bagian 9 (penguji memakai toko dan produk miliknya). Uji beban atau uji kegagalan tidak boleh merusak data demo.
-- **Rate limit untuk penguji.** Saat ini batasnya sama untuk semua klien: `RATE_LIMIT` 20 per jendela 10 detik, per bucket IP dan per bucket identitas atau partner. Belum ada mekanisme khusus penguji. Opsi yang bisa dipilih Kelompok D sebelum freeze: (a) menaikkan `RATE_LIMIT` di konfigurasi gateway selama jendela pengujian lalu mengembalikannya, (b) memakai kunci partner khusus penguji. Opsi mana pun harus dicatat di sini. **[KEPUTUSAN SEBELUM FREEZE: Bambang, pemilik gateway]**
-- **Uji beban.** Jadwal dan skala harus disepakati kedua kelompok sebelum dijalankan. Template kesepakatan: tanggal dan jam (WIB), endpoint yang diuji, jumlah pengguna virtual dan durasi, batas laju yang dipakai, pihak yang memantau Cloudflare dan Neon, dan siapa yang menghentikan uji bila layanan terganggu. Jangan menjalankan uji beban ke production tanpa kesepakatan tertulis. Pemilik akun Neon dan Cloudflare perlu diberi tahu karena compute dapat terganggu.
-- **Keterbatasan platform** (layanan yang tidur setelah idle, batas paket gratis) tercantum di bagian 10 dan harus tetap sesuai saat freeze.
+- **Pisahkan lingkungan.** Penguji memakai URL production pada bagian 5. Setelah freeze, deployment dibangun dari branch `freeze`. Kelompok D bereksperimen di branch dan lingkungan lokal lain, tidak di URL penguji. Pemisahan staging terpisah tidak tersedia (keterbatasan di atas).
+- **Pisahkan data.** Data penguji dipisahkan dari data demo dengan aturan fixture bagian 9 (penguji memakai toko dan produk miliknya). Uji beban atau uji kegagalan tidak boleh merusak data demo.
+- **Koordinasikan rate limiting.** Saat ini batasnya sama untuk semua klien: `RATE_LIMIT` 20 per jendela 10 detik, per bucket IP dan per bucket identitas atau partner. Belum ada mekanisme khusus penguji. Opsi yang bisa dipilih Kelompok D sebelum freeze: (a) menaikkan `RATE_LIMIT` di konfigurasi gateway selama jendela pengujian lalu mengembalikannya, (b) memakai kunci partner khusus penguji. Opsi mana pun harus dicatat di sini. **[KEPUTUSAN SEBELUM FREEZE: Bambang, pemilik gateway]**
+- **Sepakati jadwal dan batas uji beban.** Jadwal dan skala harus disepakati kedua kelompok sebelum dijalankan. Template kesepakatan: tanggal dan jam (WIB), endpoint yang diuji, jumlah pengguna virtual dan durasi, batas laju yang dipakai, pihak yang memantau Cloudflare dan Neon, dan siapa yang menghentikan uji bila layanan terganggu. Jangan menjalankan uji beban ke production tanpa kesepakatan tertulis. Pemilik akun Neon dan Cloudflare perlu diberi tahu karena compute dapat terganggu.
+- **Cantumkan keterbatasan platform.** (layanan yang tidur setelah idle, batas paket gratis) tercantum di bagian 10 dan harus tetap sesuai saat freeze.
 
 ## 12. Prasyarat sebelum tag dibuat
 
@@ -229,10 +240,23 @@ Tag hanya dibuat bila seluruh butir ini benar. Centang saat freeze.
 
 ## 13. Kontrol perubahan setelah freeze
 
-1. Penguji membuka satu issue per temuan dengan template [bug report](../../.github/ISSUE_TEMPLATE/bug_report.yml): kategori, severity (Critical, High, Medium, Low), komponen, endpoint atau operasi, ID test case, langkah reproduksi, hasil diharapkan dan sebenarnya, bukti, serta lingkungan (URL dan commit hash yang diuji).
-2. Pembangun memperbaiki di branch `freeze`. **Setiap commit di `freeze` setelah tag wajib menyebut nomor issue** (misalnya `fix(order): ... (#123)`). Commit tanpa issue dihitung pelanggaran freeze.
-3. Pemilik komponen men-deploy ulang dari `freeze` dan memberi tahu penguji.
-4. Penguji melakukan retest dan menutup issue hanya setelah perbaikan terverifikasi.
+1. **Penguji membuka issue**, satu per temuan, dengan template [bug report](../../.github/ISSUE_TEMPLATE/bug_report.yml). Kolom yang diminta halaman code freeze dipenuhi seperti berikut:
+
+| Kolom halaman | Di template repository |
+|---|---|
+| Judul | judul issue (awalan `[Bug]`) |
+| Tingkat keparahan (Kritis, Tinggi, Sedang, Rendah) | Severity: Critical, High, Medium, Low |
+| Endpoint / komponen | Komponen dan Endpoint atau operasi |
+| Langkah reproduksi | Langkah reproduksi |
+| Hasil yang diharapkan | Hasil yang diharapkan |
+| Hasil aktual | Hasil aktual |
+| Bukti | Bukti tambahan |
+| Lingkungan | Lingkungan (URL dan commit hash yang diuji) |
+
+Template juga meminta kategori pengujian dan ID test case, supaya laporan dapat ditelusuri ke rencana uji.
+2. **Pembangun memperbaiki di branch `freeze`.** Pembangun memperbaiki di branch `freeze`. **Setiap commit di `freeze` setelah tag wajib menyebut nomor issue** (misalnya `fix(order): ... (#123)`). Commit tanpa issue dihitung pelanggaran freeze.
+3. **Deploy ulang.** Pemilik komponen men-deploy ulang dari `freeze` dan memberi tahu penguji.
+4. **Penguji retest dan menutup issue.** Penguji melakukan retest dan menutup issue hanya setelah perbaikan terverifikasi.
 
 Pemetaan label dan penanggung jawab: label `service:*` menunjukkan komponen, `severity:*` tingkat keparahan, dan `source:kelompok-e` menandai laporan dari penguji. Pemilik komponen pada bagian 2 menangani issue komponennya.
 
@@ -241,19 +265,50 @@ Pemetaan label dan penanggung jawab: label `service:*` menunjukkan komponen, `se
 | Pemeriksaan | Waktu | Bukti di Kelompok D |
 |---|---|---|
 | Tag ada dan dibuat sebelum tenggat | Akhir sesi 12 | `git show v1.0-freeze`, GitHub Release |
-| Formulir serah-terima ada dan ACCEPTED | Akhir sesi 12 | Lampiran Release |
+| Formulir serah-terima ada dan DITERIMA | Akhir sesi 12 | Lampiran Release |
 | Semua commit di `freeze` setelah tag merujuk issue | Sesi 14 | `git log v1.0-freeze..freeze` |
 | Issue dibuka penguji dan ditutup setelah retest | Sesi 14 | Daftar issue dengan label `source:kelompok-e` |
 
-Konsekuensi keterlambatan yang diusulkan dosen (dapat disesuaikan sebelum diumumkan): sampai 1 hari peringatan tertulis; 2 sampai 3 hari nilai "Respons terhadap bug report" berkurang dan cakupan uji penguji dinilai proporsional; lebih dari 3 hari ditentukan dosen.
+### Jika freeze terlambat
 
-## 15. Checklist ringkas Kelompok D
+Angka berikut adalah usulan awal dosen dan dapat disesuaikan sebelum diumumkan.
+
+| Keterlambatan | Dampak pada pembangun | Dampak pada penguji |
+|---|---|---|
+| Sampai 1 hari | Peringatan tertulis | Tidak ada |
+| 2 sampai 3 hari | Nilai "Respons terhadap bug report" berkurang | Cakupan uji dinilai proporsional terhadap waktu efektif yang tersedia |
+| Lebih dari 3 hari | Dosen menentukan tindak lanjut | Boleh menguji dari dokumentasi yang ada; dosen menentukan penyesuaian jadwal |
+
+Selama menunggu freeze, penguji menyusun rencana uji dari dokumentasi yang ada dan menyiapkan alat.
+
+## 15. Checklist ringkas
+
+**Kelompok D (pembangun)**
 
 - [ ] Pemeriksaan awal sesi 11 dikirim.
 - [ ] Prasyarat bagian 12 terpenuhi.
 - [ ] Tag `v1.0-freeze` dibuat dan di-push, branch `freeze` dibuat dan menjadi sumber deployment.
 - [ ] GitHub Release dibuat dengan dokumen ini terlampir.
 - [ ] Dosen dan penguji menjadi collaborator dengan akses baca dan issue.
-- [ ] Paket (bagian 6) lengkap, kredensial uji diserahkan privat, dan fixture serta cara reset terverifikasi.
-- [ ] Formulir ACCEPTED diterima dari Kelompok E dan dilampirkan.
+- [ ] Paket (bagian 6) lengkap, kredensial uji diserahkan privat, fixture dan cara reset terverifikasi.
+- [ ] Formulir DITERIMA dari Kelompok E dilampirkan.
 - [ ] Setiap perbaikan setelah freeze merujuk issue.
+
+**Kelompok E (penguji sistem ini)**
+
+- [ ] Uji asap dijalankan dan formulir penerimaan diisi.
+- [ ] Bug dilaporkan memakai template issue.
+- [ ] Retest dilakukan sebelum issue ditutup.
+- [ ] Jadwal dan skala uji beban disepakati dengan Kelompok D.
+
+**Dosen**
+
+- [ ] Tenggat freeze dan tenggat paket diumumkan.
+- [ ] Tag, commit, formulir dan issue diperiksa per pasangan (bagian 14).
+- [ ] Aturan keterlambatan diumumkan sebelum sesi 11.
+
+**Kelompok D sebagai penguji Kelompok C** (sisi sebaliknya dari rotasi; rinciannya di [testing-kelompok-c](../testing-kelompok-c/README.md))
+
+- [ ] Uji asap serah-terima Kelompok C dijalankan dan formulir diisi.
+- [ ] Bug dilaporkan memakai template issue dan di-retest sebelum ditutup.
+- [ ] Jadwal dan skala uji beban disepakati dengan Kelompok C.
