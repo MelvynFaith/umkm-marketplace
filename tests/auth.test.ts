@@ -169,6 +169,7 @@ async function fixture(options: ProviderOptions = {}) {
   assert.equal(login.status, 302);
   authorization = new URL(login.headers.get('location')!);
   assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(authorization.searchParams.get('prompt'), 'select_account');
   const setCookie = login.headers.get('set-cookie')!;
   assert.match(setCookie, /HttpOnly/i); assert.match(setCookie, /SameSite=Lax/i);
   assert.ok(!setCookie.includes(authorization.searchParams.get('state')!));
