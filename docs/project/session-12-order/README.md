@@ -67,7 +67,9 @@ Pemeriksaan read-only Neon production pada 2026-11-16 menemukan data demo bersam
 | `shop-other` | `demo-clothing-01` | CLOTHING | `onHand=9`, `reserved=0` | Seed demo bersama |
 | `36f93971-fd98-429d-83c5-dbc53d064495` | `dcd68d7b-f6de-480f-920f-ddec7eb64e44` | FOOD | `onHand=10`, `reserved=0` | Toko uji Order; bukan milik seller Kelompok E |
 
-Shop/product ID khusus Kelompok E belum dibuat. Toko khusus dan skenario seller memerlukan akun seller uji yang sudah berstatus seller; data production tidak diubah saat pemeriksaan.
+Shop/product ID khusus Kelompok E belum dibuat. Toko khusus dan skenario seller memerlukan akun seller uji yang sudah berstatus seller; tidak ada shop/product yang dibuat atau baris data Catalog yang diubah saat pemeriksaan.
+
+Pada 2026-11-16, role `umkm_catalog_runtime` dibuat di database Catalog dengan grant least-privilege, tetapi statusnya `NOLOGIN` dan belum dipakai Worker. Secret koneksi dan production deployment menunggu cutover Bambang. PR #94 yang menambah satu JSON request log Catalog sudah di-merge; log tersebut juga baru aktif setelah deployment.
 
 | Fixture yang disarankan | Data awal | Kegunaan |
 |---|---|---|

@@ -144,17 +144,22 @@ PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}` sebagai 
 
 ### Role runtime dengan hak minimum
 
-NFR-SEC-06 meminta setiap service memakai role database dengan hak minimum. Order sudah memakai `umkm_order_runtime`; Catalog disiapkan dengan pola yang sama. Pemeriksaan Neon production pada 2026-11-16 menunjukkan `umkm_catalog_runtime` belum ada di database `neondb`. Penerapan memerlukan pembuatan role oleh pemilik database, penggantian secret `CATALOG_DATABASE_URL`, dan deployment Cloudflare secara terkoordinasi; belum dilakukan.
+NFR-SEC-06 meminta setiap service memakai role database dengan hak minimum. Order memakai `umkm_order_runtime`; role Catalog `umkm_catalog_runtime` dibuat di Neon production `neondb` pada 2026-11-16 dengan `NOLOGIN`, `NOCREATEDB`, `NOCREATEROLE`, dan `NOBYPASSRLS`. Hak CONNECT, USAGE pada schema, serta hak tabel di bawah sudah diberikan dan diverifikasi. Role bukan anggota `neon_superuser` dan tidak memiliki hak DELETE produk. Ini menyiapkan hak minimum, tetapi belum menjadi role runtime aktif: belum ada password/login, `CATALOG_DATABASE_URL` belum diganti, dan Worker production belum dideploy ulang. Bambang menangani aktivasi login, secret, deploy, dan verifikasi layanan sebagai satu cutover terkoordinasi.
 
 [runtime-grants.sql](runtime-grants.sql) berisi hak yang dibutuhkan query di `src/store.ts`: `SELECT`, `INSERT` dan `UPDATE` pada toko, produk, reservasi dan partner key, serta `SELECT` dan `INSERT` pada item reservasi. Tidak ada tabel yang mendapat `DELETE`, karena produk dihapus secara soft delete. `tests/catalog-runtime-role.test.ts` menjalankan setiap operasi store sebagai role ini di PGlite dan memastikan `DELETE`, `TRUNCATE` serta perubahan schema ditolak.
 
-Langkah penerapan:
+Hak database production yang telah diverifikasi:
 
-1. Sebagai pemilik database, buat role lewat SQL Editor Neon, bukan Console, CLI atau API. Role dari jalur tersebut otomatis menjadi anggota `neon_superuser`. `CREATE ROLE umkm_catalog_runtime LOGIN PASSWORD '<acak, minimal 32 byte>' NOCREATEDB NOCREATEROLE NOBYPASSRLS;` lalu `GRANT CONNECT ON DATABASE <database Catalog> TO umkm_catalog_runtime;`
-2. Jalankan isi `runtime-grants.sql` pada database Catalog setelah migrasi terbaru.
-3. Periksa hasilnya dengan `SELECT table_name, privilege_type FROM information_schema.role_table_grants WHERE grantee = 'umkm_catalog_runtime' ORDER BY 1, 2;`, lalu bandingkan dengan isi berkas.
-4. Ganti `CATALOG_DATABASE_URL` (pooled, `sslmode=verify-full`) pada secret Worker `umkm-catalog` ke role baru, deploy ulang, lalu jalankan `node scripts/check-production.mjs` dan satu checkout serta cancel dengan produk uji untuk memastikan reservasi tetap berjalan.
-5. Migrasi tetap memakai koneksi direct pemilik database. Tabel baru dari migrasi berikutnya memerlukan `GRANT` tambahan di berkas ini.
+| Pemeriksaan | Hasil |
+|---|---|
+| `LOGIN`, `CREATEDB`, `CREATEROLE`, `BYPASSRLS` | Tidak (role belum dapat login) |
+| Keanggotaan `neon_superuser` | Tidak |
+| CONNECT ke `neondb` dan USAGE schema `public` | Ada |
+| SELECT/INSERT/UPDATE pada shops, products, reservations, partner keys | Ada |
+| SELECT/INSERT pada reservation items | Ada |
+| DELETE pada products | Tidak |
+
+Cutover yang tersisa milik operator Cloudflare: aktifkan role dengan password acak yang disimpan hanya di secret store, ubah `CATALOG_DATABASE_URL` pooled (`sslmode=verify-full`) ke role tersebut, lalu deploy versi baru. Setelah itu jalankan `node scripts/check-production.mjs` dan checkout/cancel dengan fixture yang disepakati. Jangan mengirim password atau connection string lewat chat/repository. Migrasi tetap memakai koneksi direct pemilik database; tabel baru memerlukan grant tambahan.
 
 ### Log request
 
@@ -162,9 +167,9 @@ Setiap request Catalog menghasilkan satu baris JSON ke `console.log` dengan `eve
 
 ### Verifikasi database production (2026-11-16)
 
-Melalui SQL Editor Neon project `marketplace-umkm-kelompok-d`, database `neondb` berisi tabel Catalog (`catalog_shops`, `catalog_products`, reservasi, dan partner key). Kesembilan ID `demo-food-01` sampai `demo-food-09` dan kesembilan ID `demo-clothing-01` sampai `demo-clothing-09` ada, sesuai 18 baris yang ditambahkan migrasi `003_demo_catalog_assortment.sql`. Migrasi tidak memiliki tabel pencatatan versi; karena itu keberadaan seluruh hasil seed terkonfirmasi, tetapi tanggal eksekusi file migrasi tidak dapat dibuktikan. Pemeriksaan ini hanya menjalankan `SELECT`; tidak ada baris atau role yang dibuat maupun diubah.
+Melalui SQL Editor Neon project `marketplace-umkm-kelompok-d`, database `neondb` berisi tabel Catalog (`catalog_shops`, `catalog_products`, reservasi, dan partner key). Kesembilan ID `demo-food-01` sampai `demo-food-09` dan kesembilan ID `demo-clothing-01` sampai `demo-clothing-09` ada, sesuai 18 baris yang ditambahkan migrasi `003_demo_catalog_assortment.sql`. Migrasi tidak memiliki tabel pencatatan versi; karena itu keberadaan seluruh hasil seed terkonfirmasi, tetapi tanggal eksekusi file migrasi tidak dapat dibuktikan. Pemeriksaan inventory dan fixture hanya menjalankan `SELECT`; role runtime dan grant least-privilege dibuat terpisah setelahnya. Tidak ada baris data Catalog yang diubah.
 
-ID yang tersedia merupakan data demo bersama, bukan fixture khusus Kelompok E: `shop-d` berisi `demo-food-01` dengan `onHand=11`, `reserved=0`; `shop-other` berisi `demo-clothing-01` dengan `onHand=9`, `reserved=0`. Toko `Toko Uji Order` (`36f93971-fd98-429d-83c5-dbc53d064495`) dan produk `dcd68d7b-f6de-480f-920f-ddec7eb64e44` adalah fixture regresi Order. Jangan menganggap toko-toko ini milik seller Kelompok E atau mengubah stoknya tanpa koordinasi. Shop/product ID khusus Kelompok E belum dapat ditetapkan tanpa identitas seller uji dan persetujuan penggunaan data.
+ID yang tersedia merupakan data demo bersama, bukan fixture khusus Kelompok E: `shop-d` berisi `demo-food-01` dengan `onHand=11`, `reserved=0`; `shop-other` berisi `demo-clothing-01` dengan `onHand=9`, `reserved=0`. Toko `Toko Uji Order` (`36f93971-fd98-429d-83c5-dbc53d064495`) dan produk `dcd68d7b-f6de-480f-920f-ddec7eb64e44` adalah fixture regresi Order. Toko `Dapur Saji` (`shop-dapur-saji`) dan `Sandang Sora` (`shop-sandang-sora`) juga tampak tanpa produk saat pemeriksaan; pemilik dan afiliasinya dengan Kelompok E belum diverifikasi. Jangan menganggap toko-toko ini milik seller Kelompok E atau mengubah stoknya tanpa koordinasi. Shop/product ID khusus Kelompok E belum dapat ditetapkan tanpa Auth user ID seller yang benar dan persetujuan penggunaan data.
 
 ## Batas Tahap Ini
 

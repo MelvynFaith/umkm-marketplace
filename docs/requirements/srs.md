@@ -264,7 +264,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Accepted | Sebagian (Auth, Catalog, Order) |
 | NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Accepted | Ada untuk Catalog (hash SHA-256, header X-API-Key, scope write:stock, terikat toko, masa berlaku maksimal 90 hari, issue/rotate/revoke admin; PARTNER_KEYS_JSON tetap fallback) |
 | NFR-SEC-05 | Callback pembayaran diproses hanya jika keasliannya terverifikasi (signature atau token callback provider) | M | Changed | Prototipe (verifikasi signature Midtrans teruji lokal di `main`; verifikasi token callback Xendit ada di branch Payment; belum dideploy) |
-| NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Accepted | Sebagian (TLS ada; Order memakai database `umkm_order` dan role runtime `umkm_order_runtime` dengan hak minimum; grant Catalog sudah disiapkan dan diuji, tetapi `umkm_catalog_runtime` belum ada pada pemeriksaan database production `neondb` 2026-11-16) |
+| NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Accepted | Sebagian (TLS ada; Order memakai database `umkm_order` dan role runtime dengan hak minimum. Catalog production `neondb` kini memiliki role `umkm_catalog_runtime` dengan grant least-privilege dan `NOLOGIN`; belum menjadi role runtime aktif karena secret `CATALOG_DATABASE_URL` belum diganti dan Worker belum dideploy oleh Bambang) |
 | NFR-SEC-07 | GraphQL dibatasi depth dan complexity; introspection tetap aktif; mutation memerlukan scope `write:catalog` | M | Accepted | Ada |
 | NFR-SEC-08 | Secret hanya disimpan di environment variable atau secret store platform | M | Accepted | Ada |
 | NFR-SEC-09 | mTLS antar service didemonstrasikan di Docker Compose atau dibahas sebagai rancangan | C | Accepted | Belum |
@@ -315,7 +315,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
 | NFR-OBS-01 | Setiap service menyediakan endpoint health check | M | Accepted | Ada |
-| NFR-OBS-02 | Log terstruktur dengan correlation ID yang diteruskan dari gateway ke service dan event | S | Accepted | Sebagian (gateway dan Order meneruskan correlation ID; kode Catalog kini mencatat satu JSON log per request dan konfigurasi Workers Logs 100% ada di branch, menunggu deployment production) |
+| NFR-OBS-02 | Log terstruktur dengan correlation ID yang diteruskan dari gateway ke service dan event | S | Accepted | Sebagian (gateway dan Order meneruskan correlation ID; kode Catalog mencatat satu JSON log per request dan konfigurasi Workers Logs 100% sudah di-merge lewat PR #94, menunggu deployment production oleh Bambang) |
 | NFR-OBS-03 | Pemantauan ketersediaan dan error API (lab 12) | S | Accepted | Sebagian (workflow Uptime memeriksa health, JWKS, GraphQL, penolakan Order tanpa token dan frontend setiap dua jam; metrik error rate belum ada) |
 
 ### 6.7 Testabilitas (TEST)
