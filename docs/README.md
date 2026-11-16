@@ -19,6 +19,7 @@
 | [Serah-terima Auth + Gateway sesi 12](project/session-12-auth-gateway/README.md) | Panduan akses, Postman baca-saja, template akun privat dan prasyarat integrasi |
 | [Serah-terima Order sesi 12](project/session-12-order/README.md) | Endpoint, aturan, kode error, data uji, skenario dan reset data Order untuk Kelompok E |
 | [Kesiapan code freeze sesi 12](project/session-12-readiness.md) | Hasil pemeriksaan 13–14 November, satu pintu paket akses dan checklist yang masih terbuka |
+| [Paket serah-terima code freeze](project/handover-code-freeze.md) | Satu pintu paket serah-terima ke Kelompok E dan dosen: identitas tag, akses, kredensial, data uji, keterbatasan, formulir penerimaan, kontrol perubahan |
 | [Kelengkapan frontend](project/frontend-completion.md) | Keranjang, checkout, pagination dan batas pengujian pembayaran simulasi |
 | [Demo Order–Payment lokal](project/order-payment-local-flow.md) | Checkout, event dua arah, webhook simulasi dan batas kesiapan production |
 | [Rencana uji online Order dan Payment](project/order-payment-online-plan.md) | Syarat kontrak Payment Xendit, skenario dari checkout sampai `COMPLETED`, dan hasil tinjauan awal branch Payment |
