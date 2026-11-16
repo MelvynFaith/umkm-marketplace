@@ -142,6 +142,20 @@ Verifikasi Neon asli pada 2026-10-26: migrasi direct berhasil membuat `catalog_s
 
 PARTNER_KEYS_JSON berisi array `{hash,shopId,scope,expiresAt,revoked?}` sebagai fallback untuk key yang dikelola konfigurasi. Key registry admin disimpan di PostgreSQL pada tabel `catalog_partner_keys`; mode memory mempertahankan registry selama umur isolate. Terapkan migrasi Catalog sebelum menggunakan manajemen key admin di PostgreSQL.
 
+### Role runtime dengan hak minimum
+
+NFR-SEC-06 meminta setiap service memakai role database dengan hak minimum. Order sudah memakai `umkm_order_runtime`; Catalog disiapkan dengan pola yang sama, tetapi **belum diterapkan di production**. Penerapan mengganti koneksi runtime Catalog yang sedang dipakai, jadi lakukan bersama pemilik Catalog dan operator Cloudflare pada waktu yang disepakati.
+
+[runtime-grants.sql](runtime-grants.sql) berisi hak yang dibutuhkan query di `src/store.ts`: `SELECT`, `INSERT` dan `UPDATE` pada toko, produk, reservasi dan partner key, serta `SELECT` dan `INSERT` pada item reservasi. Tidak ada tabel yang mendapat `DELETE`, karena produk dihapus secara soft delete. `tests/catalog-runtime-role.test.ts` menjalankan setiap operasi store sebagai role ini di PGlite dan memastikan `DELETE`, `TRUNCATE` serta perubahan schema ditolak.
+
+Langkah penerapan:
+
+1. Sebagai pemilik database, buat role lewat SQL Editor Neon, bukan Console, CLI atau API. Role dari jalur tersebut otomatis menjadi anggota `neon_superuser`. `CREATE ROLE umkm_catalog_runtime LOGIN PASSWORD '<acak, minimal 32 byte>' NOCREATEDB NOCREATEROLE NOBYPASSRLS;` lalu `GRANT CONNECT ON DATABASE <database Catalog> TO umkm_catalog_runtime;`
+2. Jalankan isi `runtime-grants.sql` pada database Catalog setelah migrasi terbaru.
+3. Periksa hasilnya dengan `SELECT table_name, privilege_type FROM information_schema.role_table_grants WHERE grantee = 'umkm_catalog_runtime' ORDER BY 1, 2;`, lalu bandingkan dengan isi berkas.
+4. Ganti `CATALOG_DATABASE_URL` (pooled, `sslmode=verify-full`) pada secret Worker `umkm-catalog` ke role baru, deploy ulang, lalu jalankan `node scripts/check-production.mjs` dan satu checkout serta cancel dengan produk uji untuk memastikan reservasi tetap berjalan.
+5. Migrasi tetap memakai koneksi direct pemilik database. Tabel baru dari migrasi berikutnya memerlukan `GRANT` tambahan di berkas ini.
+
 ## Batas Tahap Ini
 
 FR-CAT-01 mendukung pembuatan satu toko per seller, pencarian toko milik seller, dan perubahan nama toko; deskripsi toko belum disimpan Catalog. FR-CAT-02 mendukung pembuatan, update, dan soft delete produk; riwayat reservasi tetap utuh dan produk dengan reservasi aktif tidak dapat dihapus. Order memanggil Catalog lewat service binding untuk reserve/release dan commit setelah event pembayaran sukses. Worker Catalog menyediakan endpoint internal reserve/commit/release dan Cron expiry. Checkout production yang menyertakan pembayaran masih menunggu Payment; end-to-end tests di production belum terverifikasi. Koneksi dan query publik Neon asli telah diperiksa secara lokal; isolasi role, pengukuran CPU/batas Workers Free, serta pengujian pada deployment tetap perlu dilakukan. Bundle yang lolos bukan bukti layanan gratis sudah cukup.
