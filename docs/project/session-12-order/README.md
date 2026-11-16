@@ -69,7 +69,9 @@ Pemeriksaan read-only Neon production pada 2026-11-16 menemukan data demo bersam
 
 Shop/product ID khusus Kelompok E belum dibuat. Toko khusus dan skenario seller memerlukan akun seller uji yang sudah berstatus seller; tidak ada shop/product yang dibuat atau baris data Catalog yang diubah saat pemeriksaan.
 
-Pada 2026-11-16, role `umkm_catalog_runtime` dibuat di database Catalog dengan grant least-privilege, tetapi statusnya `NOLOGIN` dan belum dipakai Worker. Secret koneksi dan production deployment menunggu cutover Bambang. PR #94 yang menambah satu JSON request log Catalog sudah di-merge; log tersebut juga baru aktif setelah deployment.
+Neon juga mencatat toko `shop-dapur-saji` (Dapur Saji) dan `shop-sandang-sora` (Sandang Sora), masing-masing tanpa produk saat diperiksa. Belum terverifikasi apakah salah satunya milik seller Kelompok E; jangan gunakan sebagai fixture Kelompok E sebelum pemilik mengonfirmasi. Tidak ada product ID Kelompok E yang tersedia.
+
+Pada 2026-11-16, `umkm_catalog_runtime` terverifikasi aktif (`LOGIN`) dengan hak least-privilege dan koneksi `@neondatabase/serverless` terlihat pada `pg_stat_activity` setelah health check Catalog. Deployment Catalog terbaru `a6d0ae32` berstatus 100% Ready; Workers Logs enabled. Production check lulus 8 pemeriksaan. Kode request log JSON dari PR #94 sudah terdeploy, tetapi contoh baris tidak dapat diambil karena halaman Logs Cloudflare gagal memuat modul (403). Migration 003 menghasilkan 9 seed FOOD dan 9 CLOTHING; tidak ada migration ledger untuk memverifikasi waktu eksekusi. Pemeriksaan tidak mengubah shop/product rows.
 
 | Fixture yang disarankan | Data awal | Kegunaan |
 |---|---|---|
