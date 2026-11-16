@@ -30,7 +30,7 @@ Route internal Catalog tidak boleh dapat diakses melalui URL publik Worker; gate
 
 - Catalog production template menetapkan `workers_dev: false` dan `preview_urls: false`, serta tidak mencantumkan route/domain langsung.
 - Gateway menetapkan `workers_dev: false` dan memakai service bindings untuk Auth/Catalog.
-- Auth production template saat ini menetapkan `workers_dev: true`, meskipun [panduan deployment Cloudflare](./deployment-cloudflare.md) mencatat bahwa ingress Auth/Catalog production telah ditutup pada pemeriksaan 2026-10-30. Jangan deploy template Auth ini langsung. Bambang perlu memastikan konfigurasi privat hasil `npm run deploy:gateway:prepare` tetap menonaktifkan ingress dan preview Auth sebelum deployment berikutnya.
+- Auth production template menetapkan `workers_dev: false` dan `preview_urls: false` sejak 16 November 2026, sama dengan Catalog, Order dan Payment; `tests/production-ingress-config.test.ts` memeriksa keempat template.
 
 Sebelum rilis, operator perlu memastikan konfigurasi privat untuk Auth dan Catalog sama-sama menutup `workers.dev`, preview URL, serta custom domain/route langsung; uji URL backend langsung harus ditolak sementara Gateway tetap dapat mengakses service binding. Jangan membuka `/internal/*` pada route publik Gateway. Status deployment nyata harus diverifikasi ulang oleh operator; dokumen ini hanya memeriksa konfigurasi repository dan tidak menguji Cloudflare.
 

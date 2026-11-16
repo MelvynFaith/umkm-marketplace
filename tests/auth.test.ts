@@ -270,6 +270,7 @@ test('FR-AUTH-06/08/09: real OIDC callback persists users, preserves legacy owne
   };
   try {
     await pg.exec(await readFile(new URL('../services/auth/migrations/001_users_and_seller_applications.sql', import.meta.url), 'utf8'));
+    await pg.exec(await readFile(new URL('../services/auth/migrations/003_admin_audit_log.sql', import.meta.url), 'utf8'));
     await pg.query("INSERT INTO auth_users(id,google_sub,email,display_name,role) VALUES('demo:seller-d','seller-sub','legacy@example.test','Legacy','seller')");
     const authEnv: Partial<AuthEnv> = { AUTH_STORAGE: 'postgres', ADMIN_GOOGLE_SUBJECTS: '["new-admin"]' };
     const legacy = await (await fixture({ database, authEnv })).callback();
