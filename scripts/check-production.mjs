@@ -14,12 +14,12 @@ const healthOk = service => async response => {
   return response.status === 200 && body.status === 'ok' && (!service || body.service === service);
 };
 
-// Payment is added here once it is deployed behind the gateway.
 const checks = [
   { name: 'Gateway health', url: `${gateway}/health`, ok: healthOk('gateway') },
   { name: 'Auth health', url: `${gateway}/auth/health`, ok: healthOk() },
   { name: 'Catalog health', url: `${gateway}/catalog/health`, ok: healthOk() },
   { name: 'Order health', url: `${gateway}/orders/health`, ok: healthOk('order') },
+  { name: 'Payment health', url: `${gateway}/payments/health`, ok: healthOk('payment-service') },
   { name: 'JWKS', url: `${gateway}/.well-known/jwks.json`, ok: async r => r.status === 200 && (await r.json()).keys?.length > 0 },
   {
     name: 'Catalog GraphQL', url: `${gateway}/graphql`,
@@ -27,6 +27,11 @@ const checks = [
     ok: async r => r.status === 200 && (await r.json()).data?.__typename === 'Query',
   },
   { name: 'Order rejects anonymous access', url: `${gateway}/orders`, ok: async r => r.status === 401 },
+  {
+    name: 'Xendit webhook rejects a missing callback token', url: `${gateway}/webhooks/xendit`,
+    init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+    ok: async r => r.status === 401,
+  },
   { name: 'Frontend', url: `${frontend}/`, ok: async r => r.status === 200 && (r.headers.get('content-type') ?? '').includes('text/html') },
 ];
 

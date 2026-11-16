@@ -67,7 +67,7 @@ Semua path relatif terhadap URL gateway. Kontrak lengkap: [OpenAPI Auth](service
 
 ### Pemantauan
 
-Workflow [Uptime](.github/workflows/uptime.yml) menjalankan `node scripts/check-production.mjs` setiap dua jam: health gateway dan service, JWKS, query GraphQL, penolakan Order tanpa token, dan halaman frontend. Run yang gagal menjadi tanda gangguan. Skrip yang sama dapat dijalankan lokal tanpa secret.
+Workflow [Uptime](.github/workflows/uptime.yml) menjalankan `node scripts/check-production.mjs` setiap dua jam: health gateway dan service, JWKS, query GraphQL, penolakan Order tanpa token, penolakan webhook Xendit tanpa callback token, dan halaman frontend. Run yang gagal menjadi tanda gangguan. Skrip yang sama dapat dijalankan lokal tanpa secret.
 
 ## Struktur Repository
 

@@ -43,7 +43,7 @@ Tinjauan baca-saja terhadap branch `feat/order-event-integration` (commit `84736
 
 1. Payment dideploy dengan secret Test Mode. Binding `PAYMENT` terpasang di Gateway, dan consumer `order-events` aktif setelah K8 ditangani.
 2. URL callback di dashboard Xendit Test Mode menunjuk ke `<gateway>/webhooks/xendit`.
-3. Pastikan `node scripts/check-production.mjs` lulus. Tambahkan pemeriksaan health Payment ke skrip tersebut.
+3. Pastikan `node scripts/check-production.mjs` lulus. Skrip tersebut juga memeriksa health Payment dan penolakan webhook Xendit tanpa callback token.
 4. Siapkan produk uji dengan stok yang diketahui, misalnya Produk Uji Order dengan stok 10. Catat `onHand`, `reserved` dan `available` sebelum setiap skenario.
 5. Siapkan token Buyer A, Buyer B dan seller pemilik toko di `.local/`. Token tidak disimpan di Git.
 
