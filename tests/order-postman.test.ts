@@ -24,8 +24,10 @@ const database: Database = {
   transaction: work => pg.transaction(tx => work({ query: (sql, values) => tx.query<any>(sql, values) })),
 };
 
-test('Postman Order collection passes against the gateway and Order', async () => {
-  await pg.exec(await readFile(new URL('../services/order/migrations/001_orders.sql', import.meta.url), 'utf8'));
+await pg.exec(await readFile(new URL('../services/order/migrations/001_orders.sql', import.meta.url), 'utf8'));
+
+// Starts the real gateway, Auth and Order on a loopback port and runs one collection against it with Newman.
+async function runCollection(file: string, extra: (base: string, values: Record<string, string>) => Promise<Record<string, string>> = async () => ({})) {
   const keys = await generateKeyPair('RS256', { extractable: true });
   const env: OrderEnv & { JWT_ISSUER: string; JWT_AUDIENCE: string; JWT_PUBLIC_JWK: string; JWT_PRIVATE_JWK: string } = {
     APP_ENV: 'test', JWT_ISSUER: 'http://127.0.0.1:3001', JWT_AUDIENCE: 'umkm-api',
@@ -69,15 +71,38 @@ test('Postman Order collection passes against the gateway and Order', async () =
       seller_token: await token('demo:seller-d', 'seller', 'read:catalog write:catalog'),
       product_id: 'p-2', other_shop_product_id: 'p-9',
     };
+    Object.assign(values, await extra(values.gateway_base_url, values));
     const environment = { name: 'test', values: Object.entries(values).map(([key, value]) => ({ key, value, enabled: true })) };
-    const collection = JSON.parse(await readFile(new URL('../postman/order.postman_collection.json', import.meta.url), 'utf8'));
+    const collection = JSON.parse(await readFile(new URL(`../postman/${file}`, import.meta.url), 'utf8'));
     const summary = await new Promise<import('newman').Summary>((resolve, reject) => newman.run({ collection, environment, reporters: [] },
       (error, result) => error ? reject(error) : resolve(result)));
     const failures = summary.run.failures.map(failure => `${failure.source?.name}: ${failure.error?.test ?? failure.error?.message}`);
     assert.deepEqual(failures, []);
-    assert.equal(summary.run.stats.requests.total, 22);
-    assert.ok(summary.run.stats.assertions.total >= 50);
+    return summary.run.stats;
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
+}
+
+test('Postman Order collection passes against the gateway and Order', async () => {
+  const stats = await runCollection('order.postman_collection.json');
+  assert.equal(stats.requests.total, 22);
+  assert.ok(stats.assertions.total >= 50);
+});
+
+// Payment is not part of this harness, so the order is checked out through the gateway and then marked PAID in
+// the database, the state Order reaches after payment.succeeded commits the stock.
+test('Postman after-payment collection ships and completes a PAID order', async () => {
+  const stats = await runCollection('order-paid-flow.postman_collection.json', async (base, values) => {
+    const created = await fetch(`${base}/orders`, {
+      method: 'POST', body: JSON.stringify({ items: [{ productId: values.product_id, quantity: 1 }] }),
+      headers: { Authorization: `Bearer ${values.buyer_token}`, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    });
+    assert.equal(created.status, 201);
+    const { id } = await created.json() as { id: string };
+    await pg.query(`UPDATE order_orders SET status = 'PAID', paid_at = now() WHERE id = $1`, [id]);
+    return { paid_order_id: id };
+  });
+  assert.equal(stats.requests.total, 15);
+  assert.ok(stats.assertions.total >= 35);
 });
