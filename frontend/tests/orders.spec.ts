@@ -194,6 +194,25 @@ test("unconfigured payment remains recoverable without pretending payment succee
   await expect(page.getByRole("status").filter({ hasText: "Link pembayaran sedang disiapkan" })).toBeVisible();
 });
 
+test("invalid successful Payment responses remain recoverable without opening checkout", async ({ page }) => {
+  await login(page, "buyer");
+  await page.goto("/#/produk/p-1");
+  await page.getByRole("button", { name: "Beli sekarang" }).click();
+  let body = "Hello World!";
+  await page.route(url => url.pathname === "/payments", route => route.fulfill({ status: 200, contentType: "application/json", body }));
+  for (const invalid of ["Hello World!", "null", "{}", JSON.stringify({ status: "READY", paymentUrl: 42 }), JSON.stringify({ status: "UNKNOWN" })]) {
+    body = invalid;
+    await page.getByRole("button", { name: "Bayar sekarang" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Layanan pembayaran belum tersedia" })).toBeVisible();
+    await expect(page.locator(".order-meta .order-status")).toHaveText("Menunggu pembayaran");
+    await expect(page.getByRole("link", { name: "Buka halaman pembayaran" })).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
+  body = JSON.stringify({ status: "PENDING" });
+  await page.getByRole("button", { name: "Bayar sekarang" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Link pembayaran sedang disiapkan" })).toBeVisible();
+});
+
 test("cart rejects unavailable stock, handles deleted products and corrupt storage", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("zenta:cart:v1:demo:buyer", JSON.stringify({ version: 1, items: [
     { productId: "p-1", quantity: 11 }, { productId: "deleted", quantity: 1 },
