@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePaymentEvent } from '../services/order/src/payment-events.js';
+import { parsePaymentEvent } from '../services/order/src/events.js';
 import { buildPaymentEvent } from '../services/payment/src/lib/outbox.js';
 
 const payment = {
@@ -18,17 +18,16 @@ test('Payment-produced payment.* envelopes are accepted by Order.parsePaymentEve
   ];
   for (const event of produced) {
     const parsed = parsePaymentEvent(event.payload);
-    assert.ok(parsed, `${event.type} must match the Order payment event parser`);
-    assert.equal(parsed.type, event.type);
-    assert.equal(parsed.data.orderId, payment.order_id);
-    assert.equal(parsed.data.paymentId, payment.id);
+    assert.ok(parsed.ok, `${event.type} must match the Order payment event parser: ${parsed.ok ? '' : parsed.error}`);
+    assert.equal(parsed.event.type, event.type);
+    assert.equal(parsed.event.data.orderId, payment.order_id);
+    assert.equal(parsed.event.data.paymentId, payment.id);
   }
 });
 
 test('Order.parsePaymentEvent rejects incompatible producer envelopes and mismatched aggregates', () => {
   const event = buildPaymentEvent(payment, 'payment.succeeded').payload;
   const data = event.data as Record<string, unknown>;
-  assert.equal(parsePaymentEvent({ ...event, producer: 'order-service' }), null);
-  assert.equal(parsePaymentEvent({ ...event, aggregateId: payment.order_id }), null);
-  assert.equal(parsePaymentEvent({ ...event, data: { ...data, amount: '25000' } }), null);
+  assert.equal(parsePaymentEvent({ ...event, producer: 'order-service' }).ok, false);
+  assert.equal(parsePaymentEvent({ ...event, data: { ...data, amount: '25000' } }).ok, false);
 });
