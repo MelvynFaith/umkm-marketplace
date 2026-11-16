@@ -1,3 +1,4 @@
+import { probeInvoiceRecovery } from './lib/xendit-diagnostics.js';
 import { Hono } from 'hono';
 import { getPool, type Env, type DatabasePool } from './lib/db.js';
 import { validateEnvelope } from './lib/event-validator.js';
@@ -194,6 +195,10 @@ export default {
 
   // Cloudflare Cron scheduled trigger for provider jobs and outbox relay.
   async scheduled(event: ScheduledEvent, env: PaymentEnv, ctx?: ExecutionContext): Promise<void> {
+    if (env.XENDIT_SECRET_KEY && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(env.XENDIT_RECOVERY_PROBE_ORDER_ID ?? '')) {
+      const result = await probeInvoiceRecovery(env.XENDIT_SECRET_KEY, env.XENDIT_RECOVERY_PROBE_ORDER_ID!);
+      console.log(JSON.stringify({ event: 'payment.xendit.readonly-probe', requestId: crypto.randomUUID(), ...result }));
+    }
     const db = getPool(env);
     if (!db) {
       console.error('[relay] DB not configured, skipping outbox relay');
