@@ -320,6 +320,17 @@ export function registerWebhooksRoute(
 
     const headerToken = c.req.header('x-callback-token');
     if (!verifyCallbackToken(headerToken, expectedToken)) {
+      // Lengths and shape only, never the values: enough to tell a missing header, a padded token and a different token apart.
+      console.warn(JSON.stringify({
+        service: 'payment-service',
+        requestId: correlationId,
+        outcome: 'callback-token-rejected',
+        headerPresent: typeof headerToken === 'string',
+        headerLength: headerToken?.length ?? 0,
+        expectedLength: expectedToken.length,
+        equalAfterTrim: typeof headerToken === 'string' && headerToken.trim() === expectedToken.trim(),
+        equalIgnoringCase: typeof headerToken === 'string' && headerToken.toLowerCase() === expectedToken.toLowerCase(),
+      }));
       return fail(401, 'INVALID_CALLBACK_TOKEN', 'Xendit callback token tidak valid');
     }
 
