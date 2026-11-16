@@ -314,3 +314,98 @@ test('FR-AUTH-06/08/09: real OIDC callback persists users, preserves legacy owne
     assert.doesNotMatch(await unavailableBrowser.text(), /ACCOUNT_SUSPENDED|secret database|access_token|reactivation_token/);
   } finally { await pg.close(); }
 });
+
+const frontend = 'http://127.0.0.1:5173';
+const refreshCookieOf = (response: Response) => response.headers.getSetCookie().find(value => value.startsWith('umkm.refresh='));
+
+test('browser login sets an HttpOnly refresh cookie; the JSON login does not', async () => {
+  const browser = await (await fixture({ ui: true })).callback();
+  const cookie = refreshCookieOf(browser)!;
+  assert.ok(cookie, 'browser login sets the refresh cookie');
+  assert.match(cookie, /HttpOnly/i); assert.match(cookie, /Path=\/auth/i); assert.match(cookie, /Max-Age=604800/i);
+  assert.doesNotMatch(await browser.text(), new RegExp(cookie.split(';')[0].split('=')[1].slice(0, 20)));
+  assert.equal(refreshCookieOf(await (await fixture()).callback()), undefined);
+});
+
+test('/auth/refresh issues a new access token from the cookie, keeps the original expiry and rejects other callers', async () => {
+  const flow = await fixture({ ui: true });
+  const login = await flow.callback();
+  const cookie = refreshCookieOf(login)!.split(';')[0];
+  const refresh = (headers: Record<string, string>) => flow.app.request('http://127.0.0.1:3001/auth/refresh', { method: 'POST', headers }, flow.configured);
+
+  const ok = await refresh({ Origin: frontend, Cookie: cookie });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('access-control-allow-origin'), frontend);
+  assert.equal(ok.headers.get('access-control-allow-credentials'), 'true');
+  assert.equal(ok.headers.get('cache-control'), 'no-store');
+  const token = (await ok.json() as any).access_token;
+  assert.deepEqual(await verifyToken(token, env), { sub: 'seller-1', role: 'seller', scope: 'read:catalog write:catalog' });
+  const renewed = refreshCookieOf(ok)!;
+  assert.ok(Number(/Max-Age=(\d+)/i.exec(renewed)![1]) <= 604800);
+
+  // CSRF defence: only the configured frontend origin may use the cookie.
+  assert.equal((await refresh({ Cookie: cookie })).status, 403);
+  assert.equal((await refresh({ Origin: 'https://attacker.test', Cookie: cookie })).status, 403);
+  // No session: quiet answer without an error status.
+  assert.equal((await refresh({ Origin: frontend })).status, 204);
+  // A cookie that is not a refresh token, including a valid access token, is refused and cleared.
+  for (const value of ['garbage', token]) {
+    const refused = await refresh({ Origin: frontend, Cookie: `umkm.refresh=${value}` });
+    assert.equal(refused.status, 401);
+    assert.match(refreshCookieOf(refused)!, /Max-Age=0/i);
+  }
+  // The login state cookie cannot be replayed as a refresh token.
+  assert.equal((await refresh({ Origin: frontend, Cookie: `umkm.refresh=${flow.cookie.split('=')[1]}` })).status, 401);
+});
+
+test('/auth/logout clears the refresh cookie and only answers the configured frontend', async () => {
+  const flow = await fixture({ ui: true });
+  const logout = (headers: Record<string, string>) => flow.app.request('http://127.0.0.1:3001/auth/logout', { method: 'POST', headers }, flow.configured);
+  const cleared = await logout({ Origin: frontend });
+  assert.equal(cleared.status, 204);
+  assert.match(refreshCookieOf(cleared)!, /Max-Age=0/i);
+  assert.equal((await logout({ Origin: 'https://attacker.test' })).status, 403);
+  assert.equal((await logout({})).status, 403);
+});
+
+test('production refresh cookie is Secure and SameSite=None for the cross-site frontend', async () => {
+  const flow = await fixture({ ui: true, authEnv: {
+    APP_ENV: 'production', OAUTH_CALLBACK_URL: 'https://market.example.test/auth/callback', FRONTEND_ORIGIN: 'https://front.example.test',
+  } });
+  const config = flow.configured;
+  const logout = await flow.app.request('https://market.example.test/auth/logout', { method: 'POST', headers: { Origin: 'https://front.example.test' } }, config);
+  const cookie = refreshCookieOf(logout)!;
+  assert.match(cookie, /Secure/i); assert.match(cookie, /SameSite=None/i); assert.match(cookie, /HttpOnly/i);
+});
+
+test('refresh re-reads the account: a changed role applies, a suspended or removed user is signed out', async () => {
+  const pg = new PGlite();
+  const database: Database = {
+    query: (sql, values) => pg.query<any>(sql, values), close: async () => {},
+    transaction: work => pg.transaction(tx => work({ query: (sql, values) => tx.query<any>(sql, values) })),
+  };
+  try {
+    await pg.exec(await readFile(new URL('../services/auth/migrations/001_users_and_seller_applications.sql', import.meta.url), 'utf8'));
+    await pg.exec(await readFile(new URL('../services/auth/migrations/003_admin_audit_log.sql', import.meta.url), 'utf8'));
+    const authEnv: Partial<AuthEnv> = { AUTH_STORAGE: 'postgres', ADMIN_GOOGLE_SUBJECTS: '[]' };
+    const flow = await fixture({ database, authEnv, subject: 'refresh-buyer', ui: true });
+    const cookie = refreshCookieOf(await flow.callback())!.split(';')[0];
+    const refresh = () => flow.app.request('http://127.0.0.1:3001/auth/refresh', { method: 'POST', headers: { Origin: frontend, Cookie: cookie } }, flow.configured);
+    const first = await verifyToken((await (await refresh()).json() as any).access_token, env);
+    assert.equal(first.role, 'buyer');
+    await pg.query("UPDATE auth_users SET role='seller' WHERE id=$1", [first.sub]);
+    assert.equal((await verifyToken((await (await refresh()).json() as any).access_token, env)).role, 'seller');
+    // A database outage is not a sign-out: the cookie stays and no detail leaks.
+    const down: Database = { ...database, transaction: async () => { throw new Error('secret database connection'); } };
+    const unavailable = await createAuthApp({ database: down }).request('http://127.0.0.1:3001/auth/refresh',
+      { method: 'POST', headers: { Origin: frontend, Cookie: cookie } }, flow.configured);
+    assert.equal(unavailable.status, 503); assert.equal(refreshCookieOf(unavailable), undefined);
+    assert.doesNotMatch(await unavailable.text(), /secret database/);
+    await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id=$1", [first.sub]);
+    const suspended = await refresh();
+    assert.equal(suspended.status, 401); assert.match(refreshCookieOf(suspended)!, /Max-Age=0/i);
+    await pg.query("UPDATE auth_users SET status='ACTIVE' WHERE id=$1", [first.sub]);
+    await pg.query('DELETE FROM auth_users WHERE id=$1', [first.sub]);
+    assert.equal((await refresh()).status, 401);
+  } finally { await pg.close(); }
+});

@@ -178,6 +178,55 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /auth/refresh:
+    post:
+      operationId: refreshSession
+      tags: [Identity]
+      summary: Menerbitkan access token baru dari cookie sesi browser
+      description: >-
+        Hanya untuk frontend. Login Google melalui browser (`/auth/login?ui=1`) menyetel cookie `umkm.refresh`
+        (HttpOnly, Secure, `SameSite=None`, `Path=/auth`, berlaku tujuh hari sejak login). Permintaan harus
+        memakai `Origin` frontend yang dikonfigurasi dan `credentials: include`; Origin lain ditolak `403`.
+        Role dan status akun dibaca ulang dari database, sehingga akun yang ditangguhkan atau diubah rolenya
+        terkena paling lambat saat refresh berikutnya. Tanpa cookie, jawabannya `204`.
+        Login JSON (tanpa `ui=1`) tidak menyetel cookie ini.
+      responses:
+        '200':
+          description: Access token baru (berlaku 15 menit); cookie diperbarui dengan masa berlaku awal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '204':
+          description: Tidak ada cookie sesi
+        '401':
+          description: Cookie tidak valid, kedaluwarsa, atau akun tidak aktif lagi; cookie dihapus
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Origin bukan frontend yang dikonfigurasi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: Penyimpanan Auth belum tersedia; cookie tidak dihapus
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /auth/logout:
+    post:
+      operationId: logoutSession
+      tags: [Identity]
+      summary: Menghapus cookie sesi browser
+      description: Hanya untuk frontend (Origin harus cocok). Access token yang sudah terbit tetap berlaku sampai kedaluwarsa, paling lama 15 menit.
+      responses:
+        '204':
+          description: Cookie `umkm.refresh` dihapus
+        '403':
+          description: Origin bukan frontend yang dikonfigurasi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /auth/token:
     post:
       operationId: issueClientToken

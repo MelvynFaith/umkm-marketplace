@@ -509,3 +509,33 @@ test('Xendit callback forwards verification token and bytes without user credent
     'content-type': 'application/json', 'x-callback-token': 'unit-only-callback-token', authorization: 'Bearer invalid', cookie: 'private=1',
   }, body })).status, 200);
 });
+
+test('session routes forward the cookie and Origin to Auth, return Set-Cookie and allow credentials only for them', async () => {
+  const h = harness();
+  const frontend = 'http://127.0.0.1:5173';
+  const refresh = await h.request('/auth/refresh', { method: 'POST', headers: { Origin: frontend, Cookie: 'umkm.refresh=garbage' } });
+  assert.equal(refresh.status, 401);
+  assert.equal(refresh.headers.get('access-control-allow-origin'), frontend);
+  assert.equal(refresh.headers.get('access-control-allow-credentials'), 'true');
+  assert.match(refresh.headers.getSetCookie().join(), /umkm\.refresh=;.*Max-Age=0/i);
+  const upstream = h.calls.at(-1)!.request;
+  assert.equal(upstream.headers.get('cookie'), 'umkm.refresh=garbage');
+  assert.equal(upstream.headers.get('origin'), frontend);
+
+  const logout = await h.request('/auth/logout', { method: 'POST', headers: { Origin: frontend } });
+  assert.equal(logout.status, 204);
+  assert.equal(logout.headers.get('access-control-allow-credentials'), 'true');
+  assert.match(logout.headers.getSetCookie().join(), /Max-Age=0/i);
+
+  // Another trusted origin gets CORS from the gateway, but Auth still refuses a cookie session from it.
+  const studio = await h.request('/auth/refresh', { method: 'POST', headers: { Origin: 'https://studio.apollographql.com', Cookie: 'umkm.refresh=garbage' } });
+  assert.equal(studio.status, 403);
+  assert.equal((await h.request('/auth/refresh', { method: 'POST', headers: { Origin: 'https://attacker.test' } })).status, 403);
+  assert.equal((await h.request('/auth/refresh')).status, 405);
+
+  const preflight = await h.request('/auth/refresh', { method: 'OPTIONS', headers: { Origin: frontend, 'Access-Control-Request-Method': 'POST' } });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+  const other = await h.request('/auth/health', { headers: { Origin: frontend } });
+  assert.equal(other.headers.get('access-control-allow-credentials'), null);
+});
