@@ -1,0 +1,190 @@
+{
+  "info": {
+    "name": "Marketplace UMKM - Payment Xendit Test Mode",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Health, lookup pembayaran sendiri, penolakan callback palsu dan replay callback invoice uji. Token tetap privat. Callback valid mengonfirmasi API Xendit dan dapat mengubah payment/outbox; gunakan hanya invoice/order uji yang dibuat Payment."
+  },
+  "variable": [
+    {
+      "key": "gateway_base_url",
+      "value": "https://umkm-gateway.bambangh31-umkm-d.workers.dev",
+      "type": "string"
+    },
+    {
+      "key": "order_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invoice_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "buyer_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "xendit_callback_token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Payment health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gateway_base_url}}/payments/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 Own payment lookup",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{buyer_token}}"
+          }
+        ],
+        "url": "{{gateway_base_url}}/payments?orderId={{order_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Reject invalid callback token",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-callback-token",
+            "value": "intentionally-invalid-test-token"
+          }
+        ],
+        "url": "{{gateway_base_url}}/webhooks/xendit",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"{{invoice_id}}\",\n  \"external_id\": \"{{order_id}}\",\n  \"status\": \"PAID\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Confirm test invoice callback",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-callback-token",
+            "value": "{{xendit_callback_token}}"
+          }
+        ],
+        "url": "{{gateway_base_url}}/webhooks/xendit",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"{{invoice_id}}\",\n  \"external_id\": \"{{order_id}}\",\n  \"status\": \"PAID\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Replay same callback",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-callback-token",
+            "value": "{{xendit_callback_token}}"
+          }
+        ],
+        "url": "{{gateway_base_url}}/webhooks/xendit",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"{{invoice_id}}\",\n  \"external_id\": \"{{order_id}}\",\n  \"status\": \"PAID\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

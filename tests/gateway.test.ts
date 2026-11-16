@@ -169,6 +169,16 @@ test('Order health mapping, CORS checkout and method allowlists work without pub
   for (const path of ['/internal/reservations', '/orders/one/refund', '/payments/one', '/webhooks/other', '/orders/one/cancel/extra']) assert.equal((await h.request(path)).status, 404);
 });
 
+test('Payment health is publicly routed to the Payment Worker health endpoint', async () => {
+  const h = harness({ PAYMENT: { fetch: async request => {
+    assert.equal(new URL(request.url).pathname, '/health');
+    return Response.json({ service: 'payment-service', status: 'ok' });
+  } } });
+  const response = await h.request('/payments/health');
+  assert.equal(response.status, 200);
+  assert.equal((await response.json() as any).service, 'payment-service');
+});
+
 test('Prepared service bindings inherit timeout and body limits', async () => {
   let calls = 0;
   const h = harness({ UPSTREAM_TIMEOUT_MS: '10', ORDER: { fetch: async () => { calls++; return new Promise(() => {}); } } });
@@ -480,4 +490,22 @@ test('real Order health binding preserves correlation and cannot enable checkout
     assert.equal((await rejected.json() as any).error.code, 'SERVICE_NOT_CONFIGURED');
   }
   assert.equal((await h.request('/internal/reservations')).status, 404);
+});
+
+
+test('Xendit callback forwards verification token and bytes without user credentials; Payment health is public', async () => {
+  const body = JSON.stringify({ id: 'invoice', external_id: 'order', status: 'PAID' });
+  const h = harness({ PAYMENT: { fetch: async request => {
+    if (new URL(request.url).pathname === '/health') return Response.json({ service: 'payment-service', status: 'ok' });
+    assert.equal(new URL(request.url).pathname, '/webhooks/xendit');
+    assert.equal(request.headers.get('x-callback-token'), 'unit-only-callback-token');
+    assert.equal(request.headers.get('authorization'), null);
+    assert.equal(request.headers.get('cookie'), null);
+    assert.equal(await request.text(), body);
+    return Response.json({ status: 'OK' });
+  } } });
+  assert.equal((await h.request('/payments/health')).status, 200);
+  assert.equal((await h.request('/webhooks/xendit', { method: 'POST', headers: {
+    'content-type': 'application/json', 'x-callback-token': 'unit-only-callback-token', authorization: 'Bearer invalid', cookie: 'private=1',
+  }, body })).status, 200);
 });

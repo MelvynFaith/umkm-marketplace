@@ -31,7 +31,10 @@ test('merged operations preserve source authentication, including public webhook
       if (name === 'auth' && path === '/') continue;
       for (const method of methods) {
         if (!item[method]) continue;
-        const actual = spec.paths[name === 'auth' && path === '/health' ? '/auth/health' : path][method];
+        let targetPath = path;
+        if (name === 'auth' && path === '/health') targetPath = '/auth/health';
+        if (name === 'payment' && path === '/health') targetPath = '/payments/health';
+        const actual = spec.paths[targetPath][method];
         const expected = (item[method].security ?? source.security ?? []).map((row: any) => Object.fromEntries(Object.entries(row).map(([key, value]) => [`${prefix}_${key}`, value])));
         assert.deepEqual(actual.security, expected, `${path} ${method}`);
         assert.equal(actual.servers, undefined);

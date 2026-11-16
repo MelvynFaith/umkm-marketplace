@@ -27,6 +27,7 @@ const checkedAt = new Date().toISOString();
 let passed = false;
 try {
   await pg.exec(await readFile(new URL('services/payment/migrations/001_payment_tables.sql', root), 'utf8'));
+  await pg.exec(await readFile(new URL('services/payment/migrations/002_xendit_invoice_expiry.sql', root), 'utf8'));
   const event = JSON.parse(await readFile(new URL('packages/events/examples/order.created.json', root), 'utf8'));
   event.occurredAt = checkedAt;
   event.data.buyerId = 'demo:payment-buyer';

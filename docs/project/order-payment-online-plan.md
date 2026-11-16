@@ -22,7 +22,11 @@ Periksa butir ini pada kode Payment sebelum deploy. Order hanya menerima event `
 | K8 | Antrean `order-events` sudah menerima `order.created` sejak 12 November tanpa consumer. Sebelum consumer Payment diaktifkan, kosongkan antrean, atau pastikan Payment tidak membuat transaksi untuk order yang sudah batal atau kedaluwarsa. | K4, K5 |
 | K9 | `GET /payments?orderId=` hanya melayani buyer pemilik order dan mengembalikan URL pembayaran. Halaman pesanan frontend menerima host checkout Xendit. | FR-PAY-02, tautan `pay` pada respons Order |
 
-### Hasil tinjauan awal, 16 November 2026
+### Tindak lanjut review, 16 November 2026
+
+Perbaikan pada branch fix/xendit-integration-readiness mencakup konfirmasi invoice API dan jumlah, lock/dedupe/outbox, penolakan invoice untuk order kedaluwarsa, penutupan invoice terminal oleh Cron dengan retry, pemulihan invoice setelah respons hilang, secret Test Mode di Worker, dukungan host checkout frontend, OpenAPI callback/health dan koleksi Postman Xendit. Tes regresi terisolasi memeriksa kontrak event langsung dengan parsePaymentEvent Order. Ini belum bukti deployment atau hasil OP-01 sampai OP-09 online. Kredensial Xendit Test Mode operator perlu tersedia secara privat sebelum deploy.
+
+### Hasil tinjauan awal, 16 November 2026 (historis; sebelum perbaikan)
 
 Tinjauan baca-saja terhadap branch `feat/order-event-integration` (commit `847364e`, belum ada PR):
 

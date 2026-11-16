@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
-import { getPool, type Env } from './lib/db.js';
+import { getPool, type Env, type DatabasePool } from './lib/db.js';
 import { validateEnvelope } from './lib/event-validator.js';
 import { handleOrderCreated, handleOrderCancelled } from './consumers/order-events.js';
 import { createMidtransClient } from './lib/midtrans-client.js';
+import { createXenditClient } from './lib/xendit-client.js';
 import { runProviderWorker } from './jobs/provider-worker.js';
 import { registerPaymentsRoute } from './routes/payments.js';
 import { registerWebhooksRoute } from './routes/webhooks.js';
@@ -11,7 +12,15 @@ import { runOutboxRelay } from './relay/outbox-relay.js';
 
 export type PaymentEnv = Env;
 
+export function createPaymentApp(dependencies: { log?: (entry: { requestId: string; method: string; path: string; status: number; durationMs: number }) => void } = {}) {
 const app = new Hono<{ Bindings: PaymentEnv }>();
+app.use('*', async (c, next) => {
+  const started = Date.now(); await next();
+  const requested = c.res.headers.get('X-Correlation-ID') || c.req.header('X-Correlation-ID');
+  const requestId = requested && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requested) ? requested : crypto.randomUUID();
+  c.header('X-Correlation-ID', requestId); c.header('Cache-Control', 'no-store');
+  (dependencies.log ?? (entry => console.log(JSON.stringify(entry))))({ requestId, method: c.req.method, path: new URL(c.req.url).pathname, status: c.res.status, durationMs: Date.now() - started });
+});
 
 app.get('/health', c =>
   c.json({
@@ -54,7 +63,9 @@ app.post('/dev/run-provider-worker', async c => {
     );
   }
 
-  const client = createMidtransClient(c.env);
+  const client = (c.env?.PAYMENT_PROVIDER === 'xendit' || c.env?.XENDIT_SECRET_KEY)
+    ? createXenditClient(c.env)
+    : createMidtransClient(c.env);
   const result = await runProviderWorker(db, client);
   return c.json(result);
 });
@@ -117,7 +128,7 @@ app.notFound(c =>
 );
 
 app.onError((err, c) => {
-  console.error('Unhandled error:', err);
+  console.error(JSON.stringify({ service: 'payment-service', code: 'INTERNAL_ERROR' }));
   const correlationId =
     c.req.header('X-Correlation-ID') ||
     c.res.headers.get('X-Correlation-ID') ||
@@ -135,6 +146,10 @@ app.onError((err, c) => {
   );
 });
 
+return app;
+}
+const app = createPaymentApp();
+
 // Worker entrypoint supporting HTTP, Cloudflare Queues, and Scheduled cron triggers
 export default {
   fetch: app.fetch,
@@ -142,6 +157,7 @@ export default {
   // Cloudflare Queues consumer handler for asynchronous order events.
   async queue(batch: MessageBatch<any>, env: PaymentEnv, ctx?: ExecutionContext): Promise<void> {
     for (const msg of batch.messages) {
+      let db: DatabasePool | null = null;
       try {
         const event = msg.body;
         const v = validateEnvelope(event);
@@ -151,7 +167,7 @@ export default {
           continue;
         }
 
-        const db = getPool(env);
+        db = getPool(env);
         if (!db) {
           console.error('DB not configured, message will retry');
           msg.retry();
@@ -172,7 +188,7 @@ export default {
       } catch (err) {
         console.error('Consumer error:', err);
         msg.retry(); // Allow Cloudflare Queues retry with exponential backoff
-      }
+      } finally { await db?.close(); }
     }
   },
 
@@ -184,7 +200,10 @@ export default {
       console.error('DB not configured, skipping provider worker');
       return;
     }
-    const client = createMidtransClient(env);
+    try {
+    const client = (env.APP_ENV === 'production' || env.PAYMENT_PROVIDER === 'xendit' || env.XENDIT_SECRET_KEY)
+      ? createXenditClient(env)
+      : createMidtransClient(env);
     const result = await runProviderWorker(db, client);
     console.log('Provider worker:', result);
 
@@ -196,5 +215,6 @@ export default {
     const queue = createCloudflareQueueAdapter(env.PAYMENT_QUEUE);
     const relayStats = await runOutboxRelay(db, queue);
     console.log('[relay] stats:', relayStats);
+    } finally { await db.close(); }
   },
 };

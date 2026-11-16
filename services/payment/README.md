@@ -1,150 +1,114 @@
 # Payment Service (ZENTA)
 
-> **Keputusan provider 15 November 2026:** Xendit Test Mode dipilih untuk menggantikan Midtrans. Kode Xendit terbaru dari Benaya belum dipush saat konfirmasi; isi README dan implementasi Midtrans di bawah masih menjadi referensi kode yang ada. Laporan invoice Xendit PENDING dari operator belum membuktikan pembayaran/callback atau integrasi deployment. Jangan memakai instruksi deployment Midtrans sebagai konfigurasi Xendit.
+Owner: Benaya Nathanael Yeroham. Integrasi baru memakai **Xendit Test Mode**.
+Kode Xendit berasal dari branch feat/order-event-integration; perbaikan review
+menambahkan konfirmasi API, penanganan expiry/cancel dan konfigurasi deployment.
+Tes lokal tidak membuktikan Payment sudah dideploy atau pembayaran online berhasil.
 
-**Status:** 205 test PASS (`npm test`). `GET /payments` dan `POST /webhooks/midtrans` berjalan
-lokal dengan PGlite untuk tes; migrasi `001_payment_tables.sql` sudah diterapkan ke database
-Payment di Neon. **Owner:** Benaya Nathanael Yeroham.
+## Kontrak dan endpoint
 
-Payment bertanggung jawab membuat transaksi Midtrans Snap dari event `order.created`, menyimpan
-status pembayaran, memverifikasi webhook Midtrans, dan menerbitkan event hasil pembayaran lewat
-transactional outbox. Order dan Payment tidak saling memanggil secara sinkron (AR-02): komunikasi
-hanya melalui event.
+- [OpenAPI](openapi.yaml), termasuk contoh request/response dan error.
+- [Rencana uji online Order/Payment](../../docs/project/order-payment-online-plan.md).
+- [Panduan Gateway](../../docs/project/payment-gateway-integration.md).
 
-## Kontrak
-
-Integrasi route `/payments` dan `/webhooks/midtrans` melalui service binding gateway dijelaskan di [panduan integrasi Payment/Gateway](../../docs/project/payment-gateway-integration.md), termasuk mode lokal dan batas signature manual dengan dummy key.
-
-- REST: [openapi.yaml](openapi.yaml) (OpenAPI 3.0.3).
-- Event masuk: `order.created`, `order.cancelled` (dari Order, lewat Cloudflare Queue).
-- Event keluar: `payment.succeeded`, `payment.failed` (`DENIED`/`CANCELLED`), `payment.expired`.
-- Skema database: [migrations/001_payment_tables.sql](migrations/001_payment_tables.sql).
-
-| Method dan path | Auth | Kebutuhan |
+| Endpoint melalui Gateway | Akses | Perilaku |
 |---|---|---|
-| `GET /payments?orderId={uuid}` | Bearer JWT, role `buyer` | FR-PAY-02, NFR-SEC-03 |
-| `POST /webhooks/midtrans` | Tanpa JWT; signature Midtrans | FR-PAY-03, NFR-SEC-05 |
+| GET /payments/health | Publik | Liveness; dipetakan ke /health Worker, bukan pemeriksaan database/provider |
+| GET /payments?orderId={uuid} | JWT buyer pemilik order | Status dan URL invoice saat READY; order orang lain 404 |
+| POST /webhooks/xendit | x-callback-token | Konfirmasi status/jumlah lewat API Xendit sebelum transaksi SQL dan outbox |
+| POST /webhooks/midtrans | Signature legacy | Dipertahankan untuk regresi lama; deployment Xendit tidak memasang secret Midtrans |
 
-Endpoint internal lain: `GET /health`, `POST /dev/run-provider-worker` dan
-`POST /dev/run-outbox-relay` (hanya aktif saat `APP_ENV=development`).
+Endpoint development /dev/run-provider-worker dan /dev/run-outbox-relay hanya
+aktif dengan APP_ENV=development. Ingress langsung Worker production ditutup.
 
-## Alur Event-Driven
+## Alur dan keandalan
 
-```text
-Order --order.created--> Queue --> consumer Payment
-                                     |  inbox dedupe (event_id)
-                                     |  INSERT payment (PENDING)
-                                     |  INSERT provider_jobs (CREATE_SNAP)
-                                     v
-                              provider worker / cron
-                                     |  POST Snap Midtrans
-                                     v
-                              payment READY + payment_url
-                                     |
-                  buyer  GET /payments  -> paymentUrl
-                                     |
-                  Midtrans  POST /webhooks/midtrans
-                                     |  verifikasi signature SHA-512
-                                     |  konfirmasi GET /v2/{order_id}/status
-                                     |  satu transaksi SQL:
-                                     |    webhook_events (dedupe)
-                                     |    update payment
-                                     |    INSERT outbox
-                                     v
-                              outbox relay --> Queue
-                                     |
-        payment.succeeded / payment.failed / payment.expired --> consumer Order
-```
+Order mengirim order.created/order.cancelled melalui order-events. Inbox membuat
+pemrosesan event idempoten; pembuatan payment dan provider job dicatat atomik.
+Cron membuat invoice di luar transaksi SQL lalu menyimpan provider_ref dan URL.
+Nama job CREATE_SNAP dipertahankan untuk kompatibilitas skema database; pada
+client Xendit job tersebut membuat invoice, bukan memanggil Midtrans.
 
-Detail penting:
+- Order yang sudah kedaluwarsa tidak mendapat invoice baru. Invoice duration
+  tidak diperpanjang menjadi minimum 60 detik; ada cadangan waktu untuk timeout API.
+- Saat respons pembuatan invoice hilang, retry mencari invoice lewat external_id
+  sebelum mencoba POST lagi. Job RUNNING yang ditinggalkan lebih dari dua menit
+  dapat diproses ulang dengan jalur pemulihan tersebut.
+- Callback diautentikasi sebelum GET invoice. Invoice ID, external_id, currency,
+  amount dan paid_amount diverifikasi. Body callback bukan sumber kebenaran.
+- Lock payment, dedupe dan outbox mencegah event sukses ganda. Event payment.*
+  mengikuti schema v1 yang diterima Order. HTTP 200 dikirim setelah SQL COMMIT;
+  provider/database yang sementara tidak tersedia menghasilkan 503.
+- Cancel/expiry menutup invoice melalui API Xendit. Kegagalan ditangani ulang oleh
+  job EXPIRE_INVOICE yang persisten sampai penutupan berhasil. Invoice yang dibuat bersamaan dengan cancel tetap
+  dicatat agar tidak kehilangan pekerjaan penutupan. Penutupan bersifat eventual;
+  masih ada jeda sampai Cron berikutnya.
+- Pembayaran yang terlambat atau jumlahnya berbeda menandai requires_reconciliation
+  tanpa mengirim payment.succeeded. Refund otomatis berada di luar lingkup.
 
-- `order.cancelled` yang tiba lebih dulu disimpan sebagai tombstone di `cancelled_orders`;
-  `order.created` berikutnya untuk order yang sama dilewati (ADR-0006).
-- Status webhook tidak dipercaya. Service memakai `transaction_status` dari Midtrans Status API
-  sebagai sumber kebenaran, lalu memakai `transaction_id` + status itu sebagai kunci deduplikasi.
-- `2xx` hanya dikembalikan setelah COMMIT. Payment yang belum ada atau kegagalan konfirmasi
-  dijawab `503` supaya Midtrans mengirim ulang notifikasi.
-- Settlement yang datang setelah payment `CANCELLED` tidak mengubah status; payment ditandai
-  `requires_reconciliation = TRUE`.
-- Outbox ditulis dalam transaksi yang sama dengan perubahan status, lalu di-relay ke
-  Cloudflare Queue oleh cron (`runOutboxRelay`).
+Order menerima hasil payment.succeeded/payment.failed/payment.expired lewat
+payment-events. Tidak ada panggilan bisnis sinkron Order ke Payment.
 
-## Environment Variables
+## Konfigurasi privat
 
-Nilai asli hanya ada di `services/payment/.dev.vars` (gitignored). Jangan pernah menuliskan
-nilai rahasia ke repository, issue, atau chat. Placeholder untuk C-10:
+Salin [.dev.vars.example](.dev.vars.example) ke services/payment/.dev.vars.
+Jangan commit atau membagikan file yang terisi.
 
-| Variabel | Isi |
+| Variabel | Kegunaan |
 |---|---|
-| `PAYMENT_DIRECT_DATABASE_URL` | Koneksi **direct** Neon (bukan hostname `-pooler`) untuk migrasi, wajib `?sslmode=verify-full` |
-| `PAYMENT_DATABASE_URL` | Koneksi runtime Neon (pooled) yang dipakai Worker |
-| `MIDTRANS_SERVER_KEY` | Server key Midtrans Sandbox; dipakai untuk signature dan Basic Auth Status API |
-| `MIDTRANS_CLIENT_KEY` | Client key Midtrans Sandbox untuk Snap di frontend; tidak dibaca worker |
-| `MIDTRANS_IS_PRODUCTION` | `true` hanya untuk endpoint produksi Midtrans; default sandbox |
-| `JWT_PUBLIC_JWK` | Public JWK RS256 dari Auth Service (tanpa private key) |
-| `JWT_ISSUER` | Issuer JWT, harus sama dengan Auth |
-| `JWT_AUDIENCE` | Audience JWT, harus sama dengan Auth |
-| `PAYMENT_QUEUE` | Binding Cloudflare Queue untuk consumer event dan outbox relay, diatur di `wrangler.jsonc` |
-| `APP_ENV` | `development` atau `test`; `test` membuat client Midtrans memakai mock |
+| PAYMENT_PROVIDER | xendit pada deployment baru |
+| XENDIT_TEST_MODE | true; deployment menolak mode lain |
+| XENDIT_SECRET_KEY | Secret API Test Mode berawalan xnd_development_; simpan sebagai Worker secret |
+| XENDIT_CALLBACK_TOKEN | Token callback privat dashboard Xendit; Worker secret terpisah dari API key |
+| PAYMENT_DATABASE_URL | Koneksi runtime pooled, sslmode=verify-full, database terpisah |
+| PAYMENT_DATABASE_NAME | Nama database yang diizinkan untuk deployment |
+| PAYMENT_DIRECT_DATABASE_URL | Koneksi direct khusus migrasi; tidak di-upload ke Worker |
+| JWT_PUBLIC_JWK, JWT_ISSUER, JWT_AUDIENCE | Public key dan identitas issuer/audience dari Auth |
+| PAYMENT_QUEUE | Binding ke payment-events; diatur Wrangler, bukan teks secret |
+| APP_ENV | production pada rilis; test hanya untuk database/provider terisolasi |
 
-Contoh isi (placeholder, bukan nilai asli):
+Tidak ada fallback mock pada client Xendit production yang kehilangan key.
+Unit test menginjeksi client palsu dan PGlite; key produksi tidak digunakan.
 
-```dotenv
-PAYMENT_DIRECT_DATABASE_URL=postgresql://USER:PASSWORD@HOST/DB?sslmode=verify-full
-PAYMENT_DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DB?sslmode=verify-full
-MIDTRANS_SERVER_KEY=REPLACE_ME_SERVER_KEY
-MIDTRANS_CLIENT_KEY=REPLACE_ME_CLIENT_KEY
-MIDTRANS_IS_PRODUCTION=false
-JWT_PUBLIC_JWK='{"kty":"RSA","n":"...","e":"AQAB","kid":"...","alg":"RS256","use":"sig"}'
-JWT_ISSUER=http://127.0.0.1:3001
-JWT_AUDIENCE=umkm-api
-APP_ENV=development
-```
+## Menjalankan dan menguji
 
-## Menjalankan dan Menguji
+Jalankan npm run dev:session09 -- --payment untuk menghubungkan Gateway dan Payment
+lokal. Isi konfigurasi privat bila memakai database/provider nyata. Untuk tes
+terisolasi, jalankan npm test, npm run typecheck dan npm run test:frontend.
+Koleksi [Postman Xendit](../../postman/payment-xendit.postman_collection.json)
+membutuhkan ID invoice/order uji yang memang dibuat Payment untuk skenario callback.
 
-1. Salin [.dev.vars.example](.dev.vars.example) menjadi `services/payment/.dev.vars`, lalu isi
-   kredensial Neon dan Midtrans Sandbox. JWT disalin dari `services/auth/.dev.vars`.
-2. Jalankan `npm run dev:payment` (port `3004`, Worker `umkm-payment`).
-3. Tes otomatis tidak memerlukan Neon maupun Midtrans:
-   `npm test` menjalankan seluruh suite (205 tes), termasuk 17 tes webhook dengan PGlite dan
-   mock Status API.
-4. Typecheck: `npx tsc --noEmit`.
+## Migrasi database
 
-## Database dan Migrasi
+Gunakan npm run db:payment:status untuk memeriksa skema, dan
+npm run db:payment:migrate -- --apply hanya bila migrasi memang perlu diterapkan.
+Runner memakai koneksi direct, memeriksa checksum migrasi dan tidak memakai
+koneksi runtime pooled. Migrasi 002_xendit_invoice_expiry.sql wajib diterapkan
+sebelum Worker baru berjalan; migrasi ini menambahkan job EXPIRE_INVOICE tanpa
+mengubah migrasi 001.
 
-Payment memakai database Neon terpisah (database-per-service, NFR-SEC-06).
+## Deployment Test Mode di Cloudflare
 
-```powershell
-npm run db:payment:status
-npm run db:payment:migrate -- --apply
-```
+1. Gunakan konfigurasi operator yang berlaku di .local/cloudflare-production/:
+   state.json, auth.secrets.json, catalog.secrets.json dan order.secrets.json.
+2. Isi konfigurasi privat Payment dengan key/callback token Xendit Test Mode,
+   XENDIT_TEST_MODE=true dan koneksi database Payment yang terisolasi.
+3. Verifikasi dan terapkan migrasi 002 sesuai bagian migrasi di atas.
+   Pastikan empat Queue tersedia pada akun Cloudflare yang sama. Antrean lama
+   tidak perlu dihapus: payment kedaluwarsa/cancel tidak membuat invoice baru.
+4. Jalankan npm run deploy:payment:prepare, npm run deploy:payment:validate,
+   lalu npm run deploy:payment. Validasi memeriksa database secara read-only,
+   izin role, isolasi database, Test Mode dan secret yang bukan placeholder.
+5. Pasang binding PAYMENT di Gateway, deploy Gateway dan frontend dari revisi
+   yang memuat Xendit. Jangan memakai konfigurasi development untuk menimpa production.
+6. Pada dashboard Xendit Test Mode, arahkan callback invoice ke
+   <https://umkm-gateway.bambangh31-umkm-d.workers.dev/webhooks/xendit>.
+   Aktifkan callback expiry bila diperlukan untuk skenario provider.
+7. Jalankan rencana uji online, termasuk callback salah, duplikasi, cancel,
+   expiry, commit stok, ship dan complete. Catat versi dan stok sebelum/sesudah.
 
-- Migrasi memakai `PAYMENT_DIRECT_DATABASE_URL`, bukan koneksi pooled.
-- Runner menolak hostname `-pooler` dan `sslmode` selain `verify-full`.
-- Migrasi yang sudah diterapkan dilewati; isi file yang berubah ditolak dengan
-  `MIGRATION_CHECKSUM_CHANGED`.
-- Tabel utama: `payment`, `outbox`, `inbox`, `provider_jobs`, `cancelled_orders`,
-  `webhook_events`, `payment_schema_migrations`.
+Build/dry-run tidak membuat invoice, mengubah order atau mengatur callback
+dashboard. Keberhasilan deployment dan pembayaran harus diverifikasi terpisah.
 
-## Deployment Sandbox di Cloudflare
-
-Benaya menyiapkan kode Payment dan konfigurasi Midtrans; Bambang menjalankan deployment serta integrasi Gateway sesuai [pembagian tugas](../../docs/project/collaboration-plan.md).
-
-1. Gunakan mesin operator dengan `.local/cloudflare-production/` yang berisi `state.json`, `auth.secrets.json`, `catalog.secrets.json` dan `order.secrets.json` dari deployment yang berlaku.
-2. Isi `PAYMENT_DATABASE_URL` pooled, `PAYMENT_DATABASE_NAME`, `MIDTRANS_SERVER_KEY` Sandbox asli dan `MIDTRANS_IS_PRODUCTION=false` di `services/payment/.dev.vars`. Simpan konfigurasi ini secara privat.
-3. Pastikan queue `order-events`, `order-events-dlq`, `payment-events` dan `payment-events-dlq` tersedia pada akun Cloudflare yang sama.
-4. Jalankan `npm run deploy:payment:prepare`, `npm run deploy:payment:validate`, kemudian `npm run deploy:payment`.
-5. Ikuti [pemasangan binding PAYMENT](../../docs/project/payment-gateway-integration.md#pemasangan-production), lalu uji transaksi Sandbox, webhook dan perubahan Order menjadi PAID.
-
-Setiap perintah membaca ulang konfigurasi dan memeriksa koneksi database secara read-only sebelum menulis berkas deployment. Pemeriksaan menolak key kosong/placeholder/production, koneksi non-pooled atau TLS yang salah, database bersama Auth/Catalog/Order, role administratif dan grant tabel yang kurang. Konfigurasi memakai public key serta issuer Auth production, `APP_ENV=production`, endpoint Midtrans Sandbox, Queue/Cron dan ingress internal. Perintah tidak mengirim transaksi Midtrans saat validasi; bentuk key yang lolos tetap memerlukan pengujian provider Sandbox.
-
-## Catatan Keamanan
-
-- Jangan menampilkan atau meng-commit isi `.dev.vars`, server key, atau signature.
-- Envelope error selalu `{ error: { code, message, correlationId } }`; pesan tidak memuat
-  kredensial.
-- Webhook tanpa JWT tetap aman karena signature diverifikasi dengan server key dan status
-  dikonfirmasi ulang ke Midtrans.
-- `requires_reconciliation` menandai payment yang perlu ditangani manual; jangan mengubah
-  statusnya secara sepihak.
+API yang digunakan: [Xendit Invoice](https://github.com/xendit/xendit-node/blob/master/docs/Invoice.md)
+dan [panduan webhook](https://docs.xendit.co/docs/handling-webhooks/).

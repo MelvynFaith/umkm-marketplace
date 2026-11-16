@@ -36,7 +36,7 @@ class GatewayError extends Error {
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 const requestLimit = 64 * 1024;
 const responseLimit = 1024 * 1024;
-const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlation-id', 'idempotency-key'];
+const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlation-id', 'idempotency-key', 'x-callback-token'];
 
 function routeFor(path: string): Route | undefined {
   const auth: Record<string, string[]> = {
@@ -54,6 +54,7 @@ function routeFor(path: string): Route | undefined {
   if (path === '/graphql') return { name: '/graphql', service: 'CATALOG', path, methods: ['GET', 'POST'] };
   if (path === '/catalog/health') return { name: path, service: 'CATALOG', path: '/health', methods: ['GET'] };
   if (path === '/orders/health') return { name: path, service: 'ORDER', path: '/health', methods: ['GET'] };
+  if (path === '/payments/health') return { name: path, service: 'PAYMENT', path: '/health', methods: ['GET'] };
   if (path === '/orders') return { name: path, service: 'ORDER', path, methods: ['GET', 'POST'], roles: { GET: ['buyer', 'seller'], POST: ['buyer'] } };
   const order = /^\/orders\/([A-Za-z0-9_-]{1,100})(?:\/(cancel|ship|complete))?$/.exec(path);
   if (order) {
@@ -61,9 +62,9 @@ function routeFor(path: string): Route | undefined {
     return { name: action ? `/orders/:id/${action}` : '/orders/:id', service: 'ORDER', path,
       methods: action ? ['POST'] : ['GET'], roles: action ? { POST: action === 'ship' ? ['seller'] : ['buyer'] } : { GET: ['buyer', 'seller'] } };
   }
-  if (path === '/payments/health') return { name: path, service: 'PAYMENT', path: '/health', methods: ['GET'] };
   if (path === '/payments') return { name: path, service: 'PAYMENT', path, methods: ['GET'], roles: { GET: ['buyer'] } };
   if (path === '/webhooks/midtrans') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
+  if (path === '/webhooks/xendit') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
   if (/^\/partner\/products\/[A-Za-z0-9_-]{1,100}\/stock$/.test(path)) {
     return { name: '/partner/products/:id/stock', service: 'CATALOG', path, methods: ['PATCH'], partner: true };
   }
@@ -246,7 +247,8 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
       if (!decision.allowed) { c.header('Retry-After', String(decision.retryAfter)); throw new GatewayError(429, 'RATE_LIMITED', 'Terlalu banyak permintaan; coba lagi nanti'); }
     }
     if (path === '/') return c.json({ service: 'gateway', stage: 'sesi-09', endpoints: {
-      health: '/health', auth: '/auth/health', catalog: '/catalog/health', login: '/auth/login', jwks: '/.well-known/jwks.json', graphql: '/graphql',
+      health: '/health', auth: '/auth/health', catalog: '/catalog/health', order: '/orders/health', payment: '/payments/health',
+      login: '/auth/login', jwks: '/.well-known/jwks.json', graphql: '/graphql',
     }, services: { orderConfigured: Boolean(c.env.ORDER), paymentConfigured: Boolean(c.env.PAYMENT) },
     message: 'Auth dan Catalog tersedia. Route Order/Payment disiapkan; binding tidak membuktikan kesiapan service atau queue.' });
     const binding = path === '/orders/health' ? (c.env.ORDER_HEALTH ?? c.env.ORDER) : c.env[route!.service];
@@ -256,8 +258,9 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     if (c.req.header('Content-Encoding') && c.req.header('Content-Encoding') !== 'identity') throw new GatewayError(415, 'ENCODING_NOT_SUPPORTED', 'Body terkompresi tidak didukung');
     const body = await boundedBody(c.req.raw.body, requestLimit);
     const headers = new Headers();
-    for (const name of ['accept', 'accept-language', 'content-type', 'authorization', 'origin']) {
+    for (const name of ['accept', 'accept-language', 'content-type', 'authorization', 'origin', 'x-callback-token']) {
       if (route!.webhook && name === 'authorization') continue;
+      if (name === 'x-callback-token' && path !== '/webhooks/xendit') continue;
       const value = c.req.header(name);
       if (value !== undefined) headers.set(name, value);
     }

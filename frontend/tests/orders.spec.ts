@@ -210,7 +210,8 @@ test("cart rejects unavailable stock, handles deleted products and corrupt stora
   await expect(page.getByText("Keranjang masih kosong.")).toBeVisible();
 });
 
-test("payment fallback is usable when popups are blocked and rejects other hosts", async ({ page }) => {
+test("payment fallback accepts Xendit Test Mode and rejects other hosts", async ({ page }) => {
+  payment = { status: "READY", paymentUrl: "https://checkout-staging.xendit.co/web/test-invoice" };
   await login(page, "buyer");
   await page.goto("/#/produk/p-1");
   await page.getByRole("button", { name: "Beli sekarang" }).click();

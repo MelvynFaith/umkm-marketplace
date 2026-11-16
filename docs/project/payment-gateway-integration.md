@@ -1,5 +1,9 @@
 # Integrasi Payment melalui Gateway
 
+## Implementasi Xendit yang direview, 16 November 2026
+
+Kode Xendit dari Benaya sudah tersedia di branch feat/order-event-integration. Perbaikan integrasi mencakup callback /webhooks/xendit yang mengonfirmasi status/jumlah lewat API, invoice expiry/cancel, frontend checkout Xendit, OpenAPI dan konfigurasi deploy Test Mode. GET /payments/health dipetakan ke /health Worker. Gunakan [README Payment](../../services/payment/README.md) dan [rencana uji online](order-payment-online-plan.md) untuk jalur baru. Tes/dokumen Midtrans di bawah menjadi regresi historis; tidak membuktikan deployment Xendit.
+
 ## Route dan binding
 
 Gateway sudah menyediakan kedua route berikut. Binding lokal `PAYMENT -> umkm-payment` mengikuti nama Worker di `services/payment/wrangler.jsonc` dan commit Payment `96d1319`.
@@ -68,7 +72,7 @@ npm run deploy:payment:validate
 npm run deploy:payment
 ```
 
-Perintah tersebut memeriksa key, isolasi dan izin database pada setiap pemanggilan. Placeholder ditolak dengan `MIDTRANS_SANDBOX_KEY_REQUIRED` sebelum berkas deployment ditulis. Mode runtime production dan `MIDTRANS_IS_PRODUCTION=false` memakai provider Sandbox. Rincian prasyarat ada di [README Payment](../../services/payment/README.md#deployment-sandbox-di-cloudflare).
+Perintah tersebut memeriksa key, isolasi dan izin database pada setiap pemanggilan. Placeholder ditolak dengan `XENDIT_TEST_KEY_REQUIRED` sebelum berkas deployment ditulis. Mode runtime production dan `XENDIT_TEST_MODE=true` memakai provider Sandbox. Rincian prasyarat ada di [README Payment](../../services/payment/README.md#deployment-sandbox-di-cloudflare).
 
 Setelah Worker aktif dan nama dikonfirmasi, operator dapat memakai generator yang sudah ada:
 

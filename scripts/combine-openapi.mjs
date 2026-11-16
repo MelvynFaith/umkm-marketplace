@@ -6,7 +6,7 @@ export function combineOpenApi(sources, gatewayUrl) {
     openapi: '3.0.3',
     info: {
       title: 'Marketplace UMKM - Auth, Order dan Payment', version: '1.0.0',
-      description: 'Kontrak REST gabungan. Ketersediaan kontrak tidak membuktikan layanan sudah aktif. Pembayaran memerlukan deployment Payment dan konfigurasi Midtrans Sandbox.',
+      description: 'Kontrak REST gabungan. Ketersediaan kontrak tidak membuktikan layanan sudah aktif. Pembayaran memerlukan deployment Payment dan konfigurasi Xendit Test Mode.',
     },
     servers: gatewayUrl ? [{ url: gatewayUrl, description: 'API Gateway' }] : sources[0].spec.servers,
     tags: [], paths: {}, components: {},
@@ -39,7 +39,9 @@ export function combineOpenApi(sources, gatewayUrl) {
     }
     for (const [originalPath, item] of Object.entries(spec.paths)) {
       if (gatewayUrl && name === 'auth' && originalPath === '/') continue;
-      const path = gatewayUrl && name === 'auth' && originalPath === '/health' ? '/auth/health' : originalPath;
+      let path = originalPath;
+      if (name === 'auth' && originalPath === '/health') path = gatewayUrl ? '/auth/health' : '/health';
+      else if (name === 'payment' && originalPath === '/health') path = '/payments/health';
       if (result.paths[path]) throw new Error(`Duplicate API path: ${path}`);
       for (const method of methods) {
         if (!item[method]) continue;

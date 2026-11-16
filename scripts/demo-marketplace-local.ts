@@ -35,6 +35,7 @@ let passed = false;
 try {
   await orderDb.exec(await readFile(new URL('services/order/migrations/001_orders.sql', root), 'utf8'));
   await paymentDb.exec(await readFile(new URL('services/payment/migrations/001_payment_tables.sql', root), 'utf8'));
+  await paymentDb.exec(await readFile(new URL('services/payment/migrations/002_xendit_invoice_expiry.sql', root), 'utf8'));
   const database: Database = {
     query: (sql, values) => orderDb.query<any>(sql, values), close: async () => {},
     transaction: work => orderDb.transaction(tx => work({ query: (sql, values) => tx.query<any>(sql, values) })),
