@@ -39,7 +39,9 @@ export function combineOpenApi(sources, gatewayUrl) {
     }
     for (const [originalPath, item] of Object.entries(spec.paths)) {
       if (gatewayUrl && name === 'auth' && originalPath === '/') continue;
-      const path = gatewayUrl && name === 'auth' && originalPath === '/health' ? '/auth/health' : originalPath;
+      let path = originalPath;
+      if (name === 'auth' && originalPath === '/health') path = gatewayUrl ? '/auth/health' : '/health';
+      else if (name === 'payment' && originalPath === '/health') path = '/payments/health';
       if (result.paths[path]) throw new Error(`Duplicate API path: ${path}`);
       for (const method of methods) {
         if (!item[method]) continue;
