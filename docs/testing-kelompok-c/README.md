@@ -50,3 +50,22 @@ Butir berikut dibutuhkan saat eksekusi pengujian (sesi 12 dan sesudahnya), bukan
 - [ ] Spesifikasi OpenAPI dan skema GraphQL atau file `.proto`
 - [ ] Daftar environment variable dan akun uji
 - [ ] Lokasi pelaporan bug (repository atau issue tracker)
+
+### Agenda pertemuan serah terima
+
+Bawa daftar ini ke pertemuan sesi 12 dan catat jawabannya secara tertulis:
+
+1. Konfirmasi tertulis ringkasan wawancara dan daftar requirement REQ-01 sampai REQ-17.
+2. Jawaban K-01 sampai K-23 (Lampiran B Test Plan). Jawaban ini menjadi dasar versi 1.7 test case.
+3. Butir checklist di atas, ditambah versi atau commit saat code freeze, konfigurasi limit, TTL dan mode antrean, serta cara reset data uji.
+4. Akses ke issue tracker untuk ketiga penguji dan koordinator.
+5. Akses baca ke repository dan informasi stack bahasa serta framework tiap service. Informasi ini dibutuhkan untuk white-box pada kode asli dan untuk menentukan alat unit test dan UI test.
+6. Jendela waktu pengujian, termasuk sesi malam untuk EC-CL-05 dan EC-UI-04 serta jadwal khusus performa, reliability dan rate limit ([rencana eksekusi](jadwal-eksekusi.md)).
+7. Akses log gateway dan broker, atau bukti terisolasi, untuk MQ-01, MQ-02 dan kasus round-robin.
+8. Kesepakatan bahwa Kelompok C memberi tahu lebih dahulu sebelum deployment atau perubahan konfigurasi selama periode pengujian.
+
+## Laporan Akhir
+
+- [Templat Test Summary Report](laporan-akhir/test-summary-report.md) untuk sesi 14, dengan metrik eksekusi, defect dan kelayakan sistem.
+- [hitung-metrik.mjs](laporan-akhir/hitung-metrik.mjs) menghitung tabel metrik dari daftar test case dan log defect. Jalankan `node docs/testing-kelompok-c/laporan-akhir/hitung-metrik.mjs` dari root repository.
+- [Draf bagian Metode Pengujian](laporan-akhir/bagian-metode-pengujian.md) untuk laporan jurnal yang ditulis bersama Kelompok C.

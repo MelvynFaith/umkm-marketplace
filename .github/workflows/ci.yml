@@ -46,7 +46,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+      # White-box: statement, branch and function coverage of service code, with minimum thresholds.
+      - run: npm run test:coverage
       - name: Verify isolated Order and Payment flow through Gateway
         run: npm run demo:marketplace:local
       - run: npm run check:workers
