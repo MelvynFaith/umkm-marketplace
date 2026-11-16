@@ -44,6 +44,7 @@ Semua path relatif terhadap URL gateway. Kontrak lengkap: [OpenAPI Auth](service
 | `GET /health`, `/auth/health`, `/catalog/health`, `/orders/health` | Publik | Health gateway dan service |
 | `GET /.well-known/jwks.json` | Publik | Public key untuk memverifikasi JWT |
 | `GET /auth/login` lalu `GET /auth/callback` | Publik | Login Google (Authorization Code + PKCE), menerbitkan JWT aplikasi |
+| `POST /auth/refresh`, `POST /auth/logout` | Frontend (cookie sesi HttpOnly) | Memperbarui access token setelah reload atau mendekati kedaluwarsa, dan menghapus sesi |
 | `POST /auth/token` | Client layanan terdaftar | Client Credentials untuk panggilan antar service |
 | `GET /auth/me` | Login | Profil akun sendiri |
 | `POST /seller-applications`, `GET /seller-applications/me` | Buyer | Mengajukan diri menjadi seller dan melihat status pengajuan |
@@ -67,7 +68,7 @@ Semua path relatif terhadap URL gateway. Kontrak lengkap: [OpenAPI Auth](service
 
 ### Pemantauan
 
-Workflow [Uptime](.github/workflows/uptime.yml) menjalankan `node scripts/check-production.mjs` setiap dua jam: health gateway dan service, JWKS, query GraphQL, penolakan Order tanpa token, dan halaman frontend. Run yang gagal menjadi tanda gangguan. Skrip yang sama dapat dijalankan lokal tanpa secret.
+Workflow [Uptime](.github/workflows/uptime.yml) menjalankan `node scripts/check-production.mjs` setiap dua jam: health gateway dan service, JWKS, query GraphQL, penolakan Order tanpa token, penolakan webhook Xendit tanpa callback token, dan halaman frontend. Run yang gagal menjadi tanda gangguan. Skrip yang sama dapat dijalankan lokal tanpa secret.
 
 ## Struktur Repository
 

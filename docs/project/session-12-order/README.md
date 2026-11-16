@@ -158,6 +158,18 @@ Jangan menjalankan uji beban terhadap Gateway production tanpa koordinasi. Batas
 - Order yang ditandai `requiresReconciliation` (pembayaran terlambat) ditangani pemilik Order dan Payment; laporkan ID order-nya.
 - Order tidak dihapus dari database; riwayat tetap ada untuk penelusuran.
 
+Script `scripts/tester-data.mjs` menyiapkan dan mengembalikan data uji lewat gateway production. Token adalah access token login Google milik penguji sendiri, diisi lewat environment dan tidak dicetak.
+
+```bash
+SELLER_TOKEN=... node scripts/tester-data.mjs seed
+BUYER_TOKEN=... SELLER_TOKEN=... node scripts/tester-data.mjs reset
+```
+
+- `seed` membuat produk "Produk Uji Kelompok E" (CLOTHING, Rp15.000) di toko seller dengan `onHand` 10. Jika produk sudah ada, `onHand` dikembalikan ke 10. Nama dan stok dapat diubah dengan `TEST_PRODUCT_NAME` dan `TEST_PRODUCT_STOCK`.
+- `reset` membatalkan semua order `PENDING_PAYMENT` milik buyer sehingga reservasinya lepas, lalu menjalankan `seed` jika `SELLER_TOKEN` diisi.
+- Seller harus sudah disetujui admin dan memiliki toko. Order yang sudah `PAID` tidak dapat dibatalkan dan tidak diubah oleh script ini.
+- Script memberi jeda 600 ms antar-request agar tidak terkena rate limit gateway.
+
 ## Hasil run online 2026-11-14
 
 Koleksi Order dijalankan dengan Newman terhadap Gateway production pada 2026-11-14 pukul 22.41 sampai 22.42 WIB, dengan jeda 600 ms antar-request. Token berasal dari login Google asli: Buyer A dan Buyer B berbeda akun, ditambah seller pemilik toko uji. Token tidak disimpan.

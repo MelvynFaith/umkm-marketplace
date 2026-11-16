@@ -30,6 +30,7 @@ Untuk gateway saja ketika dua service sudah aktif: `npm run dev:gateway`. Mode i
 | GET | `/catalog/health` | Catalog `/health` |
 | GET | `/auth/login`, `/auth/callback` | Auth; cookie/redirect tetap utuh |
 | POST | `/auth/token` | Client credentials pada Auth |
+| POST | `/auth/refresh`, `/auth/logout` | Sesi browser pada Auth; gateway meneruskan `Cookie` dan `Origin` serta mengizinkan CORS dengan credentials hanya untuk dua route ini |
 | GET | `/.well-known/jwks.json` | Public JWKS pada Auth |
 | GET | `/graphql` | Panduan Catalog |
 | POST | `/graphql` | Query/mutation Catalog |

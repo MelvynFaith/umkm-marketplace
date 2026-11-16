@@ -295,7 +295,7 @@ test('API docs publish actual local-service OpenAPI and SDL contracts', async ({
   expect(response.status()).toBe(200);
   const contract = await response.json();
   expect(contract.openapi).toBe('3.0.3');
-  expect(Object.keys(contract.paths).filter(path => !path.startsWith('/orders') && !path.startsWith('/payments') && !path.startsWith('/webhooks/')).sort()).toEqual(['/auth/reactivation-requests', '/admin/reactivation-requests', '/admin/reactivation-requests/{requestId}/approve', '/admin/reactivation-requests/{requestId}/reject', '/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
+  expect(Object.keys(contract.paths).filter(path => !path.startsWith('/orders') && !path.startsWith('/payments') && !path.startsWith('/webhooks/')).sort()).toEqual(['/auth/reactivation-requests', '/admin/reactivation-requests', '/admin/reactivation-requests/{requestId}/approve', '/admin/reactivation-requests/{requestId}/reject', '/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate', '/auth/refresh', '/auth/logout'].sort());
   expect(contract.paths['/orders'].post).toBeDefined();
   expect(contract.paths['/payments'].get).toBeDefined();
   expect(contract.paths['/webhooks/midtrans'].post.security).toEqual([]);
@@ -558,4 +558,29 @@ test('catalog pagination shows ten products and preserves filters and sorting', 
   await expect(navigation).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '.local/catalog-pagination-mobile.png', fullPage: true });
+});
+
+test("a reload restores the session from the refresh cookie and logout removes it", async ({ page }) => {
+  // The cookie is HttpOnly, so the page never sees it: the mock stands in for Auth reading it. Real cookie handling is in auth.test.ts.
+  let cookie = false;
+  let logouts = 0;
+  const cors = { "access-control-allow-origin": "http://127.0.0.1:5173", "access-control-allow-credentials": "true" };
+  await page.route("http://127.0.0.1:3001/auth/refresh", async (route) => {
+    if (!cookie) return route.fulfill({ status: 204, headers: cors });
+    const access = await issueToken({ sub: "demo:seller-d", role: "seller", scope: "read:catalog write:catalog" }, env);
+    await route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ access_token: access, token_type: "Bearer", expires_in: 900 }) });
+  });
+  await page.route("http://127.0.0.1:3001/auth/logout", (route) => { logouts++; cookie = false; return route.fulfill({ status: 204, headers: cors }); });
+  await login(page, "seller");
+  cookie = true;
+  await page.goto("/#/seller");
+  await page.reload();
+  await expect(page.getByLabel("Menu akun", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Masuk untuk mengelola toko" })).toHaveCount(0);
+  expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 });
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("button", { name: "Keluar" }).click();
+  await expect.poll(() => logouts).toBe(1);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Masuk untuk mengelola toko" })).toBeVisible();
 });
