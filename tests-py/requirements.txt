@@ -1,0 +1,4 @@
+# Versions checked on 2026-11-16. CI installs exactly these.
+pytest==9.2.0
+requests==2.34.2
+selenium==4.52.0
