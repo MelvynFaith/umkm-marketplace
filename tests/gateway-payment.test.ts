@@ -77,3 +77,20 @@ test('Gateway and actual Payment handlers preserve buyer ownership, webhook sign
   assert.equal(Number((await pg.query<{ n: number }>('SELECT count(*) AS n FROM webhook_events')).rows[0].n), 1);
   assert.equal((await call('/dev/run-provider-worker', { method: 'POST' })).status, 404);
 });
+
+test('NFR-OBS-01/03: /payments/health reaches Payment /health anonymously and reports a missing binding', async () => {
+  const paths: string[] = [];
+  const env: GatewayEnv = { APP_ENV: 'test', JWT_ISSUER: authEnv.JWT_ISSUER, JWT_AUDIENCE: authEnv.JWT_AUDIENCE,
+    AUTH: { fetch: async () => new Response(null, { status: 404 }) }, CATALOG: { fetch: async () => new Response(null, { status: 404 }) },
+    PAYMENT: { fetch: async r => { paths.push(new URL(r.url).pathname); return Response.json({ service: 'payment', status: 'ok' }); } },
+    RATE_LIMITER: {} as DurableObjectNamespace };
+  const gateway = createGatewayApp({ consume: async () => ({ allowed: true, retryAfter: 10 }), log: () => {} });
+  const health = await gateway.request('https://gateway.test/payments/health', undefined, env);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { service: 'payment', status: 'ok' });
+  assert.deepEqual(paths, ['/health']);
+  assert.equal((await gateway.request('https://gateway.test/payments/health', { method: 'POST' }, env)).status, 405);
+  const unbound = await gateway.request('https://gateway.test/payments/health', undefined, { ...env, PAYMENT: undefined });
+  assert.equal(unbound.status, 503);
+  assert.equal((await unbound.json() as any).error.code, 'SERVICE_NOT_CONFIGURED');
+});
