@@ -2,8 +2,8 @@
 
 - **Penulis:** Efraim Melvyn Rafelino Lahai (owner Order, [paket kerja](../project/collaboration-plan.md#paket-kerja))
 - **Mata kuliah:** Web Service, UAS kuliah (dokumen desain individual, C-11)
-- **Tanggal:** 2026-11-12
-- **Status implementasi:** checkout, pembacaan, cancel, ship, complete, event Payment dan Cron berjalan dan teruji lokal. Database Neon `umkm_order` sudah dibuat dan dimigrasikan. Worker lengkap `umkm-order` sudah dideploy pada 2026-11-12 setelah [PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54) dan terpasang di gateway production. Smoke test online dengan buyer simulasi lulus untuk daftar, detail, checkout, replay idempotency, cancel dan pengembalian stok.
+- **Tanggal:** 2026-11-12, diperbarui 2026-11-16
+- **Status implementasi:** checkout, pembacaan, cancel, ship, complete, event Payment dan Cron berjalan dan teruji lokal. Database Neon `umkm_order` sudah dibuat dan dimigrasikan. Worker lengkap `umkm-order` sudah dideploy pada 2026-11-12 setelah [PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54) dan terpasang di gateway production. Pada 2026-11-14, koleksi Postman Order, rebutan stok terakhir dan expiry oleh Cron lulus online dengan akun Google asli ([hasil](../project/session-12-order/README.md#hasil-run-online-2026-11-14)).
 
 Dokumen ini membahas tiga hal yang diminta UAS untuk satu komponen: pilihan protokol, strategi keamanan, dan trade-off arsitektur. Detail kontrak tidak disalin di sini; rujukannya ada di setiap bagian.
 
@@ -15,7 +15,7 @@ Order Service mengelola checkout, snapshot harga, dan siklus status order pada m
 |---|---|---|
 | Order, item, snapshot harga, idempotency key, outbox, inbox | Order (database `umkm_order`) | Ditulis dan dibaca langsung |
 | Produk, harga, stok, reservasi | Catalog | Diminta lewat API internal `reserve`, `commit`, `release` |
-| Pembayaran dan transaksi Midtrans | Payment | Hanya diketahui lewat event `payment.*` |
+| Pembayaran dan transaksi di provider pembayaran | Payment | Hanya diketahui lewat event `payment.*` |
 | Identitas pengguna dan role | Auth | Dibaca dari JWT yang diverifikasi Order sendiri |
 
 Batas ini mengikuti kepemilikan data per service ([ADR-0002](../architecture/adr/0002-database-neon.md)). Order tidak pernah membaca tabel service lain, dan service lain tidak membaca tabel Order.
@@ -73,7 +73,7 @@ Topik Kelompok D mewajibkan order terpisah dari pembayaran ([ADR-0004](../archit
 - Payment menerbitkan `payment.succeeded`, `payment.failed` dan `payment.expired` ke `payment-events`.
 - Skema event ada di `packages/events` dan [katalog event](../architecture/events.md).
 
-Alasannya: Midtrans adalah pihak eksternal yang lambat dan dapat gagal. Dengan event, checkout tetap berhasil walaupun Payment atau Midtrans sedang terganggu, karena intent pembayaran tersimpan di outbox dan dikirim saat jalur pulih.
+Alasannya: provider pembayaran adalah pihak eksternal yang lambat dan dapat gagal. Kelompok memilih Xendit Test Mode pada 15 November 2026 menggantikan Midtrans ([status integrasi](../project/payment-gateway-integration.md)); keputusan ini tidak mengubah Order. Dengan event, checkout tetap berhasil walaupun Payment atau provider sedang terganggu, karena intent pembayaran tersimpan di outbox dan dikirim saat jalur pulih.
 
 ## 3. Siklus Status
 
@@ -111,7 +111,7 @@ Desain ini mengikuti [ADR-0006](../architecture/adr/0006-checkout-and-event-reli
 | Pembayaran tiba setelah stok dilepas | Order ditandai `requiresReconciliation`, tidak dipenuhi diam-diam | ADR-0006 |
 | Event gagal diproses | `retry()` untuk gangguan sementara (5 kali, jeda 30 detik), lalu DLQ `payment-events-dlq`. Event yang bentuknya salah dicatat tanpa isi lalu `ack()` | NFR-REL-02 |
 
-Batas waktu: pembeli punya 15 menit (`expiresAt`). Catalog masih menerima `commit` sampai `commitDeadline` = `expiresAt` + 10 menit, karena webhook dan event dapat tiba setelah pembeli membayar di menit terakhir. Midtrans sudah menutup pembayaran pada `expiresAt`, sehingga masa tenggang tidak membuka pembayaran baru.
+Batas waktu: pembeli punya 15 menit (`expiresAt`). Catalog masih menerima `commit` sampai `commitDeadline` = `expiresAt` + 10 menit, karena webhook dan event dapat tiba setelah pembeli membayar di menit terakhir. Payment harus membuat transaksi provider yang kedaluwarsa pada `expiresAt`, sehingga masa tenggang tidak membuka pembayaran baru. Batas ini perlu diperiksa pada implementasi Xendit sebelum uji online.
 
 ## 5. Strategi Keamanan
 
@@ -136,7 +136,7 @@ Temuan saat menyiapkan database: role yang dibuat lewat Console, CLI atau API Ne
 
 | Keputusan | Yang didapat | Yang dikorbankan | Alasan menerima |
 |---|---|---|---|
-| Event, bukan panggilan langsung ke Payment | Checkout tidak bergantung pada Payment dan Midtrans | Status order eventual consistent; ada jeda beberapa detik setelah bayar. Perlu outbox, inbox, DLQ dan penanganan urutan event | Diwajibkan topik; kegagalan pembayaran tidak boleh menghentikan penjualan |
+| Event, bukan panggilan langsung ke Payment | Checkout tidak bergantung pada Payment dan provider pembayaran | Status order eventual consistent; ada jeda beberapa detik setelah bayar. Perlu outbox, inbox, DLQ dan penanganan urutan event | Diwajibkan topik; kegagalan pembayaran tidak boleh menghentikan penjualan |
 | Reservasi sinkron ke Catalog | Tidak ada oversell; pembeli langsung tahu stok habis | Checkout ikut gagal (`503`) jika Catalog tidak tersedia | Oversell lebih merugikan UMKM daripada checkout yang harus diulang |
 | HTTP lewat service binding, bukan gRPC | Satu toolchain HTTP/JSON, kontrak OpenAPI internal, tidak lewat internet publik | Tidak ada tipe biner dan streaming gRPC | Hanya satu panggilan internal; Workers tidak menjalankan server gRPC |
 | Order memverifikasi JWT sendiri | Pertahanan berlapis jika gateway salah konfigurasi | Verifikasi dilakukan dua kali per request | Biaya verifikasi RS256 kecil dibanding risiko BOLA |
@@ -161,8 +161,8 @@ Sistem kami diuji Kelompok E melalui URL deployment dan akun uji. Skenario yang 
 ## 8. Batasan dan Pekerjaan Lanjutan
 
 - Smoke test online memakai buyer simulasi. Bambang mengonfirmasi alur buyer asli berhasil, tetapi bukti screenshot belum dilampirkan. Koleksi Postman Order belum dijalankan terhadap deployment dengan akun uji.
-- Alur bayar penuh (Midtrans Sandbox sampai `PAID`) menunggu deployment Payment.
-- Refund otomatis untuk pembayaran terlambat di luar lingkup; ditangani operator di Sandbox.
+- Alur bayar penuh (Xendit Test Mode sampai `PAID`) menunggu kode Xendit dan deployment Payment.
+- Refund otomatis untuk pembayaran terlambat di luar lingkup; ditangani operator di dashboard provider (Test Mode).
 - mTLS antar service tidak didemonstrasikan (NFR-SEC-09). Service binding sudah tidak melewati internet publik, dan Client Credentials memberi identitas service di lapisan aplikasi.
 
 ## Referensi

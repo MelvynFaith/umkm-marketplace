@@ -2,7 +2,7 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.14 (draf untuk review kelompok)
+**Versi dokumen:** 0.15 (draf untuk review kelompok)
 **Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
@@ -492,7 +492,7 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | Q-09 | Terjawab: siklus reservasi, outbox/inbox dan rekonsiliasi pembayaran terlambat ditetapkan pada [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) (Accepted 2026-10-30) | Implementasi checkout/event |
 | Q-10 | Finalisasi nilai rate limit, query budget, TTL reservasi dan profil uji performa dalam [kriteria penerimaan](acceptance-criteria.md) | Uji integrasi/performa |
 | Q-11 | Review route/akses gateway, callback, counter kuota, timeout, cache JWKS dan penutupan ingress service internal pada [rincian sesi 09](sesi-09-gateway.md) | Sebelum deployment terpadu |
-| Q-12 | Persetujuan onboarding seller dan penyelesaian order ([ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md)) | Implementasi Auth dan Order tahap berikutnya |
+| Q-12 | Terjawab: onboarding seller dan penyelesaian order ditetapkan pada [ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md) (Accepted 2026-11-14) | Implementasi Auth dan Order |
 | Q-13 | Akun Cloudflare, client Google OAuth, dan secret production milik kelompok, bukan akun pribadi satu anggota; cara berbagi akses tanpa mengirim secret lewat chat | Sebelum code freeze sesi 12 |
 
 ## 13. Risiko
@@ -526,3 +526,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-13 | 0.12 | FR-ORD-01 dan FR-UI-03/04 mencatat kelengkapan frontend keranjang dan checkout. Pengujian pembayaran memakai simulasi; transaksi Midtrans online belum terverifikasi. Status kesepakatan tidak berubah |
 | 2026-11-14 | 0.13 | Menyelaraskan NFR-REL-04 dengan implementasi commit stok pada FR-CAT-06; membedakan kode/tes lokal dari bukti pembayaran online yang belum tersedia. Prioritas dan status kesepakatan tidak berubah |
 | 2026-11-14 | 0.14 | Bukti implementasi FR-ORD-02/03/04/06 diperbarui dari pengujian online dengan akun asli: koleksi Postman Order, rebutan stok terakhir dan expiry oleh Cron. Prioritas dan status kesepakatan tidak berubah |
+| 2026-11-16 | 0.15 | Q-12 terjawab setelah ADR-0009 diterima. Prioritas dan status kesepakatan kebutuhan tidak berubah |

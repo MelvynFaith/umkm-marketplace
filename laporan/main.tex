@@ -231,8 +231,8 @@ Rancangan lengkap tetap mencakup Order, Payment dan Cloudflare Queues.
 Gambar~\ref{fig:target} membedakan komponen tersedia dari pekerjaan lanjutan.
 Order meminta reservasi ke Catalog; Order dan Payment berkomunikasi lewat event.
 Keputusan checkout mengikuti ADR-0006, sedangkan onboarding seller dan
-penyelesaian order pada ADR-0009 masih usulan; pembaruan implementasi tidak
-mengubah status keputusan tersebut. Mode database Auth sudah dipublikasikan:
+penyelesaian order mengikuti ADR-0009 yang diterima kelompok pada
+14 November. Mode database Auth sudah dipublikasikan:
 role/status tersimpan persisten dan pengajuan seller ditinjau admin. Registry
 JSON lama tidak menjadi fallback ketika penyimpanan Auth gagal.
 
