@@ -3,7 +3,11 @@ import { getPool, withTransaction, type Env, type Queryable } from '../lib/db.js
 import { buildPaymentEvent, writeOutboxEvent } from '../lib/outbox.js';
 import { verifySignature } from '../lib/midtrans-signature.js';
 import { confirmStatus, type ConfirmStatusResult } from '../lib/midtrans-status.js';
-import { verifyCallbackToken } from '../lib/xendit-client.js';
+import {
+  createXenditClient,
+  verifyCallbackToken,
+  type XenditClient,
+} from '../lib/xendit-client.js';
 
 interface PaymentDatabase {
   database: Queryable;
@@ -16,6 +20,7 @@ interface PaymentRow {
   status: 'PENDING' | 'READY' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
   amount: number | string;
   currency: string;
+  provider_ref: string | null;
 }
 
 interface MidtransNotification {
@@ -34,9 +39,10 @@ interface TransitionResult {
 
 interface WebhookOutcome extends TransitionResult {
   duplicate: boolean;
+  amountMismatch?: boolean;
 }
 
-type ErrorStatus = 400 | 401 | 503;
+type ErrorStatus = 400 | 401 | 409 | 503;
 type DatabaseFactory = (env: Env) => PaymentDatabase | null;
 
 export interface WebhooksRouteOptions {
@@ -45,6 +51,7 @@ export interface WebhooksRouteOptions {
     serverKey: string,
     isProduction: boolean
   ) => Promise<ConfirmStatusResult>;
+  xenditClient?: (env: Env) => XenditClient;
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,7 +148,10 @@ async function applyTransition(
 
   // Funds captured after the order was cancelled: keep the cancellation and
   // flag the payment for manual reconciliation instead of silently reverting.
-  if (payment.status === 'CANCELLED' && settledStatuses.has(providerStatus)) {
+  if (
+    ['CANCELLED', 'EXPIRED', 'FAILED'].includes(payment.status) &&
+    settledStatuses.has(providerStatus)
+  ) {
     await tx.query(
       'UPDATE payment SET requires_reconciliation = TRUE, updated_at = NOW() WHERE id = $1',
       [payment.id]
@@ -337,14 +347,69 @@ export function registerWebhooksRoute(
     }
 
     const externalId = typeof payload.external_id === 'string' ? payload.external_id : undefined;
-    const rawStatus = typeof payload.status === 'string' ? payload.status.toUpperCase() : undefined;
+    const callbackStatus = typeof payload.status === 'string' ? payload.status.toUpperCase() : undefined;
     const invoiceId = typeof payload.id === 'string' ? payload.id : undefined;
 
-    if (!externalId || !rawStatus || !invoiceId) {
+    if (
+      !externalId ||
+      !uuidPattern.test(externalId) ||
+      !callbackStatus ||
+      !invoiceId ||
+      invoiceId.length > 200
+    ) {
       return fail(400, 'INVALID_PAYLOAD', 'Field id, external_id, dan status wajib diisi');
     }
 
-    const eventId = `xendit:${invoiceId}:${rawStatus}`;
+    const secretKey = c.env?.XENDIT_SECRET_KEY;
+    if (!secretKey) {
+      return fail(503, 'XENDIT_NOT_CONFIGURED', 'Xendit API key tidak terkonfigurasi');
+    }
+
+    let client: XenditClient;
+    try {
+      client = options.xenditClient?.(c.env) ?? createXenditClient(c.env);
+    } catch {
+      return fail(503, 'XENDIT_NOT_CONFIGURED', 'Xendit API key tidak terkonfigurasi');
+    }
+    let invoiceResult;
+    try {
+      invoiceResult = await client.getInvoiceStatus(invoiceId);
+    } catch {
+      console.error(JSON.stringify({
+        service: 'payment-service',
+        requestId: correlationId,
+        action: 'confirm-xendit-invoice',
+        outcome: 'retry',
+      }));
+      return fail(503, 'XENDIT_STATUS_CHECK_FAILED', 'Gagal mengonfirmasi status invoice ke Xendit');
+    }
+    if (!invoiceResult.ok) {
+      console.error(JSON.stringify({
+        service: 'payment-service',
+        requestId: correlationId,
+        action: 'confirm-xendit-invoice',
+        outcome: 'retry',
+      }));
+      return fail(503, 'XENDIT_STATUS_CHECK_FAILED', 'Gagal mengonfirmasi status invoice ke Xendit');
+    }
+    const confirmed = invoiceResult.snapshot;
+    if (
+      confirmed.id !== invoiceId ||
+      confirmed.externalId !== externalId ||
+      (typeof payload.amount === 'number' && payload.amount !== confirmed.amount) ||
+      (typeof payload.amount === 'string' && Number(payload.amount) !== confirmed.amount)
+    ) {
+      console.warn(JSON.stringify({
+        service: 'payment-service',
+        requestId: correlationId,
+        action: 'confirm-xendit-invoice',
+        outcome: 'invoice-mismatch',
+      }));
+      return fail(409, 'INVOICE_MISMATCH', 'Data invoice callback tidak cocok dengan invoice Xendit');
+    }
+
+    const rawStatus = confirmed.status.toUpperCase();
+    const eventId = `xendit:${confirmed.id}:${rawStatus}`;
     if (eventId.length > 255) {
       return fail(400, 'INVALID_PAYLOAD', 'Event ID terlalu panjang');
     }
@@ -358,32 +423,50 @@ export function registerWebhooksRoute(
       const outcome = await withTransaction(
         connection.database,
         async (tx): Promise<WebhookOutcome> => {
+          const paymentRes = await tx.query(
+            `SELECT id, order_id, status, amount, currency, provider_ref
+             FROM payment
+             WHERE order_id = $1`,
+            [confirmed.externalId]
+          );
+          const payment = paymentRes.rows[0] as PaymentRow | undefined;
+
+          if (!payment) {
+            throw new PaymentNotFoundError();
+          }
+
+          if (
+            Number(payment.amount) !== confirmed.amount ||
+            (payment.provider_ref !== null && payment.provider_ref !== confirmed.id)
+          ) {
+            const requiresReconciliation = rawStatus === 'PAID' || rawStatus === 'SETTLED';
+            if (requiresReconciliation) {
+              await tx.query(
+                'UPDATE payment SET requires_reconciliation = TRUE, updated_at = NOW() WHERE id = $1',
+                [payment.id]
+              );
+            }
+            return {
+              duplicate: false,
+              paymentStatus: payment.status,
+              requiresReconciliation,
+              amountMismatch: true,
+            };
+          }
+
           const inserted = await tx.query(
             `INSERT INTO webhook_events (event_id, transaction_id, transaction_status)
              VALUES ($1, $2, $3)
              ON CONFLICT (event_id) DO NOTHING
              RETURNING event_id`,
-            [eventId, invoiceId, rawStatus]
+            [eventId, confirmed.id, rawStatus]
           );
-
           if (inserted.rows.length === 0) {
             return {
               duplicate: true,
               paymentStatus: 'UNCHANGED',
               requiresReconciliation: false,
             };
-          }
-
-          const paymentRes = await tx.query(
-            `SELECT id, order_id, status, amount, currency
-             FROM payment
-             WHERE order_id = $1`,
-            [externalId]
-          );
-          const payment = paymentRes.rows[0] as PaymentRow | undefined;
-
-          if (!payment) {
-            throw new PaymentNotFoundError();
           }
 
           // Map Xendit status to payment transition
@@ -418,18 +501,31 @@ export function registerWebhooksRoute(
             return { duplicate: false, paymentStatus: payment.status, requiresReconciliation: false };
           }
 
-          // Late payment handling ADR-0006: if already cancelled but buyer paid
-          if (payment.status === 'CANCELLED' && (rawStatus === 'PAID' || rawStatus === 'SETTLED')) {
+          // A paid invoice after any terminal failure/cancellation needs manual reconciliation.
+          if (
+            ['CANCELLED', 'EXPIRED', 'FAILED'].includes(payment.status) &&
+            (rawStatus === 'PAID' || rawStatus === 'SETTLED')
+          ) {
             await tx.query(
               'UPDATE payment SET requires_reconciliation = TRUE, updated_at = NOW() WHERE id = $1',
               [payment.id]
             );
-            return { duplicate: false, paymentStatus: 'CANCELLED', requiresReconciliation: true };
+            return { duplicate: false, paymentStatus: payment.status, requiresReconciliation: true };
           }
 
           return { duplicate: false, paymentStatus: payment.status, requiresReconciliation: false };
         }
       );
+
+      if (outcome.amountMismatch) {
+        console.warn(JSON.stringify({
+          service: 'payment-service',
+          requestId: correlationId,
+          action: 'confirm-xendit-invoice',
+          outcome: 'payment-record-mismatch',
+        }));
+        return fail(409, 'INVOICE_MISMATCH', 'Jumlah atau referensi invoice tidak cocok dengan pembayaran');
+      }
 
       return c.json(
         {

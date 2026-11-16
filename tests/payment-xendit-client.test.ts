@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   RealXenditClient,
   MockXenditClient,
+  createXenditClient,
   verifyCallbackToken,
 } from '../services/payment/src/lib/xendit-client.js';
 
@@ -56,6 +57,58 @@ test('RealXenditClient.createInvoice sends Basic auth and expected payload', asy
   assert.equal(payload.amount, 50000);
 });
 
+test('RealXenditClient uses the remaining expiry duration without a 60-second minimum', async () => {
+  let payload: Record<string, unknown> | undefined;
+  const fetchImpl = (async (_input: any, init: any) => {
+    payload = JSON.parse(String(init.body));
+    return Response.json({
+      id: 'inv-short-lived',
+      invoice_url: 'https://checkout.xendit.co/v2/inv_short-lived',
+    });
+  }) as unknown as typeof fetch;
+  const client = new RealXenditClient('xnd_development_dummykey', { fetchImpl });
+  const result = await client.createInvoice({
+    orderId: 'order-short-lived',
+    amount: 50000,
+    expiresAt: new Date(Date.now() + 30000),
+    buyerId: 'buyer-001',
+  });
+  assert.equal(result.ok, true);
+  assert.ok(Number(payload?.invoice_duration) >= 1);
+  assert.ok(Number(payload?.invoice_duration) < 60);
+});
+
+test('RealXenditClient does not create invoices whose expiry has passed', async () => {
+  let calls = 0;
+  const fetchImpl = (async () => {
+    calls++;
+    return Response.json({});
+  }) as unknown as typeof fetch;
+  const client = new RealXenditClient('xnd_development_dummykey', { fetchImpl });
+  const result = await client.createInvoice({
+    orderId: 'expired-order',
+    amount: 50000,
+    expiresAt: new Date(Date.now() - 1000),
+    buyerId: 'buyer-001',
+  });
+  assert.deepEqual(result, { ok: false, permanent: true, error: 'INVOICE_ALREADY_EXPIRED' });
+  assert.equal(calls, 0);
+});
+
+test('RealXenditClient expires an invoice through the Xendit invoice endpoint', async () => {
+  let request: { url: string; method: string | undefined } | undefined;
+  const fetchImpl = (async (input: any, init: any) => {
+    request = { url: String(input), method: init.method };
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof fetch;
+  const client = new RealXenditClient('xnd_development_dummykey', { fetchImpl });
+  assert.deepEqual(await client.expireInvoice('invoice/123'), { ok: true });
+  assert.deepEqual(request, {
+    url: 'https://api.xendit.co/v2/invoices/invoice%2F123/expire!',
+    method: 'POST',
+  });
+});
+
 test('RealXenditClient.getInvoiceStatus queries invoice by id', async () => {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   const fetchImpl = (async (input: any, init: any) => {
@@ -98,4 +151,11 @@ test('MockXenditClient returns simulated success and records calls', async () =>
     assert.match(result.invoiceUrl, /^https:\/\/mock\.xendit\.co\/v2\/inv\//);
   }
   assert.equal(mock.calls.length, 1);
+});
+
+test('createXenditClient fails closed outside tests when the key is missing', () => {
+  assert.throws(() => createXenditClient({ APP_ENV: 'production' }), {
+    message: 'XENDIT_SECRET_KEY_REQUIRED',
+  });
+  assert.ok(createXenditClient({ APP_ENV: 'test' }) instanceof MockXenditClient);
 });
