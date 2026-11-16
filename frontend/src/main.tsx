@@ -1,4 +1,6 @@
+import { ReactivationForm } from "./reactivation";
 import {
+  Fragment,
   StrictMode,
   useEffect,
   useRef,
@@ -295,8 +297,8 @@ function Catalog({
   const { products, loading, error, reload } = useProducts();
   const [category, setCategory] = useState(initialCategory),
     [sort, setSort] = useState("default"),
-    [visible, setVisible] = useState(10);
-  useEffect(() => setVisible(10), [category, sort, search]);
+    [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [category, sort, search]);
   const filtered = products.filter(
     (p) =>
       (category === "ALL" || p.category === category) &&
@@ -308,6 +310,15 @@ function Catalog({
     filtered.sort((a, b) =>
       sort === "price-asc" ? a.price - b.price : b.price - a.price,
     );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * 10;
+  const pageNumbers = Array.from({ length: pageCount }, (_, index) => index + 1)
+    .filter(number => number === 1 || number === pageCount || Math.abs(number - currentPage) <= 1);
+  function changePage(number: number) {
+    setPage(number);
+    document.getElementById("produk")?.scrollIntoView({ block: "start" });
+  }
   return (
     <>
       <HeroCarousel selectCategory={value => { setCategory(value); clearSearch(); }} />
@@ -394,24 +405,29 @@ function Catalog({
         ) : (
           <>
             <div className="product-grid">
-              {filtered.slice(0, visible).map((p) => (
+              {filtered.slice(start, start + 10).map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
             </div>
-            {visible < filtered.length && (
-              <div className="load-more">
-                <button
-                  className="button outline"
-                  onClick={() => setVisible((x) => x + 10)}
-                >
-                  Muat Lebih Banyak <Icon name="arrow" size={16} />
-                </button>
-                <p>
-                  Menampilkan {Math.min(visible, filtered.length)} dari{" "}
-                  {filtered.length} produk
-                </p>
-              </div>
-            )}
+            <div className="catalog-pagination">
+              {pageCount > 1 && (
+                <nav aria-label="Halaman katalog">
+                  <button type="button" aria-label="Halaman sebelumnya" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>
+                    <Icon name="back" size={18} />
+                  </button>
+                  {pageNumbers.map((number, index) => (
+                    <Fragment key={number}>
+                      {index > 0 && number - pageNumbers[index - 1] > 1 && <span aria-hidden="true">…</span>}
+                      <button type="button" aria-label={`Halaman ${number}`} aria-current={currentPage === number ? "page" : undefined} onClick={() => changePage(number)}>{number}</button>
+                    </Fragment>
+                  ))}
+                  <button type="button" aria-label="Halaman berikutnya" disabled={currentPage === pageCount} onClick={() => changePage(currentPage + 1)}>
+                    <Icon name="arrow" size={18} />
+                  </button>
+                </nav>
+              )}
+              <p aria-live="polite">Menampilkan {start + 1}–{Math.min(start + 10, filtered.length)} dari {filtered.length} produk</p>
+            </div>
           </>
         )}
       </section>
@@ -532,6 +548,12 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
 }
 
 function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; register?: boolean }) {
+  const notification = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = notification.current;
+    if (auth.error && dialog && !dialog.open) dialog.showModal();
+    else if (!auth.error && dialog?.open) dialog.close();
+  }, [auth.error]);
   return (
     <section className="login-layout">
       <div className="login-intro">
@@ -555,6 +577,16 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
         </span>
         <h2>{register ? "Daftar akun" : "Selamat datang kembali"}</h2>
         <p>{register ? "Mulai jelajahi produk lokal dengan akun Google-mu." : "Masuk ke ZENTA dengan akun Google."}</p>
+        <dialog ref={notification} className="login-notification" aria-labelledby="login-notification-title" aria-describedby="login-notification-description" onCancel={auth.clearError}>
+          <div className="login-notification-content">
+            <span className="login-notification-symbol" aria-hidden="true"><Icon name="close" size={28} /></span>
+            <h2 id="login-notification-title">{auth.error === "Akun Anda sedang ditangguhkan. Hubungi admin." ? "Akun ditangguhkan" : "Login belum berhasil"}</h2>
+            <p id="login-notification-description">{auth.error === "Akun Anda sedang ditangguhkan. Hubungi admin." ? "Ajukan aktivasi kembali agar admin dapat meninjau akunmu." : auth.error}</p>
+
+
+          </div>
+          {auth.reactivationToken ? <ReactivationForm ticket={auth.reactivationToken} onClose={auth.clearError} /> : <button type="button" className="login-notification-ok" onClick={auth.clearError} autoFocus>OK</button>}
+        </dialog>
         {auth.session ? (
           <>
             <Notice>
@@ -1146,7 +1178,7 @@ function App() {
         </nav>
       </div>
       <main className="container main-content" id="main-content" tabIndex={-1}>
-        {auth.error && (
+        {auth.error && !authPage && (
           <div className="auth-error">
             <Notice danger>{auth.error}</Notice>
             <button

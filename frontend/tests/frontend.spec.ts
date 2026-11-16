@@ -217,7 +217,7 @@ test('blocked popup reports a useful error without logging in', async ({ page })
   await page.addInitScript(() => { window.open = () => null; });
   await page.goto('/#/masuk');
   await page.getByRole('button', { name: 'Lanjutkan dengan Google' }).click();
-  await expect(page.getByRole('alert')).toContainText('Izinkan pop-up');
+  await expect(page.getByRole('dialog', { name: 'Login belum berhasil' })).toContainText('Izinkan pop-up');
   await expect(page.getByRole('button', { name: 'Keluar' })).toHaveCount(0);
 });
 
@@ -245,7 +245,7 @@ test('API docs publish actual local-service OpenAPI and SDL contracts', async ({
   expect(response.status()).toBe(200);
   const contract = await response.json();
   expect(contract.openapi).toBe('3.0.3');
-  expect(Object.keys(contract.paths).sort()).toEqual(['/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
+  expect(Object.keys(contract.paths).sort()).toEqual(['/auth/reactivation-requests', '/admin/reactivation-requests', '/admin/reactivation-requests/{requestId}/approve', '/admin/reactivation-requests/{requestId}/reject', '/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate'].sort());
   expect(contract.servers).toHaveLength(1);
   expect(contract.servers[0].url).toBe('http://127.0.0.1:3001');
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');
@@ -456,4 +456,53 @@ test('profile failure can be retried without showing stale identity', async ({ p
   await page.route('http://127.0.0.1:3001/auth/me', route => route.fulfill({ json: { id: 'demo:buyer', displayName: 'Pulih', email: 'recovered@example.test', role: 'buyer', status: 'ACTIVE' } }));
   await page.getByRole('button', { name: 'Muat ulang profil' }).click();
   await expect(page.locator('.profile-fields')).toContainText('recovered@example.test');
+});
+
+test('catalog pagination shows ten products and preserves filters and sorting', async ({ page }) => {
+  const products = Array.from({ length: 25 }, (_, index) => ({
+    id: `paging-${index + 1}`, name: `Produk ${String(index + 1).padStart(2, '0')}`,
+    category: index < 15 ? 'FOOD' : 'CLOTHING', price: (index + 1) * 1000,
+    currency: 'IDR', onHand: 10, reserved: 0, available: 10,
+    shop: { id: 'paging-shop', name: 'Toko Uji' }, size: 'L', expiryDate: '2027-12-31',
+  }));
+  await page.route('**/api/catalog/graphql', route => route.fulfill({ json: {
+    data: { products: { nodes: products, pageInfo: { hasNextPage: false, endCursor: null } } },
+  } }));
+  await page.goto('/');
+  const cards = page.locator('.product-card');
+  const navigation = page.getByRole('navigation', { name: 'Halaman katalog' });
+  await expect(cards).toHaveCount(10);
+  await expect(cards.first()).toContainText('Produk 01');
+  await expect(navigation.getByLabel('Halaman sebelumnya', { exact: true })).toBeDisabled();
+  await navigation.getByLabel('Halaman 2', { exact: true }).click();
+  await expect(cards).toHaveCount(10);
+  await expect(cards.first()).toContainText('Produk 11');
+  await expect(navigation.getByLabel('Halaman 2', { exact: true })).toHaveAttribute('aria-current', 'page');
+  await navigation.getByLabel('Halaman berikutnya', { exact: true }).click();
+  await expect(cards).toHaveCount(5);
+  await expect(cards.first()).toContainText('Produk 21');
+  await expect(navigation.getByLabel('Halaman berikutnya', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Makanan', exact: true }).click();
+  await expect(cards).toHaveCount(10);
+  await expect(cards.first()).toContainText('Produk 01');
+  await navigation.getByLabel('Halaman 2', { exact: true }).click();
+  await expect(cards).toHaveCount(5);
+  await expect(cards.first()).toContainText('Produk 11');
+  await page.getByRole('combobox', { name: 'Urutkan' }).selectOption('price-desc');
+  await expect(cards.first()).toContainText('Produk 15');
+  await navigation.getByLabel('Halaman 2', { exact: true }).click();
+  await expect(cards.first()).toContainText('Produk 05');
+  await page.getByRole('textbox', { name: 'Cari produk atau nama toko' }).fill('Produk 01');
+  await page.getByRole('button', { name: 'Cari', exact: true }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('Produk 01');
+  await expect(navigation).toHaveCount(0);
+  await page.getByRole('button', { name: 'Semua Produk' }).click();
+  await page.getByRole('textbox', { name: 'Cari produk atau nama toko' }).fill('');
+  await page.getByRole('button', { name: 'Cari', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(cards).toHaveCount(10);
+  await expect(navigation).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: '.local/catalog-pagination-mobile.png', fullPage: true });
 });

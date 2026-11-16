@@ -49,7 +49,9 @@ async function main() {
         const sql = await readFile(`${directory}/${name}`, 'utf8');
         const hash = createHash('sha256').update(sql).digest('hex');
         const old = (await client.query('SELECT sha256 FROM auth_schema_migrations WHERE name=$1', [name])).rows[0];
-        if (old && old.sha256 !== hash) throw new Error('MIGRATION_CHECKSUM_CHANGED');
+        // Accept the same SQL checked out with LF or CRLF; preserve the recorded checksum.
+        const equivalentHashes = [hash, ...[sql.replace(/\r\n/g, '\n'), sql.replace(/\r?\n/g, '\r\n')].map(text => createHash('sha256').update(text).digest('hex'))];
+        if (old && !equivalentHashes.includes(old.sha256)) throw new Error('MIGRATION_CHECKSUM_CHANGED');
         if (!old) { await client.query(sql); await client.query('INSERT INTO auth_schema_migrations(name,sha256) VALUES($1,$2)', [name, hash]); }
       }
     } else {

@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Marketplace UMKM - Auth Service
-  version: 0.2.0
-  description: Login Google OIDC, JWT RS256, client credentials dan onboarding lokal. Onboarding memerlukan AUTH_STORAGE=postgres serta migrasi Auth; deployment online lama belum diperbarui.
+  version: 0.3.0
+  description: Login Google OIDC, JWT RS256, client credentials, onboarding seller dan permohonan aktivasi akun. Penyimpanan akun memerlukan AUTH_STORAGE=postgres serta migrasi Auth.
 servers:
   - url: http://127.0.0.1:3001
     description: Auth lokal langsung; build dokumentasi gateway memetakan health dan server online
@@ -553,6 +553,147 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /auth/reactivation-requests:
+    post:
+      operationId: requestAccountReactivation
+      tags: [Identity]
+      summary: Ajukan aktivasi akun setelah verifikasi Google
+      description: Ticket terenkripsi berlaku 10 menit dan hanya diterbitkan setelah login Google valid untuk akun ditangguhkan. Bukan access token. Permohonan PENDING dikembalikan ulang; pengajuan baru dibatasi 24 jam setelah peninjauan. Akun tetap ditangguhkan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticket, reason]
+              properties:
+                ticket: { type: string, minLength: 1, maxLength: 4096 }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Permohonan tersimpan atau permohonan PENDING yang sama
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReactivationResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: INVALID_TICKET; login ulang dengan Google untuk memperoleh ticket baru
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/BodyTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/reactivation-requests:
+    get:
+      operationId: listAccountReactivations
+      tags: [Administration]
+      summary: Daftar permohonan aktivasi PENDING, maksimal 20 per halaman
+      description: Memerlukan manage:accounts dan admin ACTIVE di database.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: cursor
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Daftar permohonan; nextCursor null pada halaman terakhir
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, userId, reason, status, createdAt, email, displayName]
+                      properties:
+                        id: { type: string, format: uuid }
+                        userId: { type: string }
+                        reason: { type: string }
+                        status: { type: string, enum: [PENDING] }
+                        createdAt: { type: string, format: date-time }
+                        email: { type: string, format: email }
+                        displayName: { type: string }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/reactivation-requests/{requestId}/approve:
+    post:
+      operationId: approveAccountReactivation
+      tags: [Administration]
+      summary: Setujui permohonan aktivasi
+      description: Admin ACTIVE dengan manage:accounts; tidak dapat meninjau diri sendiri. Persetujuan mempertahankan ID, peran, dan kepemilikan toko. Penolakan mempertahankan penangguhan.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              maxProperties: 0
+      responses:
+        '200':
+          description: Keputusan tersimpan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReactivationResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/BodyTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/reactivation-requests/{requestId}/reject:
+    post:
+      operationId: rejectAccountReactivation
+      tags: [Administration]
+      summary: Tolak permohonan aktivasi
+      description: Admin ACTIVE dengan manage:accounts; tidak dapat meninjau diri sendiri. Persetujuan mempertahankan ID, peran, dan kepemilikan toko. Penolakan mempertahankan penangguhan.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Keputusan tersimpan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReactivationResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/BodyTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     bearerAuth:
@@ -572,6 +713,13 @@ components:
       schema: { type: string, minLength: 1, maxLength: 200 }
       description: ID internal opaque; bukan email, Google subject atau shopId
   schemas:
+    ReactivationResult:
+      type: object
+      additionalProperties: false
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
     TokenResponse:
       type: object
       required: [access_token, token_type, expires_in]
