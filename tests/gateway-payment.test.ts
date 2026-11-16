@@ -10,7 +10,6 @@ import type { AuthEnv } from '../services/auth/src/types.js';
 import { issueToken } from '../packages/security/src/index.js';
 import { registerPaymentsRoute } from '../services/payment/src/routes/payments.js';
 import { registerWebhooksRoute } from '../services/payment/src/routes/webhooks.js';
-import { computeSignature } from '../services/payment/src/lib/midtrans-signature.js';
 import type { Env } from '../services/payment/src/lib/db.js';
 
 const pg = new PGlite();
@@ -24,22 +23,25 @@ before(async () => {
     JWT_PUBLIC_JWK: JSON.stringify({ ...await exportJWK(pair.publicKey), kid: 'payment-gateway-test' }),
     JWT_PRIVATE_JWK: JSON.stringify({ ...await exportJWK(pair.privateKey), kid: 'payment-gateway-test' }),
     OAUTH_CALLBACK_URL: 'https://auth.example.test/auth/callback', SESSION_SECRET: 'isolated-payment-gateway-test-secret-32-characters' };
-  paymentEnv = { ...authEnv, MIDTRANS_SERVER_KEY: 'isolated-dummy-key', MIDTRANS_IS_PRODUCTION: 'false' };
+  paymentEnv = { ...authEnv, XENDIT_SECRET_KEY: 'isolated-dummy-key', XENDIT_CALLBACK_TOKEN: 'isolated-callback-token' };
 });
 after(() => pg.close());
 
-test('Gateway and actual Payment handlers preserve buyer ownership, webhook signature and outbox deduplication', async () => {
+test('Gateway and actual Payment handlers preserve buyer ownership, callback token and outbox deduplication', async () => {
   await pg.query(`INSERT INTO payment(order_id,buyer_id,shop_id,amount,currency,status,expires_at)
     VALUES($1,'buyer-a','shop-test',25000,'IDR','READY',now()+interval '1 hour')`, [orderId]);
   const payment = new Hono<{ Bindings: Env }>();
   const factory = () => ({ database: pg });
   registerPaymentsRoute(payment, factory);
   let confirmations = 0;
-  registerWebhooksRoute(payment, factory, { statusConfirmer: async () => {
-    confirmations++;
-    return { ok: true, snapshot: { orderId, statusCode: '200', grossAmount: '25000.00',
-      transactionId: 'gateway-test-transaction', transactionStatus: 'settlement', fraudStatus: 'accept' } };
-  } });
+  registerWebhooksRoute(payment, factory, { xenditClient: ({
+    createInvoice: async () => ({ ok: false, permanent: true, error: 'NOT_USED' }),
+    expireInvoice: async () => ({ ok: true }),
+    getInvoiceStatus: async id => {
+      confirmations++;
+      return { ok: true, status: 'PAID', externalId: orderId, snapshot: { id, externalId: orderId, status: 'PAID', amount: 25000, paidAmount: 25000, currency: 'IDR' } };
+    },
+  }) });
   const auth = createAuthApp();
   let paymentCalls = 0;
   const env: GatewayEnv = { APP_ENV: 'test', JWT_ISSUER: authEnv.JWT_ISSUER, JWT_AUDIENCE: authEnv.JWT_AUDIENCE,
@@ -58,14 +60,12 @@ test('Gateway and actual Payment handlers preserve buyer ownership, webhook sign
   assert.equal((await own.json() as any).orderId, orderId);
   assert.equal((await lookup('buyer-b')).status, 404);
   assert.equal((await call('/payments', { headers: { Authorization: `Bearer ${await jwt('buyer-a')}` } })).status, 400);
-  const signature = await computeSignature({ orderId, statusCode: '200', grossAmount: '25000.00', serverKey: paymentEnv.MIDTRANS_SERVER_KEY! });
-  const body = { order_id: orderId, status_code: '200', gross_amount: '25000.00', signature_key: signature,
-    transaction_id: 'gateway-test-transaction', transaction_status: 'settlement' };
-  const notify = (payload: object) => call('/webhooks/midtrans', { method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ignored-on-webhook' }, body: JSON.stringify(payload) });
-  const invalid = await notify({ ...body, signature_key: '0'.repeat(128) });
+  const body = { id: 'gateway-test-invoice', external_id: orderId, status: 'PAID', amount: 25000 };
+  const notify = (payload: object, token = paymentEnv.XENDIT_CALLBACK_TOKEN!) => call('/webhooks/xendit', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ignored-on-webhook', 'X-Callback-Token': token }, body: JSON.stringify(payload) });
+  const invalid = await notify(body, 'wrong-token');
   assert.equal(invalid.status, 401);
-  assert.equal((await invalid.json() as any).error.code, 'INVALID_SIGNATURE');
+  assert.equal((await invalid.json() as any).error.code, 'INVALID_CALLBACK_TOKEN');
   assert.equal(confirmations, 0);
   const valid = await notify(body);
   assert.equal(valid.status, 200);

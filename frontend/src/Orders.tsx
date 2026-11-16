@@ -5,9 +5,9 @@ import { useCart } from "./Cart";
 import type { Session } from "./auth";
 
 // Checkout pages the Payment service may return. Xendit Test Mode invoices use checkout-staging, live invoices
-// use checkout. Midtrans stays accepted until Payment drops its Midtrans client.
-const paymentHosts = ["checkout-staging.xendit.co", "checkout.xendit.co", "app.sandbox.midtrans.com", "app.midtrans.com"];
-const paymentUnavailableCodes = ["SERVICE_NOT_CONFIGURED", "PAYMENT_NOT_CONFIGURED", "XENDIT_NOT_CONFIGURED", "MIDTRANS_NOT_CONFIGURED", "UPSTREAM_UNAVAILABLE"];
+// use checkout.
+const paymentHosts = ["checkout-staging.xendit.co", "checkout.xendit.co"];
+const paymentUnavailableCodes = ["SERVICE_NOT_CONFIGURED", "PAYMENT_NOT_CONFIGURED", "XENDIT_NOT_CONFIGURED", "UPSTREAM_UNAVAILABLE"];
 
 const statusLabel: Record<Status, string> = {
   PENDING_PAYMENT: "Menunggu pembayaran", PAID: "Dibayar", SHIPPED: "Dikirim",

@@ -311,7 +311,7 @@
             "value": "content-type"
           }
         ],
-        "url": "{{gateway_base_url}}/webhooks/midtrans"
+        "url": "{{gateway_base_url}}/webhooks/xendit"
       },
       "event": [
         {

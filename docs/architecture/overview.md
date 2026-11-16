@@ -14,7 +14,7 @@ Auth dan Catalog disiapkan sebagai Worker terpisah dengan Hono dan GraphQL Yoga.
 flowchart TB
     U[Browser / Postman / partner] --> G[API Gateway - pintu HTTP publik]
     IDP[Google OIDC] <-->|redirect melalui browser| U
-    M[Midtrans Sandbox] -->|webhook| G
+    M[Xendit Test Mode] -->|callback| G
     subgraph INTERNAL[Service dan penyimpanan internal]
         A[Auth Service]
         C[Catalog GraphQL]
@@ -57,7 +57,7 @@ Pada arsitektur akhir, public JWKS Auth tersedia untuk verifikasi JWT gateway da
 | Auth Service | REST | Login OAuth2/OIDC, penerbitan JWT, JWKS, token Client Credentials, pengajuan seller dan administrasi pengguna ([ADR-0009](adr/0009-seller-onboarding-and-order-completion.md)) | Pengguna, role, pengajuan seller, client |
 | Catalog Service | GraphQL | Toko, produk dengan atribut per kategori, stok, reservasi stok | Toko, produk, stok, reservasi, API key partner |
 | Order Service | REST | Order, snapshot harga, status dan orkestrasi stok, pengiriman dan penyelesaian order ([ADR-0009](adr/0009-seller-onboarding-and-order-completion.md)); keranjang tahap berikutnya | Order, item order, idempotency key, outbox/inbox |
-| Payment Service | REST + webhook | Transaksi Midtrans, payment URL, verifikasi webhook | Transaksi pembayaran, proyeksi buyerId, pekerjaan provider, outbox/inbox |
+| Payment Service | REST + webhook | Invoice Xendit, payment URL, verifikasi callback | Transaksi pembayaran, proyeksi buyerId, pekerjaan provider, outbox/inbox |
 | Frontend | HTTP | Antarmuka pembeli, seller dan admin; klien API yang sama dengan klien lain (FR-UI-*) | Tidak ada data bisnis |
 | Message broker | Event | Mengantarkan event antara Order dan Payment | Antrean event |
 | Neon Postgres | SQL over TLS | Penyimpanan data; isolasi akses per service | Tabel milik service masing-masing |
@@ -73,7 +73,7 @@ sequenceDiagram
     participant C as Catalog Service
     participant Q as Message Broker
     participant P as Payment Service
-    participant M as Midtrans Sandbox
+    participant M as Xendit Test Mode
 
     B->>G: POST /orders (JWT)
     G->>O: teruskan request
@@ -85,8 +85,8 @@ sequenceDiagram
     O-)Q: relay outbox order.created
     Q-)P: order.created
     P->>P: inbox + proyeksi payment / pekerjaan provider
-    P->>M: buat transaksi
-    M-->>P: token pembayaran
+    P->>M: buat invoice
+    M-->>P: ID dan URL invoice
     P->>P: simpan payment URL
     B->>G: GET /payments?orderId=... (JWT)
     G->>P: lookup dengan buyerId terverifikasi
@@ -111,7 +111,7 @@ Order Service tidak menunggu Payment Service. Jika Payment Service/broker mati s
 | Komponen | Protokol | Alasan singkat |
 |---|---|---|
 | Catalog | GraphQL | Data produk sangat bervariasi per kategori; konsumen browser dan partner ([ADR-0003](adr/0003-katalog-graphql.md)) |
-| Auth, Order, Payment | REST | Resource jelas dan seragam; webhook Midtrans berbasis HTTP; OpenAPI untuk penguji |
+| Auth, Order, Payment | REST | Resource jelas dan seragam; callback Xendit berbasis HTTP; OpenAPI untuk penguji |
 | Order ke Payment | Event asinkron | Diwajibkan topik; memisahkan ketersediaan kedua service ([ADR-0004](adr/0004-order-payment-event-driven.md)) |
 
 ## Konsistensi Data (Sesi 02)
@@ -119,7 +119,7 @@ Order Service tidak menunggu Payment Service. Jika Payment Service/broker mati s
 | Data | Model | Alasan |
 |---|---|---|
 | Reservasi stok saat checkout | Kuat | Mencegah oversell |
-| Status pembayaran | Kuat setelah konfirmasi Midtrans | Tidak boleh salah menandai order lunas |
+| Status pembayaran | Kuat setelah konfirmasi Xendit | Tidak boleh salah menandai order lunas |
 | Status order setelah pembayaran | Eventual | Diperbarui lewat event; jeda singkat dapat diterima |
 | Tampilan stok di katalog | Eventual | Angka sedikit tertinggal tidak merugikan; reservasi tetap divalidasi |
 

@@ -9,13 +9,12 @@ import { createAuthApp } from '../services/auth/src/index.js';
 import type { AuthEnv } from '../services/auth/src/types.js';
 import { issueToken } from '../packages/security/src/index.js';
 import { handleOrderCreated } from '../services/payment/src/consumers/order-events.js';
-import { MockMidtransClient } from '../services/payment/src/lib/midtrans-client.js';
+import { MockXenditClient } from '../services/payment/src/lib/xendit-client.js';
 import { MockQueue } from '../services/payment/src/lib/queue-adapter.js';
 import { runProviderWorker } from '../services/payment/src/jobs/provider-worker.js';
 import { runOutboxRelay } from '../services/payment/src/relay/outbox-relay.js';
 import { registerPaymentsRoute } from '../services/payment/src/routes/payments.js';
 import { registerWebhooksRoute } from '../services/payment/src/routes/webhooks.js';
-import { computeSignature } from '../services/payment/src/lib/midtrans-signature.js';
 import type { Env } from '../services/payment/src/lib/db.js';
 
 const root = new URL('../', import.meta.url);
@@ -48,27 +47,29 @@ try {
   assert.equal(await count('inbox'), 1);
   record('02 Duplicate order event creates no extra payment or job', { payments: 1, jobs: 1, inbox: 1 });
 
-  const provider = await runProviderWorker(pg, new MockMidtransClient('success'));
+  const provider = await runProviderWorker(pg, new MockXenditClient('success'));
   assert.equal(provider.succeeded, 1);
   assert.equal(await state(), 'READY');
-  record('03 Mock Snap provider -> READY', provider);
+  record('03 Mock Xendit invoice provider -> READY', provider);
 
   const pair = await generateKeyPair('RS256', { extractable: true });
   const authEnv: AuthEnv = { APP_ENV: 'test', JWT_ISSUER: 'https://demo-auth.example.test', JWT_AUDIENCE: 'umkm-api',
     JWT_PRIVATE_JWK: JSON.stringify({ ...await exportJWK(pair.privateKey), kid: 'demo-payment-key' }),
     JWT_PUBLIC_JWK: JSON.stringify({ ...await exportJWK(pair.publicKey), kid: 'demo-payment-key' }),
     SESSION_SECRET: 'isolated-demo-payment-session-secret-32-characters', OAUTH_CALLBACK_URL: 'https://demo-auth.example.test/auth/callback' };
-  const paymentEnv: Env = { ...authEnv, MIDTRANS_SERVER_KEY: 'isolated-demo-signature-key', MIDTRANS_IS_PRODUCTION: 'false' };
+  const paymentEnv: Env = { ...authEnv, XENDIT_SECRET_KEY: 'isolated-demo-secret-key', XENDIT_CALLBACK_TOKEN: 'isolated-demo-callback-token' };
   const payment = new Hono<{ Bindings: Env }>();
   const factory = () => ({ database: pg });
   registerPaymentsRoute(payment, factory);
   let confirmations = 0;
-  registerWebhooksRoute(payment, factory, { statusConfirmer: async (id, key, production) => {
-    assert.equal(id, orderId); assert.equal(key, paymentEnv.MIDTRANS_SERVER_KEY); assert.equal(production, false);
+  const xendit = new MockXenditClient('success');
+  const invoiceRef = `mock-inv-${orderId}`;
+  registerWebhooksRoute(payment, factory, { xenditClient: xendit });
+  xendit.getInvoiceStatus = async invoiceId => {
+    assert.equal(invoiceId, invoiceRef);
     confirmations++;
-    return { ok: true, snapshot: { orderId, transactionId: 'demo-midtrans-transaction', statusCode: '200',
-      grossAmount: '70000.00', transactionStatus: 'settlement', fraudStatus: 'accept' } };
-  } });
+    return { ok: true, status: 'PAID', externalId: orderId, snapshot: { id: invoiceRef, externalId: orderId, status: 'PAID', amount: 70000, paidAmount: 70000, currency: 'IDR' } };
+  };
   const auth = createAuthApp();
   const gatewayEnv: GatewayEnv = { APP_ENV: 'test', JWT_ISSUER: authEnv.JWT_ISSUER, JWT_AUDIENCE: authEnv.JWT_AUDIENCE,
     AUTH: { fetch: async r => auth.fetch(r, authEnv) }, CATALOG: { fetch: async () => new Response(null, { status: 404 }) },
@@ -89,20 +90,20 @@ try {
   const buyerHeaders = { Authorization: `Bearer ${await token(event.data.buyerId)}` };
   await call('04 Buyer reads mock payment URL through Gateway', path, 200, { headers: buyerHeaders }, body => {
     assert.equal(body.status, 'READY'); assert.equal(body.orderId, orderId); assert.equal(body.amount, 70000);
-    assert.match(body.paymentUrl, /^https:\/\/mock\.midtrans\//);
+    assert.match(body.paymentUrl, /^https:\/\/mock\.xendit\.co\//);
   });
   await call('05 Anonymous lookup denied', path, 401);
   await call('06 Other buyer cannot read this payment', path, 404, { headers: { Authorization: `Bearer ${await token('demo:other-buyer')}` } });
-  const payload = { order_id: orderId, status_code: '200', gross_amount: '70000.00', transaction_id: 'demo-midtrans-transaction',
-    transaction_status: 'settlement', signature_key: await computeSignature({ orderId, statusCode: '200', grossAmount: '70000.00', serverKey: paymentEnv.MIDTRANS_SERVER_KEY! }) };
-  const notification = (body: object): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  await call('07 Invalid webhook signature denied', '/webhooks/midtrans', 401, notification({ ...payload, signature_key: '0'.repeat(128) }), body => assert.equal(body.error.code, 'INVALID_SIGNATURE'));
+  const payload = { id: invoiceRef, external_id: orderId, status: 'PAID', amount: 70000 };
+  const notification = (body: object, token = paymentEnv.XENDIT_CALLBACK_TOKEN!): RequestInit => ({ method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Callback-Token': token }, body: JSON.stringify(body) });
+  await call('07 Invalid callback token denied', '/webhooks/xendit', 401, notification(payload, 'wrong-token'), body => assert.equal(body.error.code, 'INVALID_CALLBACK_TOKEN'));
   assert.equal(await state(), 'READY'); assert.equal(await count('outbox'), 0); assert.equal(confirmations, 0);
-  await call('08 Valid signature + mocked Status API -> SUCCEEDED', '/webhooks/midtrans', 200, notification(payload), body => {
+  await call('08 Valid callback token + mocked Invoice API -> SUCCEEDED', '/webhooks/xendit', 200, notification(payload), body => {
     assert.equal(body.paymentStatus, 'SUCCEEDED'); assert.equal(body.duplicate, false);
   });
   assert.equal(await state(), 'SUCCEEDED'); assert.equal(await count('outbox'), 1);
-  await call('09 Duplicate webhook acknowledged without extra outbox', '/webhooks/midtrans', 200, notification(payload), body => assert.equal(body.duplicate, true));
+  await call('09 Duplicate callback acknowledged without extra outbox', '/webhooks/xendit', 200, notification(payload), body => assert.equal(body.duplicate, true));
   assert.equal(await count('outbox'), 1); assert.equal(await count('webhook_events'), 1);
   await call('10 Buyer sees SUCCEEDED through Gateway', path, 200, { headers: buyerHeaders }, body => assert.equal(body.status, 'SUCCEEDED'));
 
@@ -121,7 +122,7 @@ try {
   process.exitCode = 1;
 } finally {
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-  const scope = 'In-process Web Request/Response through actual Gateway and Payment handlers; PGlite, fixture JWT, mock Snap, mock Status API and mock Queue. No socket HTTP server, Neon, Google OAuth, Cloudflare Queue delivery, Order API, or real Midtrans payment.';
+  const scope = 'In-process Web Request/Response through actual Gateway and Payment handlers; PGlite, fixture JWT, mock Xendit invoice, mock Invoice API and mock Queue. No socket HTTP server, Neon, Google OAuth, Cloudflare Queue delivery, Order API, or real Xendit payment.';
   const report = { checkedAt, revision, scope, passed, productionDataMutated: false, steps };
   await mkdir(output, { recursive: true });
   await writeFile(new URL('report.json', output), JSON.stringify(report, null, 2) + '\n');

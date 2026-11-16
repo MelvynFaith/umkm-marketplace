@@ -3,7 +3,6 @@ import { Hono } from 'hono';
 import { getPool, type Env, type DatabasePool } from './lib/db.js';
 import { validateEnvelope } from './lib/event-validator.js';
 import { handleOrderCreated, handleOrderCancelled } from './consumers/order-events.js';
-import { createMidtransClient } from './lib/midtrans-client.js';
 import { createXenditClient } from './lib/xendit-client.js';
 import { runProviderWorker } from './jobs/provider-worker.js';
 import { registerPaymentsRoute } from './routes/payments.js';
@@ -64,9 +63,7 @@ app.post('/dev/run-provider-worker', async c => {
     );
   }
 
-  const client = (c.env?.PAYMENT_PROVIDER === 'xendit' || c.env?.XENDIT_SECRET_KEY)
-    ? createXenditClient(c.env)
-    : createMidtransClient(c.env);
+  const client = createXenditClient(c.env);
   const result = await runProviderWorker(db, client);
   return c.json(result);
 });
@@ -206,9 +203,7 @@ export default {
       return;
     }
     try {
-    const client = (env.APP_ENV === 'production' || env.PAYMENT_PROVIDER === 'xendit' || env.XENDIT_SECRET_KEY)
-      ? createXenditClient(env)
-      : createMidtransClient(env);
+    const client = createXenditClient(env);
     const result = await runProviderWorker(db, client);
     console.log('Provider worker:', result);
 

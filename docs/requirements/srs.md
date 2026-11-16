@@ -23,7 +23,7 @@ Dokumen ini mendefinisikan kebutuhan sistem Marketplace UMKM Lokal yang dibangun
 
 ### 1.2 Lingkup
 
-Sistem memungkinkan seller UMKM membuka toko dan menjual produk, pembeli menelusuri katalog dan memesan produk, serta pembayaran diproses lewat Midtrans Sandbox. Partner UMKM dapat menyinkronkan stok lewat API. Sistem dibangun sebagai proyek berkualitas produksi: frontend web, API publik melalui gateway, dan deployment yang dapat diuji kelompok lain.
+Sistem memungkinkan seller UMKM membuka toko dan menjual produk, pembeli menelusuri katalog dan memesan produk, serta pembayaran diproses lewat Xendit Test Mode. Partner UMKM dapat menyinkronkan stok lewat API. Sistem dibangun sebagai proyek berkualitas produksi: frontend web, API publik melalui gateway, dan deployment yang dapat diuji kelompok lain.
 
 Di luar lingkup: integrasi kurir/logistik, refund otomatis, dan aplikasi mobile native.
 
@@ -67,7 +67,7 @@ Sistem terdiri dari empat service, satu gateway, satu broker event, dan frontend
 flowchart LR
     FE[Frontend web] --> G[API Gateway]
     PT[Partner UMKM] --> G
-    MT[Midtrans Sandbox] -->|webhook| G
+    MT[Xendit Test Mode] -->|callback| G
     G --> A[Auth - REST]
     G --> C[Catalog - GraphQL]
     G --> O[Order - REST]
@@ -88,7 +88,7 @@ flowchart LR
 | Auth | Login Google, JWT, JWKS, Client Credentials, pengguna, role, pengajuan seller | Pengguna, role, pengajuan seller, client layanan | REST |
 | Catalog | Toko, produk per kategori, stok, reservasi, API key partner | Toko, produk, reservasi, API key | GraphQL (publik), REST (partner dan internal) |
 | Order | Checkout, snapshot harga, status order, orkestrasi reservasi | Order, item, idempotency key, outbox/inbox | REST + event |
-| Payment | Transaksi Midtrans, URL pembayaran, webhook | Transaksi, proyeksi order, outbox/inbox | REST + webhook + event |
+| Payment | Invoice Xendit, URL pembayaran, callback | Transaksi, proyeksi order, outbox/inbox | REST + webhook + event |
 | Frontend | Antarmuka pembeli, seller, dan admin | Tidak ada; token disimpan di memory browser | HTTP ke gateway |
 
 ### 1.7 Glosarium
@@ -117,7 +117,7 @@ flowchart LR
 | Seller (UMKM) | Pembeli yang pengajuan seller-nya disetujui admin; mengelola toko, produk, stok, dan order masuk |
 | Partner UMKM | Aplikasi pihak ketiga (misalnya sistem kasir) yang menyinkronkan stok lewat API key |
 | Admin | Meninjau pengajuan seller, mengelola status pengguna, menerbitkan dan mencabut API key partner |
-| Midtrans Sandbox | Payment gateway eksternal; mengirim notifikasi pembayaran lewat webhook |
+| Xendit Test Mode | Penyedia pembayaran eksternal; mengirim callback invoice ke gateway |
 | Penyedia identitas | Google OpenID Connect |
 | Kelompok E (penguji) | Menguji fungsional, performa, dan keamanan sistem mulai sesi 13 |
 | Dosen | Mengakses sistem untuk penilaian, termasuk lewat Apollo Sandbox |
@@ -219,7 +219,7 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| FR-PAY-01 | Payment Service membuat transaksi di provider pembayaran (Xendit Test Mode) saat menerima event `order.created` | M | Changed | Prototipe (consumer `order.created` dan pembuatan transaksi Snap teruji lokal dengan mock Midtrans; belum dideploy) |
+| FR-PAY-01 | Payment Service membuat transaksi di provider pembayaran (Xendit Test Mode) saat menerima event `order.created` | M | Changed | Prototipe (consumer `order.created` dan pembuatan invoice Xendit teruji lokal dengan mock; Payment online (health 200) tetapi pembuatan invoice belum terbukti) |
 | FR-PAY-02 | Pembeli memperoleh token atau URL pembayaran untuk ordernya | M | Accepted | Prototipe (`GET /payments` mengembalikan `paymentUrl`; belum dideploy) |
 | FR-PAY-03 | Payment Service menerima callback provider, memverifikasi keasliannya (token callback Xendit), lalu mengonfirmasi status dan jumlah ke API provider | M | Changed | Prototipe (verifikasi `signature_key` dan konfirmasi Status API teruji lokal; belum dideploy) |
 | FR-PAY-04 | Payment Service menerbitkan event `payment.succeeded`, `payment.failed`, atau `payment.expired` | M | Accepted | Prototipe (event lewat transactional outbox teruji lokal; belum dideploy) |
@@ -247,7 +247,7 @@ Frontend adalah klien API yang sama dengan klien lain. Frontend tidak memiliki a
 | FR-UI-01 | Pengunjung menelusuri katalog dan detail produk tanpa login | M | Accepted | Ada |
 | FR-UI-02 | Pengguna login dengan Google; token disimpan di memory, bukan `localStorage` | M | Accepted | Ada |
 | FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Accepted | Ada pada frontend (pemulihan toko kosong, buat/perbarui nama toko, tambah/ubah/hapus produk dan stok, order masuk dan tandai dikirim; diuji lokal) |
-| FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman provider pembayaran, melihat status order, dan mengonfirmasi pesanan diterima | M | Changed | Ada pada frontend (keranjang per akun, checkout per toko, Snap dengan tautan cadangan, pembaruan status, batal dan konfirmasi diterima). Pembayaran Midtrans online belum terverifikasi; pengujian provider memakai simulasi |
+| FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman provider pembayaran, melihat status order, dan mengonfirmasi pesanan diterima | M | Changed | Ada pada frontend (keranjang per akun, checkout per toko, halaman invoice Xendit dengan tautan cadangan, pembaruan status, batal dan konfirmasi diterima). Pembayaran Xendit online belum terverifikasi; pengujian provider memakai simulasi |
 | FR-UI-05 | Admin meninjau pengajuan seller dan mengelola API key partner | S | Accepted | Ada (pengajuan, administrasi pengguna, issue/rotate/revoke API key; key mentah hanya tampil sekali dan tidak disimpan di browser storage) |
 | FR-UI-06 | Halaman dokumentasi API interaktif (Swagger UI dan Apollo Sandbox) | S | Accepted | Ada |
 
@@ -263,7 +263,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-SEC-02 | JWT ditandatangani RS256, masa berlaku pendek (draf: 15 menit), divalidasi di gateway dan di tiap service | M | Accepted | Ada |
 | NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Accepted | Sebagian (Auth, Catalog, Order) |
 | NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Accepted | Ada untuk Catalog (hash SHA-256, header X-API-Key, scope write:stock, terikat toko, masa berlaku maksimal 90 hari, issue/rotate/revoke admin; PARTNER_KEYS_JSON tetap fallback) |
-| NFR-SEC-05 | Callback pembayaran diproses hanya jika keasliannya terverifikasi (signature atau token callback provider) | M | Changed | Prototipe (verifikasi signature Midtrans teruji lokal di `main`; verifikasi token callback Xendit ada di branch Payment; belum dideploy) |
+| NFR-SEC-05 | Callback pembayaran diproses hanya jika keasliannya terverifikasi (signature atau token callback provider) | M | Changed | Prototipe (verifikasi `X-CALLBACK-TOKEN` dan konfirmasi status serta jumlah ke API Xendit teruji lokal; callback tanpa token ditolak `401` di production; callback asli belum teruji) |
 | NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Accepted | Sebagian (TLS ada; Order memakai database `umkm_order` dan role runtime dengan hak minimum. Catalog production `neondb` memakai `umkm_catalog_runtime`; live session `@neondatabase/serverless` teramati dengan role tersebut. Hak `CREATEDB`, `CREATEROLE`, `BYPASSRLS`, keanggotaan `neon_superuser`, dan DELETE produk tidak diberikan) |
 | NFR-SEC-07 | GraphQL dibatasi depth dan complexity; introspection tetap aktif; mutation memerlukan scope `write:catalog` | M | Accepted | Ada |
 | NFR-SEC-08 | Secret hanya disimpan di environment variable atau secret store platform | M | Accepted | Ada |
@@ -304,7 +304,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Accepted | Sebagian (Auth dan Order lengkap dengan contoh error dan tergabung pada Swagger online sejak PR #69; Catalog mendokumentasikan health, reservasi internal dan sinkronisasi partner di `internal-openapi.yaml`; kontrak Payment masih Midtrans dan perlu diganti untuk Xendit) |
+| NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Accepted | Sebagian (Auth dan Order lengkap dengan contoh error dan tergabung pada Swagger online sejak PR #69; Catalog mendokumentasikan health, reservasi internal dan sinkronisasi partner di `internal-openapi.yaml`; kontrak Payment memuat `/health`, `/payments` dan `/webhooks/xendit`; Midtrans sudah dihapus) |
 | NFR-DOC-02 | Skema GraphQL (SDL) beserta contoh query dan mutation | M | Accepted | Ada (Catalog SDL cocok dengan schema runtime; README berisi contoh query dan mutation) |
 | NFR-DOC-03 | README berisi cara akses sistem, daftar endpoint, dan cara autentikasi | M | Accepted | Ada (README root memuat akses online, daftar endpoint melalui gateway dan cara autentikasi, dengan panduan sesi 12 per service; endpoint Payment diperbarui setelah kontrak Xendit) |
 | NFR-DOC-04 | Daftar environment variable untuk penguji dengan nilai placeholder | M | Accepted | Sebagian (`.env.example` dan `.dev.vars.example` setiap service memakai placeholder; environment Postman kosong tersedia untuk penguji. Variabel Payment untuk Xendit menunggu kode Payment di `main`) |
@@ -338,7 +338,7 @@ Setiap alur melewati gateway. Kontrak endpoint ada di [kontrak integrasi](../arc
 | UC-03 | Menjadi seller | Pembeli, admin | Pembeli mengirim pengajuan; admin menyetujui; token berikutnya berisi role `seller`; seller membuat satu toko dan dapat memperbarui namanya di Catalog | FR-AUTH-07/08, FR-CAT-01 |
 | UC-04 | Mengelola produk | Seller | Membuat, mengubah, dan menghapus produk tokonya lewat mutation GraphQL | FR-CAT-02/03 |
 | UC-05 | Checkout | Pembeli | `POST /orders` dengan idempotency key; Order mereservasi stok di Catalog; order `PENDING_PAYMENT`; event `order.created` | FR-ORD-02/03/08 |
-| UC-06 | Membayar | Pembeli, Midtrans | Payment membuat transaksi dari event; pembeli mengambil URL bayar; webhook Midtrans; event `payment.succeeded`; Order commit stok dan menjadi `PAID` | FR-PAY-01 sampai 04 |
+| UC-06 | Membayar | Pembeli, Xendit | Payment membuat invoice dari event; pembeli mengambil URL bayar; callback Xendit; event `payment.succeeded`; Order commit stok dan menjadi `PAID` | FR-PAY-01 sampai 04 |
 | UC-07 | Batal atau kedaluwarsa | Pembeli, sistem | Pembeli membatalkan order `PENDING_PAYMENT`, atau batas waktu 15 menit habis; reservasi dilepas; event `order.cancelled` | FR-ORD-06 |
 | UC-08 | Mengirim dan menyelesaikan | Seller, pembeli, sistem | Seller menandai `SHIPPED`; pembeli mengonfirmasi `COMPLETED`, atau sistem menyelesaikan otomatis setelah 3 hari | FR-ORD-09/10 |
 | UC-09 | Sinkronisasi stok partner | Partner | `PATCH /partner/products/{id}/stock` dengan `X-API-Key` | FR-PTR-01/02 |
@@ -442,14 +442,14 @@ erDiagram
 | Service | Tabel tambahan | Keterangan |
 |---|---|---|
 | Order | `idempotency_keys`, `outbox`, `inbox` | Kunci per pembeli; event keluar dan event yang sudah diproses |
-| Payment | `outbox`, `inbox`, `provider_jobs` | Pekerjaan pemanggilan Midtrans yang dapat diulang |
+| Payment | `outbox`, `inbox`, `provider_jobs` | Pekerjaan pemanggilan Xendit yang dapat diulang |
 
 ## 9. Antarmuka Eksternal
 
 | Sistem | Dipakai oleh | Antarmuka | Catatan |
 |---|---|---|---|
 | Google OpenID Connect | Auth | Authorization Code + PKCE, discovery, ID token | Redirect URI harus didaftarkan persis per lingkungan |
-| Midtrans Sandbox | Payment | Snap API untuk transaksi, Status API, HTTP notification (webhook) | `signature_key` = SHA-512 dari `order_id + status_code + gross_amount + server_key`; status dikonfirmasi ulang lewat Status API |
+| Xendit Test Mode | Payment | Invoice API (`POST /v2/invoices`, `GET`, expire) dan callback HTTP | Header `X-CALLBACK-TOKEN` dibandingkan dengan token terkonfigurasi; status dan jumlah dikonfirmasi ulang lewat Invoice API |
 | Neon PostgreSQL | Auth, Catalog, Order, Payment | Serverless driver lewat TLS | Database atau role terpisah per service (NFR-SEC-06) |
 | Cloudflare Queues | Order, Payment | Producer dan consumer binding | Paket gratis: 10.000 operasi per hari, retensi 24 jam |
 | Cloudflare Workers | Semua komponen | Service bindings, Durable Objects, Cron Triggers | Cron dipakai untuk expiry order dan penyelesaian otomatis |
@@ -471,7 +471,7 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 
 ## 11. Asumsi
 
-- Pembayaran hanya memakai Midtrans Sandbox, tanpa uang sungguhan.
+- Pembayaran hanya memakai Xendit Test Mode, tanpa uang sungguhan.
 - Satu seller memiliki tepat satu toko.
 - Kelompok E mendapat akses sistem pada sesi 12 lewat URL gateway dan README.
 - Paket gratis Cloudflare dan Neon dipakai untuk percobaan awal; kecukupan CPU, compute database dan kuota wajib diukur sebelum masa pengujian kelompok E.

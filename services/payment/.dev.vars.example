@@ -12,9 +12,6 @@ PAYMENT_DATABASE_URL="postgresql://USER:PASSWORD@ep-example-pooler.ap-southeast-
 PAYMENT_DIRECT_DATABASE_URL="postgresql://USER:PASSWORD@ep-example.ap-southeast-1.aws.neon.tech/umkm_payment?sslmode=verify-full"
 PAYMENT_DATABASE_NAME="umkm_payment"
 
-# Konfigurasi Midtrans Snap API Sandbox
-MIDTRANS_SERVER_KEY="SB-Mid-server-REPLACE_ME"
-MIDTRANS_IS_PRODUCTION="false"
 
 # Konfigurasi Xendit Test Mode (deployment baru; secret tidak disimpan dalam vars)
 PAYMENT_PROVIDER="xendit"

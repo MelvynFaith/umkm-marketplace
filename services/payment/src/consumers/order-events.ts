@@ -73,7 +73,7 @@ export async function handleOrderCreated(
         currency: string;
       };
       if (expired) {
-        await writeOutboxEvent(tx, buildPaymentEvent(payment, 'payment.expired'));
+        await writeOutboxEvent(tx, buildPaymentEvent({ ...payment, correlation_id: envelope.value.correlationId }, 'payment.expired'));
       } else {
         await tx.query(
           `INSERT INTO provider_jobs (
@@ -81,7 +81,7 @@ export async function handleOrderCreated(
           ) VALUES (
             gen_random_uuid(), $1, 'CREATE_SNAP', $2, 'PENDING'
           )`,
-          [payment.id, JSON.stringify(data)]
+          [payment.id, JSON.stringify({ ...data, correlationId: envelope.value.correlationId })]
         );
       }
     }
@@ -154,7 +154,7 @@ export async function handleOrderCancelled(
         const payment = (
           await tx.query('SELECT id, order_id, amount, currency FROM payment WHERE id = $1', [existing.id])
         ).rows[0] as { id: string; order_id: string; amount: number | string; currency: string };
-        await writeOutboxEvent(tx, buildPaymentEvent(payment, 'payment.expired'));
+        await writeOutboxEvent(tx, buildPaymentEvent({ ...payment, correlation_id: envelope.value.correlationId }, 'payment.expired'));
       }
       await markProcessed(tx, CONSUMER_NAME, envelope.value.eventId, envelope.value.type);
       return;
