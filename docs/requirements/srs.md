@@ -2,7 +2,7 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.17 (usulan penerimaan kelompok)
+**Versi dokumen:** 0.18 (usulan penerimaan kelompok)
 **Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
@@ -267,7 +267,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Accepted | Sebagian (TLS ada; Order memakai database `umkm_order` dan role runtime dengan hak minimum. Catalog production `neondb` memakai `umkm_catalog_runtime`; live session `@neondatabase/serverless` teramati dengan role tersebut. Hak `CREATEDB`, `CREATEROLE`, `BYPASSRLS`, keanggotaan `neon_superuser`, dan DELETE produk tidak diberikan) |
 | NFR-SEC-07 | GraphQL dibatasi depth dan complexity; introspection tetap aktif; mutation memerlukan scope `write:catalog` | M | Accepted | Ada |
 | NFR-SEC-08 | Secret hanya disimpan di environment variable atau secret store platform | M | Accepted | Ada |
-| NFR-SEC-09 | mTLS antar service didemonstrasikan di Docker Compose atau dibahas sebagai rancangan | C | Accepted | Belum |
+| NFR-SEC-09 | mTLS antar service didemonstrasikan di Docker Compose atau dibahas sebagai rancangan | C | Accepted | Ada sebagai rancangan ([infra/mtls-design.md](../../infra/mtls-design.md)); tidak didemonstrasikan |
 | NFR-SEC-10 | Data pribadi minimal: sistem hanya menyimpan Google subject, email, dan nama tampilan. Email tidak muncul di log, respons publik, atau event | M | Accepted | Sebagian (Auth menyimpan subject, email dan nama tampilan; event Order tanpa email; audit log belum) |
 | NFR-SEC-11 | Sebelum repository dibuat publik, seluruh riwayat Git lolos [pemeriksaan publikasi](../project/publication-checklist.md) | M | Accepted | Sebagian (pemeriksaan 2026-11-16: gitleaks seluruh riwayat bersih setelah dua contoh sintetis dikecualikan; keputusan email commit dan pengaturan setelah publik masih terbuka) |
 
@@ -285,8 +285,8 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-REL-01 | Setiap panggilan antar service memiliki timeout | M | Accepted | Sebagian (gateway; Order memakai timeout 3 detik untuk Catalog serta timeout koneksi, statement dan lock database; panggilan Payment ke provider diperiksa pada kode Xendit) |
-| NFR-REL-02 | Retry gangguan sementara memakai backoff terbatas hanya pada operasi aman/idempoten; mutation tidak diulang otomatis tanpa jaminan idempotensi | S | Accepted | Sebagian (gateway tidak me-retry) |
+| NFR-REL-01 | Setiap panggilan antar service memiliki timeout | M | Accepted | Ada (gateway: timeout upstream 5 detik; Order: 3 detik untuk Auth dan Catalog serta timeout koneksi, statement dan lock database; Payment: 3 detik untuk API Xendit) |
+| NFR-REL-02 | Retry gangguan sementara memakai backoff terbatas hanya pada operasi aman/idempoten; mutation tidak diulang otomatis tanpa jaminan idempotensi | S | Accepted | Ada (tidak ada retry di dalam request. Order: redelivery Queue maksimal 5 kali dengan jeda 30 detik lalu DLQ, Cron setiap menit untuk outbox, dan klien mengulang `POST /orders` dengan `Idempotency-Key` yang sama setelah `503`. Payment: tugas provider maksimal 5 percobaan terjadwal. Gateway sengaja tidak me-retry agar mutation tidak terulang) |
 | NFR-REL-03 | Consumer event idempoten; pembuatan order mendukung idempotency key | M | Accepted | Sebagian (idempotency key `POST /orders`, inbox consumer Order; Payment memiliki inbox sendiri) |
 | NFR-REL-04 | Reservasi stok memakai konsistensi kuat (tidak boleh oversell); tampilan stok di katalog boleh eventual | M | Accepted | Sebagian (transaksi Catalog dan update bersyarat diuji untuk mencegah oversell; Order memiliki reserve/release dan commit saat menerima payment.succeeded. Cancel dan pemulihan stok terbukti online; commit setelah pembayaran serta alur end-to-end online masih menunggu Payment) |
 | NFR-REL-05 | Perubahan data dan event keluar dicatat atomik melalui transactional outbox; consumer memproses event dengan inbox idempoten ([ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md)) | M | Accepted | Sebagian (Order: outbox, relay dan inbox berjalan di Cloudflare Queues production sejak 2026-11-12; Payment memiliki outbox dan inbox tetapi belum dideploy) |
@@ -529,3 +529,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-16 | 0.15 | Q-12 terjawab setelah ADR-0009 diterima. Prioritas dan status kesepakatan kebutuhan tidak berubah |
 | 2026-11-16 | 0.16 | Kolom implementasi NFR-DOC-01/03/04, NFR-REL-01, NFR-OBS-03, NFR-SEC-11 dan NFR-TEST-03 diperbarui sesuai README baru, workflow Uptime dan pemeriksaan publikasi. Prioritas dan status kesepakatan tidak berubah |
 | 2026-11-16 | 0.17 | Usulan penerimaan: 66 kebutuhan berstatus Draft menjadi Accepted. FR-PAY-01, FR-PAY-03, FR-UI-04 dan NFR-SEC-05 menjadi Changed karena kalimatnya dibuat netral terhadap provider setelah Xendit Test Mode menggantikan Midtrans; Q-07 terjawab. Prioritas dan kolom implementasi lain tidak berubah. Berlaku setelah PR penerimaan disetujui seluruh anggota |
+| 2026-11-16 | 0.18 | Kolom implementasi NFR-REL-01 dan NFR-REL-02 menjadi Ada berdasarkan kode timeout dan retry; NFR-SEC-09 menjadi Ada sebagai rancangan di `infra/mtls-design.md`. Prioritas dan status kesepakatan tidak berubah |

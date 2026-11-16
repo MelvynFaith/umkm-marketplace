@@ -107,7 +107,7 @@ Status `/payments/health` pada saat dokumen ini ditulis: gateway sudah merutekan
 | URL deployment stabil | bagian 5 | Stabil sejak 2026-11-12, dipantau [workflow Uptime](../../.github/workflows/uptime.yml) setiap dua jam |
 | Nama tag dan commit hash | bagian 1 | Tercatat pada tag dan Release |
 | Kredensial uji khusus penguji | bagian 7 | Slot akun disiapkan. Daftar akun diserahkan secara privat |
-| Data uji, skrip seed dan cara reset | bagian 9 | Fixture Order tersedia. Fixture seller Kelompok E dibuat penguji lewat alur di bagian 9 |
+| Data uji, skrip seed dan cara reset | bagian 9 | Fixture Order tersedia. `scripts/tester-data.mjs seed` dan `reset` menyiapkan dan mengembalikan produk uji Kelompok E |
 | Keterbatasan yang diketahui | bagian 10 | Daftar di bawah |
 | Satu kontak teknis | bagian 2 | Diusulkan, menunggu konfirmasi |
 
@@ -144,7 +144,7 @@ Freeze sah hanya setelah Kelompok E menjalankan uji asap 15 sampai 30 menit dan 
 | 2 | URL merespons | `curl -i <gateway>/health` lalu `/auth/health`, `/catalog/health`, `/orders/health` | `200`. Permintaan pertama boleh lambat bila layanan tidur |
 | 3 | Contoh endpoint di README berfungsi sesuai yang tertulis | Jalankan satu query dari [README Catalog](../../services/catalog/README.md) ke `<gateway>/graphql`, dan `GET <gateway>/orders` tanpa token | Query mengembalikan produk. Order tanpa token menjawab `401` |
 | 4 | Autentikasi (token atau API key) bekerja dengan kredensial uji | Login Google dari frontend, lalu `GET <gateway>/orders` dengan token buyer. Untuk kunci partner: `PATCH` stok produk toko sendiri dengan `X-API-Key` | Login berhasil dan daftar order milik sendiri kembali (kosong bila belum ada). Kunci partner menerima `200` untuk toko terikat dan menolak toko lain |
-| 5 | Data uji bisa direset dengan cara yang dijelaskan | Ikuti bagian 9: buat order lalu batalkan, stok kembali | Stok produk uji kembali ke nilai awal |
+| 5 | Data uji bisa direset dengan cara yang dijelaskan | Ikuti bagian 9: buat order, jalankan `node scripts/tester-data.mjs reset`, lalu periksa stok | Stok produk uji kembali ke nilai awal |
 | 6 | Payment (setelah online) | `GET <gateway>/payments/health` | JSON `payment-service` dengan `status` `ok`. Sebelum itu, catat sebagai keterbatasan, bukan kegagalan |
 
 Pemeriksaan otomatis sebagai pembanding: `node scripts/check-production.mjs` menjalankan pemeriksaan 2 dan 3 terhadap production.
@@ -175,7 +175,7 @@ Bila DITOLAK, Kelompok D memperbaiki dan mengirim ulang dalam tenggat dosen (usu
 | Toko uji Order | `Toko Uji Order`, `36f93971-fd98-429d-83c5-dbc53d064495` | Milik seller pengembang Order |
 | Produk uji Order | `dcd68d7b-f6de-480f-920f-ddec7eb64e44`, Rp10.000, stok awal 10 | Fixture regresi. Penguji memakainya hanya sebagai produk dari toko lain (`other_shop_product_id`) |
 | Data demo Catalog | `shop-d` (Kedai Rumpun) dan `shop-other` (Rumah Laras), 10 produk demo masing-masing, hasil migrasi `003_demo_catalog_assortment.sql` | Data bersama; jangan dihapus atau dianggap milik penguji |
-| Fixture seller Kelompok E | Dibuat penguji sendiri | Alurnya di bawah |
+| Fixture seller Kelompok E | Produk Uji Kelompok E (CLOTHING, Rp15.000, `onHand` 10) di toko seller penguji | Dibuat dengan `scripts/tester-data.mjs seed` atau manual lewat alur di bawah |
 
 Membuat fixture seller Kelompok E (dari [panduan Order](session-12-order/README.md#panduan-akun-dan-data-catalog-untuk-kelompok-e)):
 
@@ -184,12 +184,19 @@ Membuat fixture seller Kelompok E (dari [panduan Order](session-12-order/README.
 3. Catat shop ID dan product ID pada environment Postman privat Kelompok E.
 4. Untuk uji stok terakhir buat produk FOOD terpisah dengan stok 1.
 
+Langkah 2 dapat diganti dengan script. Setelah toko dibuat, jalankan dengan access token seller penguji sendiri. Token diisi lewat environment, tidak dicetak dan tidak disimpan di repository:
+
+```bash
+SELLER_TOKEN=... node scripts/tester-data.mjs seed
+```
+
 **Cara reset:**
 
-- Order uji: batalkan order yang masih `PENDING_PAYMENT` (`POST /orders/{id}/cancel`) agar reservasi lepas. Order yang tidak dibayar kedaluwarsa otomatis lewat Cron (`EXPIRED`) setelah batas waktunya, dan reservasi dilepas.
+- Satu perintah: `BUYER_TOKEN=... SELLER_TOKEN=... node scripts/tester-data.mjs reset`. Script membatalkan semua order `PENDING_PAYMENT` milik buyer, lalu mengembalikan `onHand` produk uji ke 10. Order `PAID` tidak diubah.
+- Order uji secara manual: batalkan order yang masih `PENDING_PAYMENT` (`POST /orders/{id}/cancel`) agar reservasi lepas. Order yang tidak dibayar kedaluwarsa otomatis lewat Cron (`EXPIRED`) setelah batas waktunya, dan reservasi dilepas.
 - Stok produk uji Order: bila `onHand` berubah, pemilik toko mengembalikannya ke 10 lewat halaman seller.
 - Fixture milik penguji: penguji mengubah atau menghapus sendiri lewat halaman seller. Penghapusan produk adalah soft delete.
-- Tidak ada skrip seed yang dijalankan terhadap production. Data demo Catalog dibuat oleh migrasi `003_demo_catalog_assortment.sql` (tidak ada ledger migrasi, jadi waktu penerapannya tidak tercatat; hasil seed 18 produk terverifikasi). Skrip seed lokal untuk pengembangan: `npm run setup` dan `npm run dev` ([README](../../README.md#menjalankan-sistem-lokal)).
+- `scripts/tester-data.mjs` hanya mengubah toko dan order milik token yang dipakai. Data demo Catalog dibuat oleh migrasi `003_demo_catalog_assortment.sql` (tidak ada ledger migrasi, jadi waktu penerapannya tidak tercatat; hasil seed 18 produk terverifikasi). Skrip seed lokal untuk pengembangan: `npm run setup` dan `npm run dev` ([README](../../README.md#menjalankan-sistem-lokal)).
 - Panduan detail reset Order: [session-12-order](session-12-order/README.md#reset-data).
 
 ## 10. Keterbatasan yang diketahui
@@ -198,14 +205,15 @@ Daftar ini jujur terhadap kondisi saat ditulis. Perbarui saat freeze.
 
 | Keterbatasan | Dampak bagi penguji |
 |---|---|
-| **Payment belum online** (Worker masih placeholder; secret Xendit Test Mode, migrasi `002_xendit_invoice_expiry.sql` dan deploy menunggu) | Order berhenti di `PENDING_PAYMENT` lalu `EXPIRED`. Status `PAID`, `SHIPPED`, `COMPLETED` baru terbukti lokal. Skenario [OP-01 sampai OP-09](order-payment-online-plan.md) belum dijalankan online |
+| **Payment online, tetapi alur invoice belum terbukti** (per 2026-11-16 `/payments/health` menjawab 200 dan webhook tanpa callback token ditolak `401`; pembuatan invoice Xendit masih diperbaiki) | Sampai invoice terbentuk, order berhenti di `PENDING_PAYMENT` lalu `EXPIRED`. Status `PAID`, `SHIPPED`, `COMPLETED` baru terbukti lokal. Skenario [OP-01 sampai OP-09](order-payment-online-plan.md) belum dijalankan online |
 | Provider pembayaran: Xendit **Test Mode** | Tidak ada uang sungguhan. Halaman bayar memakai host `checkout-staging.xendit.co` |
 | Satu lingkungan production. Tidak ada staging terpisah dan data demo bersama dengan data uji | Uji yang mengubah data memerlukan fixture milik penguji dan koordinasi operator. Jangan menghapus data demo |
 | Rate limit gateway 20 request per 10 detik per bucket IP serta identitas | Pengguna satu jaringan berbagi kuota. Lihat bagian 11 |
 | JWT berlaku 15 menit dan tidak dicabut seketika | Setelah suspend, token lama dapat tetap berlaku di service lain sampai kedaluwarsa. Auth memeriksa akun aktif untuk profil dan operasi admin |
 | Notifikasi dalam aplikasi (FR-NOT-01, prioritas C) tidak dibuat | Status order dilihat lewat daftar dan detail order |
-| mTLS antar service (NFR-SEC-09, prioritas C) tidak dibuat | Service tidak punya URL publik; trafik antar service memakai service binding Cloudflare |
+| mTLS antar service (NFR-SEC-09, prioritas C) hanya berupa [rancangan](../../infra/mtls-design.md) | Service tidak punya URL publik; trafik antar service memakai service binding Cloudflare |
 | Gateway tidak me-retry otomatis (NFR-REL-02) | Klien mengulang sendiri; `POST /orders` aman diulang dengan `Idempotency-Key` yang sama |
+| Database Neon tidur setelah tidak dipakai beberapa menit | Request pertama setelah jeda dapat lambat beberapa detik atau sesekali `503`. Ulangi request; jalankan `node scripts/check-production.mjs` sebelum sesi uji untuk membangunkan database |
 | Uji performa Catalog (p95 di bawah 500 ms, 100 produk, 10 VU, 60 detik) dan uji beban rate limit di production belum dijalankan | Jadwalkan bersama (bagian 11) |
 | Keranjang belanja tersimpan per akun di browser yang sama | Berpindah browser atau perangkat memulai keranjang kosong |
 | Batas teknis: body 64 KiB, respons 1 MiB, timeout upstream 5 detik, body terkompresi ditolak. Order: kuantitas 1 sampai 100, maksimal 20 item, `limit` 1 sampai 50 | Respons `4xx` di luar batas ini adalah perilaku yang dirancang |
