@@ -3,7 +3,8 @@ info:
   title: Marketplace UMKM - Auth Onboarding (Proposed)
   version: 0.1.0-draft
   description: >-
-    Usulan contract-first ADR-0009, FR-AUTH-06 sampai 09. Belum diimplementasikan.
+    Usulan contract-first ADR-0009, FR-AUTH-06 sampai 09. Sudah diimplementasikan; kontrak aktif ada di
+    openapi.yaml dan tests/auth-onboarding-contract.test.ts memastikan implementasi tetap sesuai usulan ini.
     Tidak digabung ke Swagger publik yang menjelaskan endpoint aktif.
     JWT RS256 berumur maksimal 15 menit; role tidak dapat dipilih lewat request.
     Persetujuan tidak membuat toko: Catalog memiliki createShop dan owner_user_id.
