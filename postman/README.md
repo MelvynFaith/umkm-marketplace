@@ -114,7 +114,7 @@ Import [koleksi baca-saja](auth-gateway-handoff.postman_collection.json) dan [en
 
 ## Koleksi Order
 
-[Koleksi Order](order.postman_collection.json) menguji checkout, idempotensi, pembacaan, kepemilikan (BOLA) dan transisi status Order lewat gateway dalam 22 request berurutan. Kontraknya [OpenAPI Order](../services/order/openapi.yaml). Alur bayar (`PAID`, `SHIPPED`, `COMPLETED`) memerlukan Payment dan belum dicakup.
+[Koleksi Order](order.postman_collection.json) menguji checkout, idempotensi, pembacaan, kepemilikan (BOLA) dan transisi status Order lewat gateway dalam 22 request berurutan. Kontraknya [OpenAPI Order](../services/order/openapi.yaml). Alur setelah pembayaran ada di koleksi terpisah di bawah.
 
 `tests/order-postman.test.ts` menjalankan koleksi ini dengan Newman terhadap gateway, Auth dan Order asli (PGlite dan Catalog tiruan sesuai kontrak), sehingga koleksi ikut diperiksa CI.
 
@@ -124,5 +124,11 @@ Untuk menjalankan pada deployment online setelah Worker Order lengkap terpasang:
 2. Isi `buyer_token`, `other_buyer_token` dan `seller_token` dari login Google online. Buyer dan buyer lain harus akun yang berbeda; seller harus pemilik toko `product_id`.
 3. Isi `product_id` dengan produk toko uji yang stoknya antara 1 dan 99, dan `other_shop_product_id` dengan produk dari toko lain.
 4. Jalankan `npx newman run postman/order.postman_collection.json -e .local/order.online.postman_environment.json`.
+
+### Koleksi Order setelah pembayaran
+
+[Koleksi setelah pembayaran](order-paid-flow.postman_collection.json) memeriksa satu order yang sudah `PAID` dalam 15 request berurutan: kepemilikan, cancel yang ditolak, peran yang salah, ship oleh seller, complete oleh buyer dan pengulangan aksi. Koleksi ini mengubah order menjadi `SHIPPED` lalu `COMPLETED`, sehingga satu order hanya dapat dipakai sekali. `tests/order-postman.test.ts` juga menjalankannya di CI terhadap order yang ditandai `PAID` di database uji.
+
+Untuk online, bayar order lewat Payment (Xendit Test Mode), isi `paid_order_id` pada environment lokal yang sama, lalu jalankan `npx newman run postman/order-paid-flow.postman_collection.json -e .local/order.online.postman_environment.json`. Skenario dan syarat lengkapnya ada di [rencana uji online Order dan Payment](../docs/project/order-payment-online-plan.md).
 
 Satu run membuat satu order lalu membatalkannya, sehingga stok kembali seperti semula. Jangan commit environment yang sudah berisi token.

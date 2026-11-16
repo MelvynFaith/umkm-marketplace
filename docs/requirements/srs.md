@@ -2,7 +2,7 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.15 (draf untuk review kelompok)
+**Versi dokumen:** 0.16 (draf untuk review kelompok)
 **Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
@@ -269,7 +269,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-SEC-08 | Secret hanya disimpan di environment variable atau secret store platform | M | Draft | Ada |
 | NFR-SEC-09 | mTLS antar service didemonstrasikan di Docker Compose atau dibahas sebagai rancangan | C | Draft | Belum |
 | NFR-SEC-10 | Data pribadi minimal: sistem hanya menyimpan Google subject, email, dan nama tampilan. Email tidak muncul di log, respons publik, atau event | M | Draft | Sebagian (Auth menyimpan subject, email dan nama tampilan; event Order tanpa email; audit log belum) |
-| NFR-SEC-11 | Sebelum repository dibuat publik, seluruh riwayat Git lolos [pemeriksaan publikasi](../project/publication-checklist.md) | M | Draft | Belum |
+| NFR-SEC-11 | Sebelum repository dibuat publik, seluruh riwayat Git lolos [pemeriksaan publikasi](../project/publication-checklist.md) | M | Draft | Sebagian (pemeriksaan 2026-11-16: gitleaks seluruh riwayat bersih setelah dua contoh sintetis dikecualikan; keputusan email commit dan pengaturan setelah publik masih terbuka) |
 
 ### 6.2 Performa (PERF)
 
@@ -285,7 +285,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-REL-01 | Setiap panggilan antar service memiliki timeout | M | Draft | Sebagian (gateway) |
+| NFR-REL-01 | Setiap panggilan antar service memiliki timeout | M | Draft | Sebagian (gateway; Order memakai timeout 3 detik untuk Catalog serta timeout koneksi, statement dan lock database; panggilan Payment ke provider diperiksa pada kode Xendit) |
 | NFR-REL-02 | Retry gangguan sementara memakai backoff terbatas hanya pada operasi aman/idempoten; mutation tidak diulang otomatis tanpa jaminan idempotensi | S | Draft | Sebagian (gateway tidak me-retry) |
 | NFR-REL-03 | Consumer event idempoten; pembuatan order mendukung idempotency key | M | Accepted | Sebagian (idempotency key `POST /orders`, inbox consumer Order; Payment memiliki inbox sendiri) |
 | NFR-REL-04 | Reservasi stok memakai konsistensi kuat (tidak boleh oversell); tampilan stok di katalog boleh eventual | M | Accepted | Sebagian (transaksi Catalog dan update bersyarat diuji untuk mencegah oversell; Order memiliki reserve/release dan commit saat menerima payment.succeeded. Cancel dan pemulihan stok terbukti online; commit setelah pembayaran serta alur end-to-end online masih menunggu Payment) |
@@ -304,10 +304,10 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Draft | Sebagian (Auth dan Catalog; Catalog mendokumentasikan health, reservasi internal, dan sinkronisasi partner; Order sebagian diimplementasikan; Payment belum) |
+| NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Draft | Sebagian (Auth dan Order lengkap dengan contoh error dan tergabung pada Swagger online sejak PR #69; Catalog mendokumentasikan health, reservasi internal dan sinkronisasi partner di `internal-openapi.yaml`; kontrak Payment masih Midtrans dan perlu diganti untuk Xendit) |
 | NFR-DOC-02 | Skema GraphQL (SDL) beserta contoh query dan mutation | M | Draft | Ada (Catalog SDL cocok dengan schema runtime; README berisi contoh query dan mutation) |
-| NFR-DOC-03 | README berisi cara akses sistem, daftar endpoint, dan cara autentikasi | M | Draft | Sebagian |
-| NFR-DOC-04 | Daftar environment variable untuk penguji dengan nilai placeholder | M | Draft | Sebagian (Catalog: `.dev.vars.example` dan README dengan petunjuk setup lokal) |
+| NFR-DOC-03 | README berisi cara akses sistem, daftar endpoint, dan cara autentikasi | M | Draft | Ada (README root memuat akses online, daftar endpoint melalui gateway dan cara autentikasi, dengan panduan sesi 12 per service; endpoint Payment diperbarui setelah kontrak Xendit) |
+| NFR-DOC-04 | Daftar environment variable untuk penguji dengan nilai placeholder | M | Draft | Sebagian (`.env.example` dan `.dev.vars.example` setiap service memakai placeholder; environment Postman kosong tersedia untuk penguji. Variabel Payment untuk Xendit menunggu kode Payment di `main`) |
 | NFR-DOC-05 | Dokumentasi API dapat dibuka secara interaktif (Swagger UI / Apollo Sandbox) | S | Draft | Ada |
 
 ### 6.6 Observabilitas (OBS)
@@ -316,7 +316,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 |---|---|---|---|---|
 | NFR-OBS-01 | Setiap service menyediakan endpoint health check | M | Draft | Ada |
 | NFR-OBS-02 | Log terstruktur dengan correlation ID yang diteruskan dari gateway ke service dan event | S | Draft | Sebagian (gateway; Order meneruskan correlation ID ke Catalog dan event) |
-| NFR-OBS-03 | Pemantauan ketersediaan dan error API (lab 12) | S | Draft | Belum |
+| NFR-OBS-03 | Pemantauan ketersediaan dan error API (lab 12) | S | Draft | Sebagian (workflow Uptime memeriksa health, JWKS, GraphQL, penolakan Order tanpa token dan frontend setiap dua jam; metrik error rate belum ada) |
 
 ### 6.7 Testabilitas (TEST)
 
@@ -324,7 +324,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 |---|---|---|---|---|
 | NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Draft | Sebagian (Auth, Catalog, Order, gateway, frontend) |
 | NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (Catalog lokal menyediakan identitas demo dan fixture; migrasi `003_demo_catalog_assortment.sql` menyiapkan 10 produk per kategori bila diterapkan. Akun Google dibuat dan autentikasinya diuji oleh Kelompok E; panduan Catalog menjelaskan pembuatan toko/produk setelah penguji memperoleh role seller dari alur Auth. Belum ada shop/product ID khusus penguji yang tercatat di production; koleksi Postman lokal tersedia) |
-| NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Draft | Belum |
+| NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Draft | Sebagian (URL production tetap sejak 2026-11-12 dan dipantau workflow Uptime; Payment belum dideploy) |
 | NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Ada untuk Catalog (test resolver, PostgreSQL, OpenAPI, Postman, dan UI mencantumkan ID kebutuhan) |
 
 ## 7. Alur Utama (Use Case)
@@ -527,3 +527,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-14 | 0.13 | Menyelaraskan NFR-REL-04 dengan implementasi commit stok pada FR-CAT-06; membedakan kode/tes lokal dari bukti pembayaran online yang belum tersedia. Prioritas dan status kesepakatan tidak berubah |
 | 2026-11-14 | 0.14 | Bukti implementasi FR-ORD-02/03/04/06 diperbarui dari pengujian online dengan akun asli: koleksi Postman Order, rebutan stok terakhir dan expiry oleh Cron. Prioritas dan status kesepakatan tidak berubah |
 | 2026-11-16 | 0.15 | Q-12 terjawab setelah ADR-0009 diterima. Prioritas dan status kesepakatan kebutuhan tidak berubah |
+| 2026-11-16 | 0.16 | Kolom implementasi NFR-DOC-01/03/04, NFR-REL-01, NFR-OBS-03, NFR-SEC-11 dan NFR-TEST-03 diperbarui sesuai README baru, workflow Uptime dan pemeriksaan publikasi. Prioritas dan status kesepakatan tidak berubah |
