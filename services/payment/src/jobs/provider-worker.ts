@@ -296,6 +296,12 @@ export async function runProviderWorker(
       continue;
     }
 
+    // Emit only a stable code, never provider response bodies or credentials.
+    const code = /^(?:XENDIT|INVOICE|ORDER)_[A-Z0-9_]+$/.test(providerResult.error ?? '')
+      ? providerResult.error : 'PROVIDER_ERROR';
+    console.error(JSON.stringify({ event: 'payment.provider.failed', requestId: crypto.randomUUID(),
+      providerJobId: job.id, paymentId: payment.id, code }));
+
     if (providerResult.permanent) {
       const failed = await withTransaction(db, async (tx: Queryable) => {
         const updateRes = await tx.query(

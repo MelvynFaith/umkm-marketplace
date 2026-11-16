@@ -139,3 +139,39 @@ test('Xendit rate limits are retriable and do not expose provider response bodie
   assert.equal(result.ok, false);
   if (!result.ok) { assert.equal(result.permanent, false); assert.equal(result.error, 'XENDIT_HTTP_429'); }
 });
+
+
+test('Xendit recovery keeps safe HTTP failure status and never creates an invoice after failed lookup', async () => {
+  const methods: string[] = [];
+  const client = new RealXenditClient('unit-key', { fetchImpl: (async (_input, init) => {
+    methods.push(init?.method ?? 'GET');
+    return new Response('private-provider-body', { status: 403 });
+  }) as typeof fetch });
+  const result = await client.createInvoice({ orderId: 'order-retry', buyerId: 'buyer', amount: 10000,
+    expiresAt: new Date(Date.now() + 60000), retry: true });
+  assert.deepEqual(result, { ok: false, permanent: false, error: 'INVOICE_RECOVERY_HTTP_403', statusCode: 403 });
+  assert.deepEqual(methods, ['GET']);
+});
+
+for (const [name, expected] of [['TimeoutError', 'INVOICE_RECOVERY_TIMEOUT'], ['AbortError', 'INVOICE_RECOVERY_TIMEOUT'],
+  ['TypeError', 'INVOICE_RECOVERY_NETWORK_ERROR'], ['SyntaxError', 'INVOICE_RECOVERY_INVALID_JSON']]) {
+  test('Xendit recovery distinguishes ' + name + ' without exposing exception details', async () => {
+    const client = new RealXenditClient('unit-key', { fetchImpl: (async () => {
+      const error = new Error('private-connection-details'); error.name = name; throw error;
+    }) as typeof fetch });
+    const result = await client.createInvoice({ orderId: 'order-retry', buyerId: 'buyer', amount: 10000,
+      expiresAt: new Date(Date.now() + 60000), retry: true });
+    assert.deepEqual(result, { ok: false, permanent: false, error: expected });
+  });
+}
+
+test('Xendit recovery creates only after an authoritative empty lookup', async () => {
+  const methods: string[] = [];
+  const client = new RealXenditClient('unit-key', { fetchImpl: (async (_input, init) => {
+    methods.push(init?.method ?? 'GET');
+    return methods.length === 1 ? Response.json([]) : Response.json({ id: 'new-invoice', invoice_url: 'https://checkout-staging.xendit.co/web/new-invoice' });
+  }) as typeof fetch });
+  const result = await client.createInvoice({ orderId: 'order-retry', buyerId: 'buyer', amount: 10000,
+    expiresAt: new Date(Date.now() + 60000), retry: true });
+  assert.equal(result.ok, true); assert.deepEqual(methods, ['GET', 'POST']);
+});

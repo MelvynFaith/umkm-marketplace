@@ -93,7 +93,7 @@ export class RealXenditClient implements XenditClient {
         const response = await this.fetchImpl(this.baseUrl + '/v2/invoices?external_id=' + encodeURIComponent(params.orderId), {
           headers: { Authorization: 'Basic ' + btoa(this.secretKey + ':'), Accept: 'application/json' }, signal: AbortSignal.timeout(this.timeoutMs),
         });
-        if (!response.ok) return { ok: false, permanent: false, error: 'INVOICE_RECOVERY_FAILED' };
+        if (!response.ok) return { ok: false, permanent: false, error: `INVOICE_RECOVERY_HTTP_${response.status}`, statusCode: response.status };
         const invoices: unknown = await response.json();
         if (!Array.isArray(invoices)) return { ok: false, permanent: false, error: 'INVALID_INVOICE_RECOVERY' };
         if (invoices.length) {
@@ -104,7 +104,12 @@ export class RealXenditClient implements XenditClient {
           if (invoice.status === 'EXPIRED') return { ok: false, permanent: true, error: 'ORDER_EXPIRED' };
           return { ok: true, invoiceId: invoice.id, providerRef: invoice.id, invoiceUrl: invoice.invoice_url };
         }
-      } catch { return { ok: false, permanent: false, error: 'INVOICE_RECOVERY_FAILED' }; }
+       } catch (error) {
+        const name = error instanceof Error ? error.name : '';
+        return { ok: false, permanent: false, error:
+          ['AbortError', 'TimeoutError'].includes(name) ? 'INVOICE_RECOVERY_TIMEOUT' :
+          name === 'SyntaxError' ? 'INVOICE_RECOVERY_INVALID_JSON' : 'INVOICE_RECOVERY_NETWORK_ERROR' };
+      }
     }
 
     const payload = {
