@@ -1,6 +1,6 @@
 # Katalog Event
 
-> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Kontrak mesin setiap event ada di [packages/events](../../packages/events/README.md) (JSON Schema 2020-12, diperiksa CI). Broker Cloudflare Queues dipilih pada ADR-0005; implementasi queue belum ada. Order sudah menulis `order.created` ke outbox dalam transaksi checkout; relay ke queue dan consumer belum ada. Kebutuhan dasarnya (AR-02) tetap.
+> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Kontrak mesin setiap event ada di [packages/events](../../packages/events/README.md) (JSON Schema 2020-12, diperiksa CI). Broker Cloudflare Queues dipilih pada ADR-0005; implementasi producer/consumer dibangun pada Order dan Payment.
 
 Event menghubungkan Order Service dan Payment Service tanpa panggilan sinkron ([ADR-0004](adr/0004-order-payment-event-driven.md)).
 

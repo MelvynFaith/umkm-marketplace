@@ -1,6 +1,6 @@
 # Usulan Kontrak dan Database Onboarding Auth
 
-**Status:** Kode backend/frontend tersedia lokal dan online dalam mode PostgreSQL; rancangan ADR-0009 tetap Proposed. Migrasi versi 001 sudah diterapkan pada database Neon Auth terpisah. Akun admin sudah diimpor dan koneksi runtime berizin terbatas sudah diverifikasi. Dua seller lama sudah diverifikasi lewat Google dan diimpor dengan ID pemilik toko tetap. Mode database dan fitur admin telah di-deploy pada 31 Oktober 2026. Status terbaru serta batas integrasi ada pada [serah-terima Auth/Gateway](../../../docs/project/auth-gateway-handoff.md).
+**Status:** Kode backend/frontend tersedia lokal dan online dalam mode PostgreSQL; ADR-0009 diterima pada 14 November 2026. Migrasi versi 001 sudah diterapkan pada database Neon Auth terpisah. Akun admin sudah diimpor dan koneksi runtime berizin terbatas sudah diverifikasi. Dua seller lama sudah diverifikasi lewat Google dan diimpor dengan ID pemilik toko tetap. Mode database dan fitur admin telah di-deploy pada 31 Oktober 2026. Status terbaru serta batas integrasi ada pada [serah-terima Auth/Gateway](../../../docs/project/auth-gateway-handoff.md).
 
 Acuan: [ADR-0009](../../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md), FR-AUTH-06 sampai 09, FR-CAT-01, NFR-SEC-02/03/06/10, dan [rencana kolaborasi](../../../docs/project/collaboration-plan.md). Requirements dan architecture kelompok tidak diubah. Pilihan rinci tambahan di dokumen ini tetap usulan untuk review.
 

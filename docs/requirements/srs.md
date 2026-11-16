@@ -2,8 +2,8 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.7 (draf untuk review kelompok)
-**Terakhir diperbarui:** 2026-11-02
+**Versi dokumen:** 0.15 (draf untuk review kelompok)
+**Terakhir diperbarui:** 2026-11-16
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
 
@@ -53,7 +53,7 @@ Output akhir adalah satu laporan gabungan per sistem dalam format jurnal ilmiah,
 | Prototipe | Kode tersedia untuk lingkungan lokal saja, belum di-deploy |
 | Belum | Belum ada kode |
 
-Kolom Implementasi diperiksa terhadap kode `main` pada 2026-11-02. Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Won't untuk saat ini).
+Kolom Implementasi diperiksa terhadap kode `main` pada 2026-11-08; baris FR-CAT-06, FR-ORD, FR-PAY dan NFR-REL-05 diperiksa ulang pada 2026-11-12. FR-ORD-01, FR-UI-03/04 dan penjelasan NFR-REL-04 diperbarui pada 2026-11-13. Prioritas memakai MoSCoW: **M** (Must), **S** (Should), **C** (Could), **W** (Won't untuk saat ini).
 
 ### 1.5 Fokus Sesi 09
 
@@ -193,36 +193,36 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| FR-CAT-01 | Seller yang sudah disetujui membuat dan mengelola satu toko miliknya | M | Draft | Sebagian (createShop tersedia; perubahan detail toko belum tersedia) |
-| FR-CAT-02 | Seller menambah, mengubah, dan menghapus produk hanya di tokonya sendiri | M | Draft | Sebagian (create/update/soft delete ada di PR; belum masuk main) |
+| FR-CAT-01 | Seller yang sudah disetujui membuat dan mengelola satu toko miliknya | M | Draft | Ada (satu toko per pemilik; createShop, updateMyShop untuk nama, dan myShop tersedia) |
+| FR-CAT-02 | Seller menambah, mengubah, dan menghapus produk hanya di tokonya sendiri | M | Draft | Ada (create/update/soft delete dengan pemeriksaan kepemilikan) |
 | FR-CAT-03 | Produk memiliki atribut khusus sesuai kategorinya (AR-01) | M | Draft | Ada |
 | FR-CAT-04 | Siapa pun dapat menelusuri produk dengan filter kategori, toko, dan rentang harga, serta paginasi | M | Draft | Ada |
 | FR-CAT-05 | Siapa pun dapat melihat detail produk beserta toko dan stoknya dalam satu query | M | Draft | Ada |
-| FR-CAT-06 | Catalog menyediakan operasi internal untuk mengecek harga, mereservasi stok, dan melepas reservasi; hanya dapat dipanggil service yang berwenang | M | Draft | Sebagian (reserve/commit/release Catalog tersedia; integrasi Order belum) |
+| FR-CAT-06 | Catalog menyediakan operasi internal untuk mengecek harga, mereservasi stok, dan melepas reservasi; hanya dapat dipanggil service yang berwenang | M | Draft | Ada (API reserve/commit/release terproteksi scope; Order memanggil reserve dan release, serta commit saat menerima `payment.succeeded`) |
 
 ### 5.3 Order (ORD)
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| FR-ORD-01 | Pembeli mengelola keranjang belanja | S | Draft | Belum |
-| FR-ORD-02 | Pembeli membuat order; harga diambil dari Catalog, bukan dari input klien | M | Draft | Prototipe (Order lokal; Catalog masih mock) |
-| FR-ORD-03 | Saat order dibuat, stok direservasi; order gagal jika stok tidak cukup | M | Draft | Prototipe (Order lokal; Catalog masih mock) |
-| FR-ORD-04 | Order memiliki siklus status: `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `EXPIRED` | M | Changed | Belum |
-| FR-ORD-05 | Pembeli melihat daftar dan detail ordernya sendiri; seller melihat order untuk tokonya | M | Draft | Prototipe (`GET /orders` dan detail; Catalog masih mock) |
-| FR-ORD-06 | Order yang dibatalkan atau kedaluwarsa melepas reservasi stok | M | Draft | Belum |
-| FR-ORD-07 | Respons detail order menyertakan tautan aksi berikutnya (`_links`: `pay`, `cancel`, `ship`, `complete`) | C | Draft | Prototipe (`self`, `pay`, `cancel`, `ship`, `complete` sesuai status dan peran; endpoint aksi belum) |
-| FR-ORD-08 | Usulan batas checkout awal: satu order hanya berisi produk dari satu toko, mata uang IDR dengan nilai integer rupiah | M | Draft | Prototipe (Order lokal; Catalog masih mock) |
-| FR-ORD-09 | Seller pemilik toko menandai order `PAID` menjadi `SHIPPED` | M | Draft | Belum |
-| FR-ORD-10 | Pembeli mengonfirmasi order `SHIPPED` menjadi `COMPLETED`. Jika tidak ada konfirmasi, order menjadi `COMPLETED` otomatis 3 hari setelah `SHIPPED`. Seller tidak dapat menyelesaikan order | M | Draft | Belum |
+| FR-ORD-01 | Pembeli mengelola keranjang belanja | S | Draft | Ada (frontend: penyimpanan per akun pada browser yang sama, ubah/hapus jumlah, checkout per toko dengan idempotency key) |
+| FR-ORD-02 | Pembeli membuat order; harga diambil dari Catalog, bukan dari input klien | M | Draft | Ada (deploy production 2026-11-12; koleksi Postman Order lulus online dengan akun Google asli pada 2026-11-14) |
+| FR-ORD-03 | Saat order dibuat, stok direservasi; order gagal jika stok tidak cukup | M | Draft | Ada (reservasi di Catalog production; online 2026-11-14: dua buyer berebut unit terakhir tiga kali, selalu tepat satu order dan satu `409 STOCK_CONFLICT`; stok kembali setelah cancel) |
+| FR-ORD-04 | Order memiliki siklus status: `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `EXPIRED` | M | Changed | Sebagian (seluruh transisi teruji lokal; di production baru `PENDING_PAYMENT`, `CANCELLED` dan `EXPIRED` terbukti, `PAID` dan seterusnya menunggu Payment) |
+| FR-ORD-05 | Pembeli melihat daftar dan detail ordernya sendiri; seller melihat order untuk tokonya | M | Draft | Ada (`GET /orders` dan detail; diuji online) |
+| FR-ORD-06 | Order yang dibatalkan atau kedaluwarsa melepas reservasi stok | M | Draft | Ada (cancel buyer dan expiry oleh Cron di `commitDeadline` terbukti online pada 2026-11-14; payment.failed/expired teruji lokal) |
+| FR-ORD-07 | Respons detail order menyertakan tautan aksi berikutnya (`_links`: `pay`, `cancel`, `ship`, `complete`) | C | Draft | Ada (`self`, `pay`, `cancel`, `ship`, `complete` sesuai status dan peran; `pay` belum berfungsi sebelum Payment online) |
+| FR-ORD-08 | Usulan batas checkout awal: satu order hanya berisi produk dari satu toko, mata uang IDR dengan nilai integer rupiah | M | Draft | Ada (deploy production 2026-11-12) |
+| FR-ORD-09 | Seller pemilik toko menandai order `PAID` menjadi `SHIPPED` | M | Draft | Sebagian (teruji lokal dan sudah dideploy; di production menunggu order `PAID` dari Payment) |
+| FR-ORD-10 | Pembeli mengonfirmasi order `SHIPPED` menjadi `COMPLETED`. Jika tidak ada konfirmasi, order menjadi `COMPLETED` otomatis 3 hari setelah `SHIPPED`. Seller tidak dapat menyelesaikan order | M | Draft | Sebagian (konfirmasi buyer dan penyelesaian otomatis 3 hari teruji lokal dan sudah dideploy; di production menunggu Payment) |
 
 ### 5.4 Pembayaran (PAY)
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| FR-PAY-01 | Payment Service membuat transaksi Midtrans Sandbox saat menerima event `order.created` | M | Draft | Belum |
-| FR-PAY-02 | Pembeli memperoleh token atau URL pembayaran untuk ordernya | M | Draft | Belum |
-| FR-PAY-03 | Payment Service menerima webhook Midtrans, memverifikasi `signature_key`, lalu mengonfirmasi status ke API Midtrans | M | Draft | Belum |
-| FR-PAY-04 | Payment Service menerbitkan event `payment.succeeded`, `payment.failed`, atau `payment.expired` | M | Draft | Belum |
+| FR-PAY-01 | Payment Service membuat transaksi Midtrans Sandbox saat menerima event `order.created` | M | Draft | Prototipe; Payment dideploy dan invoice uji Rp10.000 dibuat online dengan Xendit Test Mode (`PENDING`); alur event `order.created` end-to-end belum dibuktikan |
+| FR-PAY-02 | Pembeli memperoleh token atau URL pembayaran untuk ordernya | M | Draft | Prototipe; invoice online memiliki URL checkout staging, tetapi pengambilan URL oleh buyer melalui `GET /payments` belum diverifikasi |
+| FR-PAY-03 | Payment Service menerima webhook Midtrans, memverifikasi `signature_key`, lalu mengonfirmasi status ke API Midtrans | M | Draft | Prototipe; callback Xendit dan konfirmasi pembayaran belum terverifikasi online |
+| FR-PAY-04 | Payment Service menerbitkan event `payment.succeeded`, `payment.failed`, atau `payment.expired` | M | Draft | Prototipe; online belum ada pembayaran sukses, callback sukses, atau event ke Order yang tercatat |
 
 ### 5.5 Partner UMKM (PTR)
 
@@ -230,7 +230,7 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 |---|---|---|---|---|
 | FR-PTR-01 | Partner mengautentikasi diri dengan header `X-API-Key` | M | Draft | Ada |
 | FR-PTR-02 | Partner menyinkronkan stok produk hanya untuk toko yang terikat dengan API key-nya | M | Draft | Ada |
-| FR-PTR-03 | Admin menerbitkan, merotasi, dan mencabut API key partner | S | Draft | Belum (key diatur lewat konfigurasi) |
+| FR-PTR-03 | Admin menerbitkan, merotasi, dan mencabut API key partner | S | Draft | Ada (Catalog GraphQL admin; key mentah hanya dikembalikan saat diterbitkan/dirotasi) |
 
 ### 5.6 Notifikasi (NOT)
 
@@ -246,9 +246,9 @@ Frontend adalah klien API yang sama dengan klien lain. Frontend tidak memiliki a
 |---|---|---|---|---|
 | FR-UI-01 | Pengunjung menelusuri katalog dan detail produk tanpa login | M | Draft | Ada |
 | FR-UI-02 | Pengguna login dengan Google; token disimpan di memory, bukan `localStorage` | M | Draft | Ada |
-| FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Sebagian (ubah produk) |
-| FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman Midtrans, melihat status order, dan mengonfirmasi pesanan diterima | M | Draft | Belum |
-| FR-UI-05 | Admin meninjau pengajuan seller dan mengelola API key partner | S | Draft | Sebagian (pengajuan seller dan suspend/reactivate; API key partner belum) |
+| FR-UI-03 | Seller mengelola toko, produk, stok, dan order masuk | M | Draft | Ada pada frontend (pemulihan toko kosong, buat/perbarui nama toko, tambah/ubah/hapus produk dan stok, order masuk dan tandai dikirim; diuji lokal) |
+| FR-UI-04 | Pembeli melakukan checkout, membayar lewat halaman Midtrans, melihat status order, dan mengonfirmasi pesanan diterima | M | Draft | Ada pada frontend (keranjang per akun, checkout per toko, Snap dengan tautan cadangan, pembaruan status, batal dan konfirmasi diterima). Pembayaran Midtrans online belum terverifikasi; pengujian provider memakai simulasi |
+| FR-UI-05 | Admin meninjau pengajuan seller dan mengelola API key partner | S | Draft | Ada (pengajuan, administrasi pengguna, issue/rotate/revoke API key; key mentah hanya tampil sekali dan tidak disimpan di browser storage) |
 | FR-UI-06 | Halaman dokumentasi API interaktif (Swagger UI dan Apollo Sandbox) | S | Draft | Ada |
 
 ## 6. Kebutuhan Non-Fungsional (NFR)
@@ -262,9 +262,9 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-SEC-01 | Hanya API Gateway yang dapat diakses publik; service lain hanya menerima trafik dari gateway atau jaringan internal | M | Draft | Ada untuk Auth/Catalog (gateway online; ingress dan preview backend ditutup) |
 | NFR-SEC-02 | JWT ditandatangani RS256, masa berlaku pendek (draf: 15 menit), divalidasi di gateway dan di tiap service | M | Draft | Ada |
 | NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Draft | Sebagian (Auth, Catalog, Order) |
-| NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Draft | Sebagian (rotasi dan pencabutan lewat konfigurasi) |
+| NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Draft | Ada untuk Catalog (hash SHA-256, header X-API-Key, scope write:stock, terikat toko, masa berlaku maksimal 90 hari, issue/rotate/revoke admin; PARTNER_KEYS_JSON tetap fallback) |
 | NFR-SEC-05 | Webhook pembayaran diproses hanya jika signature valid | M | Draft | Belum |
-| NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Draft | Sebagian (TLS ada; database production dan lokal masih sama) |
+| NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Draft | Sebagian (TLS ada; Order memakai database `umkm_order` dan role runtime `umkm_order_runtime` dengan hak minimum; service lain belum seluruhnya terpisah) |
 | NFR-SEC-07 | GraphQL dibatasi depth dan complexity; introspection tetap aktif; mutation memerlukan scope `write:catalog` | M | Draft | Ada |
 | NFR-SEC-08 | Secret hanya disimpan di environment variable atau secret store platform | M | Draft | Ada |
 | NFR-SEC-09 | mTLS antar service didemonstrasikan di Docker Compose atau dibahas sebagai rancangan | C | Draft | Belum |
@@ -277,7 +277,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 |---|---|---|---|---|
 | NFR-PERF-01 | Gateway menerapkan rate limiting dan mengembalikan `429` saat batas terlampaui | M | Draft | Ada; counter Durable Object diuji lokal, profil beban produksi belum diuji |
 | NFR-PERF-02 | Resolver relasi GraphQL memakai batching (DataLoader), bukan satu query per item | M | Draft | Ada |
-| NFR-PERF-03 | Target awal: p95 waktu respons query katalog di bawah 500 ms pada beban normal (angka akan divalidasi saat pengujian) | S | Draft | Belum diukur |
+| NFR-PERF-03 | Target awal: p95 waktu respons query katalog di bawah 500 ms pada beban normal (angka akan divalidasi saat pengujian) | S | Draft | Sebagian (p95 lokal memory demo; profil 100 produk/10 VU/60 detik di staging belum diuji) |
 
 ### 6.3 Keandalan (REL)
 
@@ -287,9 +287,9 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 |---|---|---|---|---|
 | NFR-REL-01 | Setiap panggilan antar service memiliki timeout | M | Draft | Sebagian (gateway) |
 | NFR-REL-02 | Retry gangguan sementara memakai backoff terbatas hanya pada operasi aman/idempoten; mutation tidak diulang otomatis tanpa jaminan idempotensi | S | Draft | Sebagian (gateway tidak me-retry) |
-| NFR-REL-03 | Consumer event idempoten; pembuatan order mendukung idempotency key | M | Accepted | Sebagian (idempotency key `POST /orders`; consumer event belum) |
-| NFR-REL-04 | Reservasi stok memakai konsistensi kuat (tidak boleh oversell); tampilan stok di katalog boleh eventual | M | Accepted | Sebagian (transaksi dan update bersyarat Catalog; integrasi Order belum) |
-| NFR-REL-05 | Perubahan data dan event keluar dicatat atomik melalui transactional outbox; consumer memproses event dengan inbox idempoten ([ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md)) | M | Accepted | Sebagian (outbox `order.created` ditulis atomik; relay dan inbox belum) |
+| NFR-REL-03 | Consumer event idempoten; pembuatan order mendukung idempotency key | M | Accepted | Sebagian (idempotency key `POST /orders`, inbox consumer Order; Payment memiliki inbox sendiri) |
+| NFR-REL-04 | Reservasi stok memakai konsistensi kuat (tidak boleh oversell); tampilan stok di katalog boleh eventual | M | Accepted | Sebagian (transaksi Catalog dan update bersyarat diuji untuk mencegah oversell; Order memiliki reserve/release dan commit saat menerima payment.succeeded. Cancel dan pemulihan stok terbukti online; commit setelah pembayaran serta alur end-to-end online masih menunggu Payment) |
+| NFR-REL-05 | Perubahan data dan event keluar dicatat atomik melalui transactional outbox; consumer memproses event dengan inbox idempoten ([ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md)) | M | Accepted | Sebagian (Order: outbox, relay dan inbox berjalan di Cloudflare Queues production sejak 2026-11-12; Payment dideploy, tetapi delivery event pembayaran belum dibuktikan online) |
 | NFR-REL-06 | Service discovery memakai nama service binding yang tetap, bukan URL; load balancing dan replikasi instance ditangani platform Workers. Laporan menjelaskan pemetaan ini terhadap materi sesi 10 | S | Draft | Prototipe |
 
 ### 6.4 Desain API (API)
@@ -304,10 +304,10 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Draft | Sebagian (Auth; Order sebagian diimplementasikan; Payment belum) |
-| NFR-DOC-02 | Skema GraphQL (SDL) beserta contoh query dan mutation | M | Draft | Sebagian (SDL dan koleksi Postman) |
+| NFR-DOC-01 | Spesifikasi OpenAPI 3.0.3 lengkap untuk semua endpoint REST, memakai `components/schemas` dan `$ref` | M | Draft | Sebagian (Auth dan Catalog; Catalog mendokumentasikan health, reservasi internal, dan sinkronisasi partner; Order sebagian diimplementasikan; Payment belum) |
+| NFR-DOC-02 | Skema GraphQL (SDL) beserta contoh query dan mutation | M | Draft | Ada (Catalog SDL cocok dengan schema runtime; README berisi contoh query dan mutation) |
 | NFR-DOC-03 | README berisi cara akses sistem, daftar endpoint, dan cara autentikasi | M | Draft | Sebagian |
-| NFR-DOC-04 | Daftar environment variable untuk penguji dengan nilai placeholder | M | Draft | Sebagian |
+| NFR-DOC-04 | Daftar environment variable untuk penguji dengan nilai placeholder | M | Draft | Sebagian (Catalog: `.dev.vars.example` dan README dengan petunjuk setup lokal) |
 | NFR-DOC-05 | Dokumentasi API dapat dibuka secara interaktif (Swagger UI / Apollo Sandbox) | S | Draft | Ada |
 
 ### 6.6 Observabilitas (OBS)
@@ -323,9 +323,9 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
 | NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Draft | Sebagian (Auth, Catalog, Order, gateway, frontend) |
-| NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (data demo lokal) |
+| NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Draft | Sebagian (Catalog lokal menyediakan identitas demo dan fixture; migrasi `003_demo_catalog_assortment.sql` menyiapkan 10 produk per kategori bila diterapkan. Akun Google dibuat dan autentikasinya diuji oleh Kelompok E; panduan Catalog menjelaskan pembuatan toko/produk setelah penguji memperoleh role seller dari alur Auth. Belum ada shop/product ID khusus penguji yang tercatat di production; koleksi Postman lokal tersedia) |
 | NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Draft | Belum |
-| NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Sebagian (test baru mencantumkan ID kebutuhan) |
+| NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Draft | Ada untuk Catalog (test resolver, PostgreSQL, OpenAPI, Postman, dan UI mencantumkan ID kebutuhan) |
 
 ## 7. Alur Utama (Use Case)
 
@@ -335,7 +335,7 @@ Setiap alur melewati gateway. Kontrak endpoint ada di [kontrak integrasi](../arc
 |---|---|---|---|---|
 | UC-01 | Menelusuri katalog | Pengunjung | Query `products` dengan filter dan paginasi, lalu `product` untuk detail | FR-CAT-04/05, FR-UI-01 |
 | UC-02 | Login | Pembeli | `/auth/login` ke Google, callback, Auth menerbitkan JWT; login pertama membuat akun `buyer` | FR-AUTH-01/02/06 |
-| UC-03 | Menjadi seller | Pembeli, admin | Pembeli mengirim pengajuan; admin menyetujui; token berikutnya berisi role `seller`; seller membuat toko di Catalog | FR-AUTH-07/08, FR-CAT-01 |
+| UC-03 | Menjadi seller | Pembeli, admin | Pembeli mengirim pengajuan; admin menyetujui; token berikutnya berisi role `seller`; seller membuat satu toko dan dapat memperbarui namanya di Catalog | FR-AUTH-07/08, FR-CAT-01 |
 | UC-04 | Mengelola produk | Seller | Membuat, mengubah, dan menghapus produk tokonya lewat mutation GraphQL | FR-CAT-02/03 |
 | UC-05 | Checkout | Pembeli | `POST /orders` dengan idempotency key; Order mereservasi stok di Catalog; order `PENDING_PAYMENT`; event `order.created` | FR-ORD-02/03/08 |
 | UC-06 | Membayar | Pembeli, Midtrans | Payment membuat transaksi dari event; pembeli mengambil URL bayar; webhook Midtrans; event `payment.succeeded`; Order commit stok dan menjadi `PAID` | FR-PAY-01 sampai 04 |
@@ -346,7 +346,7 @@ Setiap alur melewati gateway. Kontrak endpoint ada di [kontrak integrasi](../arc
 
 ## 8. Model Data
 
-Setiap service memiliki tabel sendiri di Neon. Relasi antar service memakai ID saja, tanpa foreign key lintas database. Model ini adalah usulan; tabel final ditetapkan pemilik service dalam migrasinya.
+Setiap service memiliki tabel sendiri di Neon. Relasi antar service memakai ID saja, tanpa foreign key lintas database. Entitas Catalog di bawah mengikuti migrasi yang tersedia; tabel service lain tetap usulan yang ditetapkan pemiliknya.
 
 ```mermaid
 erDiagram
@@ -372,32 +372,47 @@ erDiagram
     SHOP {
         text id PK
         text owner_user_id UK
-        text name
+        varchar(120) name
     }
     PRODUCT {
         text id PK
         text shop_id FK
         text category
+        varchar(120) name
         int price
         int on_hand
         int reserved
+        date expiry_date
+        varchar(20) size
+        timestamptz deleted_at
     }
     PARTNER_KEY {
-        text hash PK
+        text id PK
+        char(64) key_hash UK
         text shop_id FK
         text scope
         timestamptz expires_at
+        timestamptz created_at
+        timestamptz revoked_at
     }
     RESERVATION {
-        uuid id PK
+        text id PK
         text order_id UK
+        text shop_id FK
+        text shop_owner_id
         text status
+        bigint total_amount
+        timestamptz created_at
         timestamptz expires_at
+        timestamptz commit_deadline
     }
     RESERVATION_ITEM {
-        uuid reservation_id FK
-        text product_id FK
+        text reservation_id PK, FK
+        text product_id PK, FK
+        text name
+        int unit_price
         int quantity
+        bigint subtotal
     }
     ORDER ||--|{ ORDER_ITEM : berisi
     ORDER {
@@ -477,7 +492,7 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | Q-09 | Terjawab: siklus reservasi, outbox/inbox dan rekonsiliasi pembayaran terlambat ditetapkan pada [ADR-0006](../architecture/adr/0006-checkout-and-event-reliability.md) (Accepted 2026-10-30) | Implementasi checkout/event |
 | Q-10 | Finalisasi nilai rate limit, query budget, TTL reservasi dan profil uji performa dalam [kriteria penerimaan](acceptance-criteria.md) | Uji integrasi/performa |
 | Q-11 | Review route/akses gateway, callback, counter kuota, timeout, cache JWKS dan penutupan ingress service internal pada [rincian sesi 09](sesi-09-gateway.md) | Sebelum deployment terpadu |
-| Q-12 | Persetujuan onboarding seller dan penyelesaian order ([ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md)) | Implementasi Auth dan Order tahap berikutnya |
+| Q-12 | Terjawab: onboarding seller dan penyelesaian order ditetapkan pada [ADR-0009](../architecture/adr/0009-seller-onboarding-and-order-completion.md) (Accepted 2026-11-14) | Implementasi Auth dan Order |
 | Q-13 | Akun Cloudflare, client Google OAuth, dan secret production milik kelompok, bukan akun pribadi satu anggota; cara berbagi akses tanpa mengirim secret lewat chat | Sebelum code freeze sesi 12 |
 
 ## 13. Risiko
@@ -504,3 +519,11 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-10-30 | 0.5 | Tambah gambaran sistem, glosarium, alur utama, model data, antarmuka eksternal, dan kolom Implementasi. Tambah C-11, FR-AUTH-06 sampai 09, FR-ORD-09/10, FR-UI-01 sampai 06, NFR-SEC-10/11, NFR-REL-06, NFR-TEST-04, Q-12/13. FR-ORD-04 `Changed`: tambah status `SHIPPED`. Frontend masuk lingkup. Semua usulan baru menunggu review kelompok |
 | 2026-10-30 | 0.6 | ADR-0006 Accepted dengan detail implementasi Workers. NFR-REL-03/04/05 menjadi `Accepted`; Q-09 terjawab |
 | 2026-11-02 | 0.7 | Kolom Implementasi diperiksa ulang terhadap `main`. Order: FR-ORD-02/03/05/07/08 `Prototipe`, NFR-REL-03/05 `Sebagian` (checkout dan pembacaan order lokal dengan mock Catalog). Auth: FR-AUTH-05 sampai 09 `Ada` (database pengguna, pengajuan seller, administrasi, scope reservasi). FR-UI-05, NFR-SEC-03/10, NFR-API-01/02, NFR-DOC-01, NFR-OBS-02 dan NFR-TEST-01/04 diperbarui. Status kesepakatan tidak berubah |
+| 2026-11-08 | 0.7 | Kolom Implementasi Order: cancel, ship, complete, event payment, relay outbox dan Cron (FR-ORD-04/06/09/10, NFR-REL-03/05), diuji terhadap Auth dan Catalog asli. Status kesepakatan tidak berubah |
+| 2026-11-08 | 0.9 | Catalog: FR-CAT-01 mencatat query `myShop` untuk pemulihan toko tanpa produk; FR-CAT-02 diperbarui setelah fitur produk masuk `main`; FR-CAT-06 membedakan API internal Catalog dari integrasi Order yang belum mengirim commit; FR-UI-03 mencatat pemulihan toko kosong. FR-UI-05 mencatat administrasi API key partner melalui frontend dengan tampilan key mentah satu kali. Status kebutuhan tetap tidak berubah |
+| 2026-11-08 | 0.10 | Menambah perubahan nama toko milik sendiri untuk FR-CAT-01; melengkapi OpenAPI Catalog dengan health endpoint; memperbarui kriteria penerimaan, memeriksa tanggal basis Implementasi, memperjelas bukti NFR-REL-04 dan cakupan Catalog pada NFR-DOC-01/02, serta menyelaraskan model data Catalog dengan migrasi. Status kebutuhan tetap tidak berubah |
+| 2026-11-12 | 0.11 | Kolom Implementasi setelah deploy Order production ([PR #54](https://github.com/MelvynFaith/umkm-marketplace/pull/54)): FR-ORD-02/03/05/06/07/08 `Ada`, FR-ORD-04/09/10 `Sebagian` (alur setelah `PAID` menunggu Payment), NFR-REL-05 `Sebagian`. FR-CAT-06 mencatat commit stok oleh Order. FR-PAY-01 sampai 04 `Prototipe` (teruji lokal, belum dideploy). Status kesepakatan tidak berubah |
+| 2026-11-13 | 0.12 | FR-ORD-01 dan FR-UI-03/04 mencatat kelengkapan frontend keranjang dan checkout. Pengujian pembayaran memakai simulasi; transaksi Midtrans online belum terverifikasi. Status kesepakatan tidak berubah |
+| 2026-11-14 | 0.13 | Menyelaraskan NFR-REL-04 dengan implementasi commit stok pada FR-CAT-06; membedakan kode/tes lokal dari bukti pembayaran online yang belum tersedia. Prioritas dan status kesepakatan tidak berubah |
+| 2026-11-14 | 0.14 | Bukti implementasi FR-ORD-02/03/04/06 diperbarui dari pengujian online dengan akun asli: koleksi Postman Order, rebutan stok terakhir dan expiry oleh Cron. Prioritas dan status kesepakatan tidak berubah |
+| 2026-11-16 | 0.15 | Q-12 terjawab setelah ADR-0009 diterima; implementasi Payment diperbarui sesuai deployment dan smoke test online. Prioritas dan status kebutuhan tidak berubah |

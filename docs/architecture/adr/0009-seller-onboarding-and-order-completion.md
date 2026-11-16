@@ -1,8 +1,8 @@
 # ADR-0009: Onboarding Seller dan Penyelesaian Order
 
-- **Status:** Proposed
-- **Tanggal:** 2026-10-30
-- **Pengambil keputusan:** Menunggu review kelompok
+- **Status:** Accepted
+- **Tanggal:** Diusulkan 2026-10-30, diterima 2026-11-14
+- **Pengambil keputusan:** Owner Auth/Gateway, Catalog, Order, dan Payment
 - **Kebutuhan terkait:** FR-AUTH-03, FR-AUTH-06 sampai 09, FR-CAT-01, FR-ORD-04, FR-ORD-09, FR-ORD-10, NFR-SEC-03, NFR-TEST-02
 
 ## Konteks
@@ -28,7 +28,7 @@ Sistem ditargetkan berkualitas produksi dan akan diuji Kelompok E, termasuk peng
 2. Pembeli menandai `COMPLETED`.
 3. Seller menandai `SHIPPED`; pembeli mengonfirmasi `COMPLETED`, atau sistem menyelesaikan otomatis setelah batas waktu.
 
-## Keputusan yang Diusulkan
+## Keputusan
 
 ### Onboarding: opsi 3
 

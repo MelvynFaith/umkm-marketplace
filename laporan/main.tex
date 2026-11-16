@@ -25,7 +25,7 @@ pdftitle={Draf Laporan Gabungan Marketplace UMKM Lokal},pdfauthor={Kelompok D}}
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small Marketplace UMKM Lokal -- Kelompok D}
-\fancyhead[R]{\small Draf pengembangan sesi 09}
+\fancyhead[R]{\small Draf pengembangan sesi 09--12}
 \fancyfoot[L]{\footnotesize Web Service $\times$ Software Testing}
 \fancyfoot[R]{\footnotesize \thepage}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
@@ -72,14 +72,21 @@ pdftitle={Draf Laporan Gabungan Marketplace UMKM Lokal},pdfauthor={Kelompok D}}
 \end{titlepage}
 \setcounter{page}{1}
 \hypersetup{pageanchor=true}
-{\small\textit{Draf laporan gabungan per 31 Oktober 2026 -- Kelompok D.}\par}
+{\small\textit{Draf laporan gabungan diperbarui 16 November 2026 -- Kelompok D.}\par}
 \belum{Dokumen ini mencatat pengembangan sampai sesi 09: gateway di depan Auth
  dan Catalog, frontend, dokumentasi interaktif, serta deployment online.
 Pembaruan 31 Oktober menambahkan database Auth, persetujuan seller,
 penangguhan dan aktivasi kembali akun pada implementasi pendukung.
 Hasil otomatis dipisahkan dari uji manual pengguna. Test plan dan hasil
-pengujian independen Kelompok E belum tersedia. Order, Payment, reservasi
-stok dan queue belum diimplementasikan; kontrak Order bukan bukti service sudah berjalan.}
+pengujian independen Kelompok E belum tersedia. Pembaruan 13 November
+menambahkan Order Service yang sudah dideploy bersama reservasi stok Catalog
+dan Cloudflare Queues (Subbagian~\ref{subsec:order}). Pada 15 November,
+Payment dideploy dan diuji online dengan Xendit Test Mode setelah kode PR
+\#77 tersedia. Smoke test mengamati autentikasi HTTP 200 dan invoice uji
+Rp10.000 berstatus PENDING; pembayaran sukses, callback sukses dan commit stok
+belum tercatat. Pembaruan 14 November mencatat Swagger gabungan, contoh Auth,
+frontend yang telah dipublikasikan, pemeriksaan Queue dan status handover.
+Bukti historis tetap diberi tanggal dan dipisahkan dari pemeriksaan terbaru.}
 
 \section{Abstrak}
 \penulis{draf Kelompok D; finalisasi bersama Kelompok E}
@@ -89,8 +96,9 @@ Catalog GraphQL dan frontend web. Gateway pada Cloudflare Workers menjadi
 pintu API publik dan mengakses Auth/Catalog melalui service bindings;
 ingress publik serta preview kedua backend dinonaktifkan. Sistem memakai
 TypeScript, Hono, GraphQL Yoga, Google OpenID Connect Authorization Code + PKCE,
-JWT RS256 dan PostgreSQL Neon. Verifikasi terbaru pada revisi \texttt{d2e63fe}
-menghasilkan 104 tes backend/kontrak dan 15 tes browser frontend lulus di CI.
+JWT RS256 dan PostgreSQL Neon. CI pada revisi \texttt{cb45db5}
+(13 November) menghasilkan 253 tes backend/kontrak dan 46 tes browser frontend
+lulus; pada 31 Oktober (revisi \texttt{d2e63fe}) jumlahnya 104 dan 15.
 Delapan pemeriksaan runtime gateway pada baseline sesi 09 tetap dicatat
 sebagai bukti historis terpisah.
 Postman online melalui gateway lulus 8 request dengan 15 assertion tanpa
@@ -98,10 +106,18 @@ kegagalan. Pengguna mengonfirmasi login Google online, perubahan harga/stok,
 dan tampilan toko sesuai dua akun seller berhasil secara manual. Pengguna juga
 mengonfirmasi alur persetujuan seller, penangguhan, aktivasi kembali,
 login ulang dan penolakan halaman admin bagi buyer. Penolakan
-akses lintas toko diuji otomatis secara terpisah pada store memory. Order,
-Payment/Midtrans, queue dan pengujian independen belum tersedia. Hasil ini
-mendukung integrasi gateway Auth/Catalog, bukan kelulusan seluruh kebutuhan
-marketplace atau target performa produksi.
+akses lintas toko diuji otomatis secara terpisah pada store memory. Order
+Service dideploy pada 12 November 2026: checkout mereservasi stok di Catalog,
+dan Order dirancang bertukar event dengan Payment melalui Cloudflare Queues. Smoke test
+online lulus untuk checkout, idempotensi, pembacaan dan pembatalan dengan stok
+kembali. Pada 14 November, Swagger gabungan Auth/Order/Payment dan contoh Auth
+sudah dipublikasikan; pemeriksaan online menemukan 26 path dan 248 referensi
+valid. Empat Queue tersedia. Payment dideploy dan diuji online dengan Xendit
+Test Mode pada 15 November: autentikasi HTTP 200 dan invoice uji Rp10.000
+berstatus PENDING. Belum ada pembayaran sukses, callback sukses atau commit
+stok yang tercatat. Hasil ini mendukung integrasi gateway
+Auth/Catalog/Order/Payment, bukan kelulusan seluruh kebutuhan marketplace
+atau target performa produksi.
 
 \textbf{Kata kunci:} web service; marketplace UMKM; GraphQL; OAuth2; JWT; pengujian API.
 
@@ -136,9 +152,9 @@ dapat dinyatakan tercapai sebelum integrasi dan pengujian independen selesai.
 \toprule
 Aspek & Baseline dan publikasi pendukung & Tahap lanjutan\\
 \midrule
-Service & Gateway publik; Auth/Catalog internal pada Cloudflare Workers & Reservasi, Order dan Payment\\
-Data & Database Auth terpisah; produk/toko demo Catalog pada Neon & Data Order/Payment dan audit isolasi menyeluruh\\
-Antarmuka & Frontend, admin akun, Swagger dan Apollo melalui gateway; Postman JSON & Checkout dan pembayaran\\
+Service & Gateway publik; Auth/Catalog/Order/Payment internal pada Cloudflare Workers; reservasi dan queue Order/Payment & Verifikasi pembayaran end-to-end dan pengujian independen\\
+Data & Database Auth, Catalog, Order dan Payment terpisah & Audit isolasi menyeluruh\\
+Antarmuka & Frontend, admin, checkout, halaman pesanan, Swagger dan Apollo melalui gateway & Pembayaran end-to-end; invoice Payment baru berstatus PENDING pada smoke test online\\
 Evaluasi & Unit test dan verifikasi API pengembang & Pengujian independen Kelompok E\\
 \bottomrule
 \end{tabularx}
@@ -155,7 +171,7 @@ terpisah~\cite{bindings}. Sampai sesi 09, binding Auth/Catalog sudah dipakai
 oleh gateway dan ingress publik langsung kedua backend telah diperiksa tertutup.
 
 \subsection{REST dan GraphQL}
-REST dipakai pada Auth dan direncanakan untuk Order/Payment. Catalog menggunakan
+REST dipakai pada Auth dan Order, serta direncanakan untuk Payment. Catalog menggunakan
 GraphQL dengan SDL untuk mendefinisikan operasi dan tipe data. Kontrak
 dipelihara bersama dokumentasi agar konsumen mengetahui request, respons dan
 kegagalan yang diharapkan. GraphQL tidak dengan sendirinya menjamin query murah;
@@ -217,8 +233,8 @@ Rancangan lengkap tetap mencakup Order, Payment dan Cloudflare Queues.
 Gambar~\ref{fig:target} membedakan komponen tersedia dari pekerjaan lanjutan.
 Order meminta reservasi ke Catalog; Order dan Payment berkomunikasi lewat event.
 Keputusan checkout mengikuti ADR-0006, sedangkan onboarding seller dan
-penyelesaian order pada ADR-0009 masih usulan; pembaruan implementasi tidak
-mengubah status keputusan tersebut. Mode database Auth sudah dipublikasikan:
+penyelesaian order mengikuti ADR-0009 yang diterima kelompok pada
+14 November. Mode database Auth sudah dipublikasikan:
 role/status tersimpan persisten dan pengajuan seller ditinjau admin. Registry
 JSON lama tidak menjadi fallback ketika penyimpanan Auth gagal.
 
@@ -231,21 +247,21 @@ current/.style={draw=ink,rounded corners,align=center,minimum width=2.6cm,minimu
 \node[current] (gateway) at (0,-1.4) {API Gateway};
 \node[current] (auth) at (-5.1,-3.2) {Auth};
 \node[current] (catalog) at (-1.7,-3.2) {Catalog};
-\node[planned] (order) at (1.7,-3.2) {Order};
-\node[planned] (payment) at (5.1,-3.2) {Payment};
-\node[planned] (queue) at (3.4,-5.0) {Cloudflare Queues};
+\node[current] (order) at (1.7,-3.2) {Order};
+\node[current] (payment) at (5.1,-3.2) {Payment};
+\node[current] (queue) at (3.4,-5.0) {Cloudflare Queues};
 \draw[->] (client) -- (gateway);
 \draw[->] (gateway) -- (auth);
 \draw[->] (gateway) -- (catalog);
-\draw[dashed,->] (gateway) -- (order);
-\draw[dashed,->] (gateway) -- (payment);
-\draw[dashed,<->] (order) -- (queue);
-\draw[dashed,<->] (payment) -- (queue);
-\draw[dashed,->] (order.south) -- (1.7,-4.15)
- -- node[below,font=\scriptsize] {reservasi (rencana)} (-1.7,-4.15) -- (catalog.south);
+\draw[->] (gateway) -- (order);
+\draw[->] (gateway) -- (payment);
+\draw[<->] (order) -- (queue);
+\draw[<->] (payment) -- (queue);
+\draw[->] (order.south) -- (1.7,-4.15)
+ -- node[below,font=\scriptsize] {reservasi stok} (-1.7,-4.15) -- (catalog.south);
 \end{tikzpicture}
-\caption{Target integrasi. Kotak/garis solid tersedia; putus-putus merupakan
-pekerjaan lanjutan. Kontrak OpenAPI Order sudah ada, tetapi runtime belum tersedia.}
+\caption{Target integrasi per 16 November 2026. Kotak/garis solid telah
+dideploy; pengujian invoice Payment belum membuktikan pembayaran end-to-end.}
 \label{fig:target}
 \end{figure}
 
@@ -292,7 +308,7 @@ Penyimpanan & Neon PostgreSQL; \texttt{@neondatabase/serverless}; koneksi direct
 Runtime/hosting & Gateway, Auth/Catalog internal dan frontend pada Cloudflare Workers\\
 Counter kuota & Durable Object SQLite; transaksi per bucket yang di-hash\\
 Frontend dan dokumentasi & React/Vite, Swagger UI dan Apollo Sandbox\\
-Broker & Cloudflare Queues untuk tahap integrasi berikutnya; belum diimplementasikan\\
+Broker & Cloudflare Queues: \texttt{order-events}, \texttt{payment-events} dan DLQ; dipakai Order dan Payment\\
 Verifikasi & Node test runner, TypeScript, Postman/Newman dan build Workers \texttt{--dry-run}\\
 \bottomrule
 \end{tabularx}
@@ -306,8 +322,19 @@ meminta field yang relevan. Relasi produk dan toko dapat diminta melalui satu
 operasi; DataLoader mengelompokkan pengambilan relasi, sedangkan depth/cost
 limit membatasi query. Manfaat performa dibanding protokol lain belum diukur
 pada draf ini. Terakhir, tidak ada kebutuhan integrasi legacy yang telah
-ditetapkan. REST dipakai pada Auth. REST untuk Order/Payment dan komunikasi
-asinkron melalui queue masih perlu dituntaskan bersama kontraknya.
+ditetapkan. REST dipakai pada Auth.
+
+Order memakai REST dengan empat pertimbangan yang sama. Konsumennya browser
+pembeli dan seller serta penguji dengan Postman, sehingga HTTP/JSON langsung
+dapat dipakai tanpa proxy grpc-web. Variasi data rendah karena semua klien
+membutuhkan bentuk order yang sama, sehingga GraphQL tidak memberi manfaat.
+Waktu checkout didominasi panggilan Catalog dan database, bukan serialisasi,
+sehingga keuntungan biner gRPC tidak terasa. Tidak ada sistem legacy, sehingga
+SOAP tidak diperlukan. Reservasi stok ke Catalog memakai HTTP sinkron melalui
+service binding, bukan gRPC, karena Workers tidak menjalankan server gRPC dan
+hanya ada satu panggilan internal dengan tiga operasi. Order dan Payment
+berkomunikasi asinkron melalui Cloudflare Queues sesuai ketentuan topik
+(Subbagian~\ref{subsec:order}).
 
 \subsection{Implementasi Keamanan}
 Tabel~\ref{tab:security} membedakan mekanisme teruji dan rancangan lanjutan.
@@ -345,8 +372,15 @@ Antarservice &
 Client Credentials menyediakan \texttt{read:catalog} serta grant khusus
 \texttt{reserve:stock}, \texttt{commit:stock}, \texttt{release:stock}
 untuk client Order yang terdaftar. &
-Penerbitan dan tanda tangan token scope reservasi teruji online;
-handler reservasi Catalog dan demonstrasi mTLS belum tersedia.\\
+Order memakai token scope reservasi untuk reserve, commit dan
+release di Catalog; reservasi dan release terbukti pada smoke test online.
+Demonstrasi mTLS belum tersedia.\\
+Order &
+Order memverifikasi ulang JWT (RS256, issuer, audience, klaim wajib, umur
+maksimal 15 menit). Order milik orang lain dijawab 404; role diperiksa per
+aksi; harga diambil dari Catalog, bukan dari klien. &
+BOLA, role, validasi input dan manipulasi harga teruji otomatis; smoke test
+online dengan buyer simulasi lulus.\\
 Data/secret &
 Koneksi Neon terenkripsi; URL memakai \texttt{sslmode=verify-full}.
 Kredensial lokal diabaikan Git. &
@@ -362,9 +396,15 @@ transaksi, batas akses dan dialog UI teruji otomatis.\\
 Gateway &
 Routing, JWT/JWKS, rate limit bersama, timeout dan correlation ID. &
 Tersedia lokal/online; 20 tes gateway serta runtime bindings lulus.\\
-Queue dan Payment &
-Handler event idempoten dan verifikasi webhook Midtrans. &
-Belum diimplementasikan.\\
+Queue &
+Transactional outbox, inbox idempoten per \texttt{eventId}, retry lima kali
+lalu DLQ. &
+Teruji otomatis; berjalan online untuk Order sejak 12 November.\\
+Payment &
+Verifikasi callback dan status transaksi melalui Xendit Test Mode; hasil
+pembayaran diteruskan melalui event \texttt{payment.*}. &
+Payment dideploy dan diuji online; invoice PENDING, belum ada callback sukses
+atau commit stok yang tercatat.\\
 \end{longtable}
 }
 
@@ -380,8 +420,13 @@ anggota lain mereview sesuai aturan kontribusi repository.
 \section{Metode Pengujian}
 \penulis{Kelompok E -- penguji independen; menunggu kontribusi}
 \belum{Bagian ini disediakan untuk test plan Kelompok E. Uraian berikut adalah
-struktur pengisian, bukan rencana yang telah disetujui atau pengujian yang
-telah dilaksanakan.}
+struktur pengisian dan usulan skenario edge Catalog dari pemilik Catalog;
+belum menjadi test plan yang disetujui Kelompok E dan belum dilaksanakan. Produk
+uji Order yang sudah dicatat dimiliki seller pemilik Order, bukan fixture seller
+Kelompok E. Kelompok E mendaftar/login dengan akun Google mereka dan menguji
+alur Auth sendiri; panduan Catalog menjelaskan pembuatan toko dan produk
+setelah role seller aktif. Belum ada shop/product ID khusus Kelompok E yang
+tercatat.}
 \subsection{Strategi dan Test Plan}
 Kelompok E perlu menentukan ruang lingkup, prioritas risiko, lingkungan dan
 versi sistem, akun/data uji, kriteria mulai/selesai, jadwal, alat serta
@@ -392,12 +437,68 @@ diisi karena belum ada kesepakatan atau pengukuran independen yang tersedia.
 \toprule
 Jenis & Elemen untuk dilengkapi Kelompok E & Status\\
 \midrule
-Fungsional & Skenario positif/negatif dan requirement terkait & Belum tersedia\\
+Fungsional & Skenario positif/negatif dan requirement terkait & Usulan edge Catalog di bawah; perlu dilengkapi dan disetujui Kelompok E\\
 Performa & Endpoint, beban, durasi, metrik dan target penerimaan & Belum tersedia\\
 Keamanan & Autentikasi, otorisasi, ownership dan validasi input & Belum tersedia\\
 Retest & Versi perbaikan, langkah pengulangan dan penutupan bug & Belum tersedia\\
 \bottomrule
 \end{tabularx}
+
+\subsubsection{Usulan Skenario Edge Catalog}
+Skenario berikut disiapkan pemilik Catalog agar dapat dipertimbangkan Kelompok E
+saat menyusun test plan independen. Gunakan hanya toko/produk khusus Kelompok E;
+seller harus diverifikasi dan fixture dibuat lewat alur Catalog. Skenario pembayaran mencakup invoice, callback, status dan integrasi order.
+Payment sudah dideploy dan diuji online dengan Xendit Test Mode; smoke test
+mencatat invoice PENDING, bukan transaksi sukses. Tabel ini bukan bukti uji
+atau hasil independen Kelompok E. Fixture dan langkah
+persiapan dicatat pada
+\texttt{docs/project/session-12-order/README.md}.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}P{1.8cm}P{4.2cm}P{6.6cm}P{2.5cm}@{}}
+\toprule
+ID & Langkah utama & Hasil yang diharapkan & Acuan\\
+\midrule
+\endfirsthead
+\toprule
+ID & Langkah utama & Hasil yang diharapkan & Acuan\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+CAT-E-01 & Dua buyer checkout bersamaan untuk produk dengan stok satu unit &
+Tepat satu checkout berhasil; lainnya ditolak sebagai \texttt{STOCK\_CONFLICT}.
+Selama order aktif, unit tidak dapat dibeli ulang. Setelah order berhasil
+dibatalkan, stok tersedia kembali dan stok fisik tidak berkurang. &
+FR-CAT-06\\
+CAT-E-02 & Batalkan order \texttt{PENDING\_PAYMENT}, lalu ulangi pembatalan &
+Release hanya mengembalikan stok satu kali. Pengulangan aksi tidak mengubah
+stok lagi; stok fisik tetap sama dan produk kembali tersedia. &
+FR-CAT-06, NFR-REL-04\\
+CAT-E-03 & Selesaikan pembayaran uji, lalu kirim ulang notifikasi sukses untuk
+order yang sama (setelah provider dan Payment siap) &
+Commit mengurangi stok fisik sesuai kuantitas satu kali saja. Notifikasi ulang
+tidak mengubah stok lagi; order tetap \texttt{PAID}. &
+FR-CAT-06, NFR-REL-04\\
+CAT-E-04 & Jalankan pembatalan dan notifikasi pembayaran sukses secara
+bersamaan untuk satu order &
+Hanya commit atau release yang berlaku. Jika commit menang, cancel ditolak;
+jika release menang, pembayaran terlambat masuk rekonsiliasi. Tidak terjadi
+pengurangan atau pengembalian stok ganda. &
+FR-CAT-06, NFR-REL-04\\
+CAT-E-05 & Biarkan pembayaran melewati \texttt{commitDeadline}, lalu kirim
+notifikasi sukses terlambat &
+Reservasi dilepas dan order tidak mengambil stok kembali. Pembayaran terlambat
+ditandai untuk rekonsiliasi/refund; stok tidak negatif atau berkurang dua kali. &
+FR-CAT-06, NFR-REL-04\\
+CAT-E-06 & Coba hapus produk saat memiliki reservasi aktif &
+Catalog menolak penghapusan tanpa mengubah produk atau stok. Setelah order
+dibatalkan dan reservasi dilepas, owner dapat mengelola produk sesuai izin. &
+FR-CAT-02, FR-CAT-06\\
+\end{longtable}
+\endgroup
 
 \subsection{Test Case Design}
 Setiap test case perlu berisi ID, requirement, tujuan, prasyarat, role,
@@ -412,7 +513,7 @@ Hasil sampai 31 Oktober 2026 mencakup gateway, Auth/Catalog, onboarding dan fron
 pada Cloudflare Workers. Fitur aktivasi kembali dipublikasikan dari commit
 \texttt{ccd2a2c}; revisi tes dokumentasi pada \texttt{d2e63fe} tidak mengubah
 runtime. Persiapan routing Order/Payment dan konfigurasi binding dipublikasikan
-pada \texttt{d2e63fe}. CI terbaru lulus untuk backend/Workers/runtime gateway,
+pada \texttt{d2e63fe}. CI pada revisi tersebut lulus untuk backend/Workers/runtime gateway,
 frontend/browser, Markdown dan pemindaian secret. Pembaruan laporan
 ini tidak mengubah requirements atau architecture repository.
 
@@ -420,8 +521,12 @@ Auth menyediakan login Google, callback, JWT/JWKS dan Client Credentials
 \texttt{read:catalog} serta grant reservasi khusus client Order. Auth juga
 menyediakan pengajuan seller dan administrasi akun. Catalog menyediakan query publik, introspection,
 perubahan produk milik seller serta endpoint partner untuk stok. Kategori
-makanan dan pakaian memiliki atribut khusus. CRUD toko/produk lengkap,
-reservasi, Order/Payment dan queue belum tersedia. OpenAPI Order baru kontrak;
+makanan dan pakaian memiliki atribut khusus. Pada 31 Oktober, CRUD toko/produk
+lengkap, reservasi, Order/Payment dan queue belum tersedia. Sekarang Catalog
+menyediakan pembuatan toko, tambah/ubah/hapus produk dan API reservasi
+internal. Kondisi Order setelah deployment 12 November diuraikan pada
+Subbagian~\ref{subsec:order}.
+Saat itu OpenAPI Order baru kontrak;
 Gateway sudah menyiapkan routing sesuai role dan kontrak. Tanpa binding service,
 route bisnis menolak pengguna anonim (401) atau role salah (403); permintaan
 yang berizin menerima 503 sampai service asli tersedia. API reservasi internal
@@ -431,8 +536,8 @@ tetap tidak dibuka ke publik. Ini belum membuktikan checkout atau pembayaran.
 \centering\small
 \begin{tabularx}{\linewidth}{@{}P{3.5cm}YP{3.4cm}@{}}
 \toprule Pemeriksaan & Lingkungan dan cakupan & Hasil\\\midrule
-Tes otomatis backend/kontrak & Auth dengan SQL PGlite, Catalog/JWT/gateway, runner dan kontrak; bukan seluruhnya database cloud & 104 tes lulus di CI terbaru\\
-Tes browser frontend & Katalog, detail, seller, pengajuan/admin, dialog dan aktivasi kembali dengan API terkontrol & 15 tes lulus di CI terbaru\\
+Tes otomatis backend/kontrak & Auth dengan SQL PGlite, Catalog/JWT/gateway, runner dan kontrak; bukan seluruhnya database cloud & 104 tes lulus di CI 31 Oktober\\
+Tes browser frontend & Katalog, detail, seller, pengajuan/admin, dialog dan aktivasi kembali dengan API terkontrol & 15 tes lulus di CI 31 Oktober\\
 Runtime gateway historis & Wrangler lokal pada baseline sesi 09; health, query, token, route dan method & 8 pemeriksaan lulus\\
 Counter bersama & 30 request bersamaan ke runtime Durable Object lokal & 20 sukses, 10 respons 429; window berikutnya pulih\\
 Postman lokal sesi 08 & Bukti historis; token demo, buyer/seller/partner & 17 request, 33 assertion; 0 gagal\\
@@ -443,8 +548,9 @@ Login dan edit online & Uji manual pengguna: Google login, harga/stok, dua akun 
 Administrasi online & Uji manual pengguna: persetujuan seller; suspend, reactivate, login ulang; buyer ditolak dari admin & Pengguna mengonfirmasi berhasil; tidak dihitung sebagai tes otomatis\\
 \bottomrule
 \end{tabularx}
-\caption{Bukti pengembang. Jumlah antarjenis uji tidak dijumlahkan sebagai
-satu statistik; tes kontrak tidak membuktikan implementasi Order.}
+\caption{Bukti pengembang Auth, Catalog dan gateway sampai 31 Oktober. Jumlah
+antarjenis uji tidak dijumlahkan sebagai satu statistik. Bukti Order ada pada
+Tabel~\ref{tab:order-results}.}
 \label{tab:dev-results}
 \end{table}
 
@@ -482,8 +588,9 @@ Admin ACTIVE dengan scope \texttt{manage:accounts} meninjau pengajuan pada
 \texttt{\#/admin}. Approval memperbarui keputusan dan role seller dalam satu
 transaksi; rejection menyimpan alasan dan memungkinkan pengajuan ulang.
 Pemohon masuk ulang untuk memperoleh JWT dengan role baru. Data calon toko
-disimpan agar dapat dipakai pada integrasi berikutnya; approval belum membuat
-record toko Catalog secara otomatis, karena \texttt{createShop} belum tersedia.
+disimpan agar dapat dipakai pada integrasi berikutnya. Approval tidak membuat
+record toko Catalog secara otomatis; seller membuat tokonya sendiri melalui
+mutation \texttt{createShop} pada halaman Toko Saya.
 
 Bagian \textbf{Kelola status pengguna} menyediakan dua tindakan berdasarkan
 ID lengkap, termasuk awalan \texttt{user:} bila ada. \textbf{Tangguhkan pengguna}
@@ -537,20 +644,24 @@ dan \texttt{preview\_urls=false} pada kedua backend, serta tidak ada custom
 domain langsung yang terpasang untuk kedua service. URL lama mengembalikan
 404; backend tetap dapat diakses gateway. Nama Worker dan website yang masih
 mengandung \texttt{sesi08} dipertahankan untuk kesinambungan deployment.
+Pada 12 November seluruh Worker production diganti nama menjadi
+\texttt{umkm-gateway}, \texttt{umkm-auth}, \texttt{umkm-catalog} dan
+\texttt{umkm-frontend}; binding dipertahankan dan URL lama kini mengembalikan 404.
 
 \begin{table}[htbp]
 \centering\small
 \begin{tabularx}{\linewidth}{@{}p{2.5cm}Y@{}}
 \toprule Komponen & URL dan penggunaan\\\midrule
-Gateway & \url{https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev}\\
+Gateway & \url{https://umkm-gateway.bambangh31-umkm-d.workers.dev}\\
 Health & Pada URL gateway: \texttt{/health} untuk gateway, \texttt{/auth/health} untuk Auth, \texttt{/catalog/health} untuk Catalog\\
 GraphQL & URL gateway + \texttt{/graphql}; query/mutation memakai POST, GET menampilkan panduan\\
-Frontend & \url{https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev}\\
+Frontend & \url{https://umkm-frontend.bambangh31-umkm-d.workers.dev}\\
 Swagger & URL frontend + \texttt{/api-docs/swagger/}; kontrak REST terbangun mengarah ke gateway\\
 Apollo Sandbox & URL frontend + \texttt{/api-docs/apollo/}; introspection/query menuju gateway\\
 \bottomrule
 \end{tabularx}
-\caption{Alamat aktif setelah migrasi sesi 09. URL dasar bukan pengganti
+\caption{Alamat aktif per 13 November 2026, setelah penggantian nama Worker
+pada 12 November. URL dasar bukan pengganti
 method/path endpoint yang tercantum pada kontrak.}
 \label{tab:deployment-urls}
 \end{table}
@@ -616,6 +727,169 @@ sebagai nilai tetap. Persistensi setelah restart dengan nilai hasil edit
 manual belum diuji ulang pada sesi ini. Bukti otomatis dan konfirmasi manual
 tersebut tidak menggantikan benchmark, uji rollback atau evaluasi Kelompok E.
 
+\subsection{Order Service}
+\label{subsec:order}
+\penulis{Efraim Melvyn Rafelino Lahai (owner Order)}
+Order Service mengelola checkout, snapshot harga dan siklus status order.
+Order tidak memiliki data produk, stok atau pembayaran: produk dan stok milik
+Catalog, pembayaran milik Payment, dan identitas berasal dari JWT Auth. Order,
+item, idempotency key, outbox dan inbox disimpan pada database Neon
+\texttt{umkm\_order} yang terpisah dari service lain. Alasan setiap keputusan
+dicatat pada dokumen desain individual Order (\path{docs/design/order-service.md}).
+
+\subsubsection*{Alur checkout dan siklus status}
+Pembeli memanggil \texttt{POST /orders} melalui gateway dengan header
+\texttt{Idempotency-Key}. Body hanya berisi \texttt{productId} dan
+\texttt{quantity}; harga, nama produk dan toko diambil dari Catalog saat
+reservasi lalu disimpan sebagai snapshot. Order meminta token Client
+Credentials ke Auth, lalu mereservasi stok di Catalog melalui service binding
+dengan batas waktu 3 detik. Jika stok tidak cukup, pembeli langsung menerima
+\texttt{409 STOCK\_CONFLICT}; jika Catalog tidak dapat dihubungi, pembeli
+menerima \texttt{503 CATALOG\_UNAVAILABLE} dan dapat mengulang dengan key yang
+sama tanpa reservasi ganda. Order baru berstatus \texttt{PENDING\_PAYMENT}
+dan menerbitkan \texttt{order.created} ke Payment melalui Cloudflare
+Queues~\cite{queues}. Frontend menyediakan tombol \textbf{Beli sekarang},
+keranjang per akun yang dibagi menjadi satu checkout per toko, serta halaman
+\textbf{Pesanan Saya} untuk pembeli dan \textbf{Pesanan Masuk} untuk seller.
+
+{\small
+\begin{longtable}{@{}P{3.6cm}P{3.4cm}P{8.7cm}@{}}
+\caption{Transisi status order.}\label{tab:order-states}\\
+\toprule Dari & Ke & Pemicu\\\midrule
+\endfirsthead
+\toprule Dari & Ke & Pemicu\\\midrule
+\endhead
+\bottomrule\endfoot
+\texttt{PENDING\_PAYMENT} & \texttt{PAID} & Event \texttt{payment.succeeded}, setelah stok di-commit di Catalog\\
+\texttt{PENDING\_PAYMENT} & \texttt{CANCELLED} & Pembatalan oleh pembeli atau event \texttt{payment.failed}; reservasi dilepas\\
+\texttt{PENDING\_PAYMENT} & \texttt{EXPIRED} & Event \texttt{payment.expired} atau Cron setelah \texttt{commitDeadline} (batas bayar 15 menit ditambah 10 menit)\\
+\texttt{PAID} & \texttt{SHIPPED} & Seller pemilik toko\\
+\texttt{SHIPPED} & \texttt{COMPLETED} & Konfirmasi pembeli, atau otomatis 3 hari setelah dikirim\\
+\end{longtable}
+}
+
+Status tidak pernah mundur. Perubahan status memakai update bersyarat,
+sehingga dua proses yang bersaing tidak dapat sama-sama berhasil. Aksi yang
+diulang pada status tujuan menjawab 200 tanpa efek tambahan, sedangkan aksi
+dari status lain menjawab \texttt{409 INVALID\_TRANSITION}. Respons memuat
+\texttt{\_links} sesuai status dan peran, misalnya \texttt{pay} dan
+\texttt{cancel} hanya untuk pembeli pada \texttt{PENDING\_PAYMENT}.
+
+\subsubsection*{Konsistensi dan keandalan}
+Desain mengikuti ADR-0006. Order dan event keluar ditulis dalam satu transaksi
+(transactional outbox). Event dikirim setelah respons, dan Cron per menit
+mengirim ulang event yang tertinggal. Event Payment dicatat pada inbox dengan
+kunci unik per consumer dan \texttt{eventId} dalam transaksi yang sama dengan
+perubahan order, sehingga pengiriman ulang tidak diproses dua kali. Gangguan
+sementara diulang lima kali dengan jeda 30 detik, lalu event dipindahkan ke DLQ
+\texttt{payment-events-dlq}. Jika pembatalan bersamaan dengan pembayaran sukses,
+Catalog menjadi penentu karena hanya satu dari \texttt{commit} dan
+\texttt{release} yang dapat mengubah reservasi aktif. Pembayaran yang tiba
+setelah stok dilepas ditandai \texttt{requiresReconciliation} dan tidak
+dipenuhi diam-diam.
+
+\subsubsection*{Keamanan dan database}
+Order memverifikasi JWT sendiri walaupun gateway sudah memeriksanya. Pembeli
+hanya melihat ordernya dan seller hanya order tokonya; order milik orang lain
+dijawab 404 agar keberadaannya tidak bocor. Body dibatasi 64 KiB dan hanya
+\texttt{application/json}; satu order berisi produk dari satu toko, maksimal
+20 item. Semua respons memakai \texttt{Cache-Control: no-store}. Worker memakai
+role database \texttt{umkm\_order\_runtime} dengan hak minimum, terpisah dari
+role pemilik yang menjalankan migrasi. Saat penyiapan ditemukan bahwa role
+yang dibuat lewat Console, CLI atau API Neon otomatis menjadi anggota
+\texttt{neon\_superuser}, sehingga dapat membaca dan menulis semua data. Role
+runtime Order karena itu dibuat dengan SQL, lalu hak minimumnya diverifikasi
+dengan percobaan yang harus ditolak.
+
+\subsubsection*{Deployment}
+Worker \texttt{umkm-order} lengkap dideploy pada 12 November 2026 dari commit
+\texttt{5537dbf}. Worker menjadi producer \texttt{order-events}, consumer
+\texttt{payment-events} dan menjalankan Cron per menit untuk relay outbox,
+expiry dan penyelesaian otomatis. \texttt{workers\_dev} dan
+\texttt{preview\_urls} dimatikan, sehingga Order hanya dapat dicapai lewat
+binding \texttt{ORDER} pada gateway, yang alamatnya tercantum pada
+Tabel~\ref{tab:deployment-urls}.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}P{3.5cm}YP{3.4cm}@{}}
+\toprule Pemeriksaan & Lingkungan dan cakupan & Hasil\\\midrule
+Tes otomatis Order & Validasi, idempotensi, dua pembeli berebut stok terakhir, BOLA, role, event, inbox, migrasi, kontrak OpenAPI dan konfigurasi deployment; PGlite, Auth asli dan Catalog asli atau tiruan sesuai kontrak & 50 tes lulus lokal pada 13 November dan di CI\\
+Koleksi Postman Order & Newman melalui gateway, Auth dan Order asli dengan PGlite dan Catalog tiruan; dijalankan di CI & 22 request, 51 assertion; 0 gagal\\
+Role database & Koneksi direct dan pooled sebagai \texttt{umkm\_order\_runtime}; membuat tabel, membaca riwayat migrasi, menghapus order dan mengubah item & Semua ditolak sesuai rancangan\\
+Smoke test online & Buyer simulasi melalui gateway production: daftar, detail, checkout, replay idempotensi, cancel dan stok kembali & Lulus (12 November)\\
+Browser online & Halaman Pesanan Saya dan detail order yang dibatalkan dengan login simulasi & Lulus (12 November)\\
+Alur buyer asli & Pesanan dengan akun buyer asli, diperiksa operator deployment & Dikonfirmasi manual; screenshot belum dilampirkan\\
+Postman Order online & Koleksi yang sama melalui gateway production dengan akun Google asli: Buyer A, Buyer B dan seller toko uji & 22 request, 51 assertion; 0 gagal (14~November)\\
+Rebutan stok online & Dua buyer membeli unit terakhir bersamaan, tiga putaran & Tiap putaran tepat satu 201 dan satu 409; tanpa oversell (14~November)\\
+Expiry online & Order tidak dibayar dibiarkan melewati \texttt{commitDeadline} & \texttt{EXPIRED} 8 detik setelah tenggat; reservasi lepas (14~November)\\
+\bottomrule
+\end{tabularx}
+\caption{Bukti pengembang Order. Smoke test dan konfirmasi manual dibedakan
+dari tes otomatis dan belum merupakan pengujian independen.}
+\label{tab:order-results}
+\end{table}
+
+\clearpage
+\subsection{Pembaruan Kesiapan dan Dokumentasi 14 November 2026}
+\label{subsec:readiness14}
+\penulis{Bambang Herlambang (Auth dan Gateway)}
+Pembaruan ini memakai baseline main \texttt{bb923d5}, setelah dokumentasi API
+pada PR \#69 dan paket kesiapan sesi 12 pada PR \#70 digabungkan. Frontend
+dipublikasikan dari \texttt{b576b68}; PR \#70 hanya mengubah dokumentasi.
+Pemeriksaan publik dilakukan tanpa perubahan akun, stok, order atau pembayaran.
+
+\begin{longtable}{@{}P{3.2cm}P{7.3cm}P{5.1cm}@{}}
+\toprule Bagian & Bukti yang tersedia & Batas penyelesaian\\\midrule
+\endfirsthead
+\toprule Bagian & Bukti yang tersedia & Batas penyelesaian\\\midrule
+\endhead
+Laporan & Sumber LaTeX dan PDF dikompilasi ulang setelah pembaruan ini & Tetap draf; kontribusi pengujian independen belum tersedia\\
+Postman JSON & Koleksi Auth/Admin, Gateway, Catalog, Order dan aktivasi akun tersedia di repository & Belum ada koleksi khusus Payment; eksekusi lengkap online belum dibuktikan\\
+Backend & Gateway memiliki binding AUTH, CATALOG, ORDER dan ORDER\_HEALTH & Worker Payment belum memiliki binding/secret runtime; Gateway belum memiliki PAYMENT\\
+Cloudflare Queues & order-events, order-events-dlq, payment-events dan payment-events-dlq ditemukan di akun yang sama & order-events belum memiliki consumer; keberadaan Queue bukan bukti delivery Payment\\
+Swagger REST & Kontrak Auth, Order dan Payment tergabung; 26 path dan 248 referensi valid pada dokumen online & Kontrak Payment bukan bukti runtime atau pembayaran sudah aktif\\
+Contoh Auth & Tiga belas contoh sintetis ditambahkan ke OpenAPI Auth & Placeholder credential tidak dapat dipakai untuk autentikasi\\
+Apollo Sandbox & Halaman tersedia; introspection Catalog melalui Gateway menjawab HTTP 200 dengan tipe Query dan Mutation & Tidak menjalankan mutation atau menguji seluruh operasi seller\\
+Frontend & Katalog, akun, seller/admin, keranjang, checkout dan halaman pesanan sudah dipublikasikan & Pembayaran dan transisi setelah PAID belum terbukti online\\
+Akses Kelompok E & Panduan akses dan format daftar akun privat tersedia & Penerimaan akses, akun/peran dan fixture khusus masih perlu disepakati\\
+\bottomrule
+\end{longtable}
+
+Build frontend dan dry-run lulus sebelum rilis. Versi deployment frontend adalah
+\path{2f98f2f7-8943-4d7e-9b1e-5d9f4faabf99}. Halaman utama, panduan API,
+Swagger, Apollo dan unduhan OpenAPI menjawab HTTP 200.
+
+Website: \url{https://umkm-frontend.bambangh31-umkm-d.workers.dev/}.
+Dokumentasi tersedia pada \path{/api-docs/swagger/} dan \path{/api-docs/apollo/}.
+
+Endpoint GraphQL:\\
+\url{https://umkm-gateway.bambangh31-umkm-d.workers.dev/graphql}.
+
+Sebelum PR \#69, 257 tes backend/kontrak dan tiga tes browser dokumentasi lulus
+secara lokal, disertai typecheck dan build production. Empat pemeriksaan CI
+PR tersebut lulus: backend/Workers/gateway, frontend/browser, Markdown dan
+pemindaian secret. PR \#70 juga lulus keempat pemeriksaan. Jumlah pengujian
+lokal dan CI tidak dijumlahkan. Hasil ini bukan pengujian independen Kelompok E.
+
+\paragraph{Keputusan provider pembayaran.}
+Pada 15 November 2026, Xendit Test Mode dipilih sebagai provider. Payment
+kemudian dideploy dan diuji online melalui integrasi yang dicatat pada
+PR~\#77. Smoke test mengamati autentikasi API HTTP 200 dan invoice uji
+Rp10.000 dengan status PENDING serta URL checkout staging. Callback token
+dilaporkan tersedia pada konfigurasi privat pemilik Payment. Credential dan
+token tidak dicantumkan dalam laporan.
+
+Hasil tersebut adalah laporan uji operator, bukan uji ulang pada pembaruan
+dokumentasi ini. Invoice PENDING belum membuktikan pembayaran sukses,
+verifikasi callback, penerbitan event, Order PAID, commit stok, pengiriman
+atau penyelesaian. Status provider dan batas expiry dirangkum pada
+\path{docs/project/payment-gateway-integration.md}.
+
+Pengujian lanjutan perlu mencakup callback yang terautentikasi, idempotensi,
+pemetaan event, expiry, retry dan alur sampai Order PAID serta commit stok.
+Xendit Test Mode digunakan; BayarLab bukan provider proyek ini.
+
 \subsection{Hasil Pengujian Independen}
 \penulis{Kelompok E -- menunggu kontribusi}
 \belum{Belum tersedia hasil eksekusi, pengukuran performa, temuan keamanan atau
@@ -640,16 +914,25 @@ temuan atau retest Kelompok E.
 CPU/latency, throughput, atau ketahanan beban di cloud. Kelulusan pemeriksaan
 fungsional tidak menjamin paket gratis mencukupi untuk seluruh workload. Batas CPU HTTP Workers
 perlu diperiksa terhadap kuota platform dan workload aktual~\cite{workerlimits}.
-\item Gateway, rate limit dan service bindings Auth/Catalog sudah tersedia.
-Queue, reservasi, Order/Payment dan Midtrans belum diimplementasikan. Frontend
-belum mencakup checkout, pembayaran atau administrasi akun lengkap.
+\item Gateway, rate limit dan service bindings Auth/Catalog/Order/Payment sudah
+tersedia. Order, reservasi stok, queue dan Payment telah dideploy. Smoke test
+Payment online dengan Xendit Test Mode menghasilkan invoice \texttt{PENDING};
+belum ada transaksi sukses, callback sukses atau commit stok yang tercatat.
+Alur pembayaran end-to-end, performa dan rollback cloud masih perlu diuji.
+\item Koleksi Postman Order, rebutan stok terakhir dan expiry sudah lulus online
+dengan akun uji asli pada 14 November, tetapi dijalankan oleh pengembang dan
+belum merupakan pengujian independen. Pembayaran yang tiba setelah stok
+dilepas ditandai untuk rekonsiliasi;
+refund otomatis berada di luar lingkup.
 \item Runtime Auth memakai role terbatas dengan pemeriksaan isolasi dari
 Catalog. Isolasi dan provisioning seluruh service belum selesai; Catalog
-masih memakai role awal. Refresh token, revocation JWT di server dan
-administrasi API key lengkap belum tersedia.
+masih perlu dievaluasi terpisah. Refresh token dan revocation JWT di server
+belum tersedia; UI administrasi API key partner sudah ada, tetapi audit
+isolasi menyeluruh tidak disimpulkan dari keberadaan UI.
 \item Auth lokal dan online memakai database yang sama. Pemisahan lingkungan,
-audit log tindakan admin, pencarian/daftar pengguna dan evaluasi beban transaksi
-perlu ditindaklanjuti. UI status saat ini memerlukan ID pengguna lengkap.
+audit log tindakan admin dan evaluasi beban transaksi perlu ditindaklanjuti.
+Direktori pengguna, pencarian/filter dan tindakan status sudah tersedia;
+keberadaan fitur tersebut tidak membuktikan audit log atau uji beban.
 \item Belum dilakukan audit dependency baru dalam pembaruan laporan ini.
 CI secret scan lulus, tetapi tidak membuktikan seluruh dependency dan
 riwayat repository aman untuk publikasi. Failover/rollback produksi belum diuji.
@@ -659,23 +942,23 @@ atau kelulusan seluruh requirement proyek akhir.
 
 \section{Kesimpulan}
 \penulis{kesimpulan sementara Kelompok D; finalisasi bersama Kelompok E}
-Sampai sesi 09, gateway telah mengintegrasikan Auth dan Catalog secara lokal
-serta online pada Cloudflare Workers. Backend memakai service bindings dan
-ingress langsung telah ditutup. Frontend, Swagger UI, Apollo Sandbox serta
-Postman memakai gateway yang sama. Pembaruan 31 Oktober menambahkan database
-Auth, persetujuan seller serta suspend/reactivate dengan pemeriksaan admin.
-Sebanyak 104 tes backend/kontrak dan 15 tes browser frontend lulus pada revisi
-terbaru. Delapan pemeriksaan runtime lokal historis dan Postman online
-8 request/15 assertion lulus pada lingkup masing-masing. Koleksi readiness
-Auth/Gateway online juga lulus 12 request/14 assertion tanpa perubahan data bisnis. Pengguna
-mengonfirmasi login Google, perubahan produk dua seller, persetujuan seller,
-penangguhan, aktivasi kembali dan batas halaman admin berhasil online.
-Pemeriksaan otorisasi negatif otomatis tetap dibedakan dari konfirmasi manual.
+Gateway mengintegrasikan Auth, Catalog, Order dan Payment melalui service
+bindings. CI revisi \texttt{cb45db5} lulus 253 tes backend/kontrak dan 46 tes
+browser. Order dideploy pada 12 November dan diuji online pada 14 November
+menggunakan akun Google asli: koleksi Postman lulus 22 request dan 51 assertion,
+rebutan stok tidak oversell, dan Cron melepas reservasi setelah order menjadi
+\texttt{EXPIRED}. Pengujian ini adalah verifikasi pengembang, bukan evaluasi
+independen Kelompok E.
 
-Pencapaian ini memenuhi fondasi integrasi gateway Auth/Catalog yang diperiksa,
-bukan kelengkapan seluruh SRS. Reservasi, Order/Payment, queue, target performa,
-rollback dan pengujian independen belum selesai. Draf laporan akan dilengkapi
-bertahap bersama Kelompok E berdasarkan bukti implementasi dan retest berikutnya.
+Pembaruan 14 November menambahkan Swagger gabungan dengan contoh Auth,
+verifikasi frontend/Apollo online dan inventaris empat Queue. Pada 15 November,
+Payment dideploy dan diuji online dengan Xendit Test Mode. Invoice uji
+Rp10.000 berstatus PENDING; hasil ini belum membuktikan pembayaran sukses,
+callback, event ke Order atau commit stok.
+
+Pencapaian implementasi ini belum membuktikan kelengkapan seluruh SRS.
+Pengujian alur pembayaran end-to-end, target performa, rollback dan evaluasi
+independen masih perlu dilaksanakan bersama Kelompok E.
 
 \clearpage
 \renewcommand{\refname}{8.\quad Daftar Pustaka}
@@ -704,14 +987,29 @@ Postman, \emph{Newman CLI overview}, Postman Documentation.
 \bibitem{workerlimits}
 Cloudflare, \emph{Limits}, Workers Documentation.
 \url{https://developers.cloudflare.com/workers/platform/limits/}.
+\bibitem{queues}
+Cloudflare, \emph{Queues}, Cloudflare Documentation.
+\url{https://developers.cloudflare.com/queues/}.
 \end{thebibliography}
 {\footnotesize\raggedright Referensi daring dipertahankan dari draf 26 Oktober 2026. Bukti sesi 09
 berdasarkan kode, CI dan verifikasi pada 30--31 Oktober 2026. Bukti
 implementasi dan verifikasi dirangkum pada
 \path{docs/project/sesi-08-implementation.md} dan
-\path{docs/project/sesi-09-implementation.md}; CI terbaru commit \texttt{d2e63fe}:
+\path{docs/project/sesi-09-implementation.md}; CI 31 Oktober commit \texttt{d2e63fe}:
 \url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/41174601473};
 implementasi onboarding pada \path{services/auth/design/onboarding.md}; kontrak pada
 \path{services/auth/openapi.yaml} dan \path{services/catalog/schema.graphql};
-panduan koleksi pada \path{postman/README.md}.\par}
+panduan koleksi pada \path{postman/README.md}. CI 13 November commit
+\texttt{cb45db5}:
+\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/43365108711}.
+Bagian Order berdasarkan kode,
+tes dan deployment pada 12--13 November 2026; rujukannya
+\path{docs/design/order-service.md}, \path{services/order/README.md} dan
+\path{services/order/openapi.yaml}. Pembaruan 14 November mengikuti
+\path{docs/project/session-12-readiness.md}, \path{docs/project/api-documentation.md}
+dan kontrak Auth/Order/Payment. CI PR \#69:
+\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/43579210820};
+CI PR \#70:
+\url{https://github.com/MelvynFaith/umkm-marketplace/actions/runs/43580922506}.
+Pemeriksaan terbaru tidak menggantikan bukti historis atau evaluasi Kelompok E.\par}
 \end{document}
