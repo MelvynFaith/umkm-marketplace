@@ -72,7 +72,7 @@ pdftitle={Draf Laporan Gabungan Marketplace UMKM Lokal},pdfauthor={Kelompok D}}
 \end{titlepage}
 \setcounter{page}{1}
 \hypersetup{pageanchor=true}
-{\small\textit{Draf laporan gabungan diperbarui 16 November 2026 -- Kelompok D.}\par}
+{\small\textit{Draf laporan gabungan diperbarui 15 November 2026 -- Kelompok D.}\par}
 \belum{Dokumen ini mencatat pengembangan sampai sesi 09: gateway di depan Auth
  dan Catalog, frontend, dokumentasi interaktif, serta deployment online.
 Pembaruan 31 Oktober menambahkan database Auth, persetujuan seller,
@@ -80,13 +80,12 @@ penangguhan dan aktivasi kembali akun pada implementasi pendukung.
 Hasil otomatis dipisahkan dari uji manual pengguna. Test plan dan hasil
 pengujian independen Kelompok E belum tersedia. Pembaruan 13 November
 menambahkan Order Service yang sudah dideploy bersama reservasi stok Catalog
-dan Cloudflare Queues (Subbagian~\ref{subsec:order}). Pada 15 November,
-Payment dideploy dan diuji online dengan Xendit Test Mode setelah kode PR
-\#77 tersedia. Smoke test mengamati autentikasi HTTP 200 dan invoice uji
-Rp10.000 berstatus PENDING; pembayaran sukses, callback sukses dan commit stok
-belum tercatat. Pembaruan 14 November mencatat Swagger gabungan, contoh Auth,
-frontend yang telah dipublikasikan, pemeriksaan Queue dan status handover.
-Bukti historis tetap diberi tanggal dan dipisahkan dari pemeriksaan terbaru.}
+dan Cloudflare Queues (Subbagian~\ref{subsec:order}). Payment sudah memiliki
+kode dan tes lokal, tetapi runtime lengkapnya belum dideploy. Pembaruan
+14 November mencatat Swagger gabungan, contoh Auth, frontend yang telah
+dipublikasikan, pemeriksaan Queue dan status handover. Pada 15 November, operator memilih Xendit Test Mode; kode terbaru Benaya
+belum dipush saat konfirmasi. Implementasi yang ada masih memakai Midtrans. Bukti
+historis tetap diberi tanggal dan dipisahkan dari pemeriksaan terbaru.}
 
 \section{Abstrak}
 \penulis{draf Kelompok D; finalisasi bersama Kelompok E}
@@ -112,12 +111,11 @@ dan Order dirancang bertukar event dengan Payment melalui Cloudflare Queues. Smo
 online lulus untuk checkout, idempotensi, pembacaan dan pembatalan dengan stok
 kembali. Pada 14 November, Swagger gabungan Auth/Order/Payment dan contoh Auth
 sudah dipublikasikan; pemeriksaan online menemukan 26 path dan 248 referensi
-valid. Empat Queue tersedia. Payment dideploy dan diuji online dengan Xendit
-Test Mode pada 15 November: autentikasi HTTP 200 dan invoice uji Rp10.000
-berstatus PENDING. Belum ada pembayaran sukses, callback sukses atau commit
-stok yang tercatat. Hasil ini mendukung integrasi gateway
-Auth/Catalog/Order/Payment, bukan kelulusan seluruh kebutuhan marketplace
-atau target performa produksi.
+valid. Empat Queue tersedia, tetapi runtime Payment dan pengujian independen
+belum siap. Xendit Test Mode dipilih pada 15 November; operator melaporkan
+invoice PENDING, sedangkan perubahan kode terbaru belum tersedia pada main. Hasil ini
+mendukung integrasi gateway Auth/Catalog/Order, bukan kelulusan seluruh
+kebutuhan marketplace atau target performa produksi.
 
 \textbf{Kata kunci:} web service; marketplace UMKM; GraphQL; OAuth2; JWT; pengujian API.
 
@@ -152,9 +150,9 @@ dapat dinyatakan tercapai sebelum integrasi dan pengujian independen selesai.
 \toprule
 Aspek & Baseline dan publikasi pendukung & Tahap lanjutan\\
 \midrule
-Service & Gateway publik; Auth/Catalog/Order/Payment internal pada Cloudflare Workers; reservasi dan queue Order/Payment & Verifikasi pembayaran end-to-end dan pengujian independen\\
-Data & Database Auth, Catalog, Order dan Payment terpisah & Audit isolasi menyeluruh\\
-Antarmuka & Frontend, admin, checkout, halaman pesanan, Swagger dan Apollo melalui gateway & Pembayaran end-to-end; invoice Payment baru berstatus PENDING pada smoke test online\\
+Service & Gateway publik; Auth/Catalog/Order internal pada Cloudflare Workers; reservasi stok dan queue Order & Payment\\
+Data & Database Auth dan Order terpisah; produk/toko demo Catalog pada Neon & Data Payment dan audit isolasi menyeluruh\\
+Antarmuka & Frontend, admin akun, keranjang, checkout per toko dan halaman pesanan, Swagger dan Apollo melalui gateway; Postman JSON & Pembayaran online setelah Payment dideploy\\
 Evaluasi & Unit test dan verifikasi API pengembang & Pengujian independen Kelompok E\\
 \bottomrule
 \end{tabularx}
@@ -248,20 +246,21 @@ current/.style={draw=ink,rounded corners,align=center,minimum width=2.6cm,minimu
 \node[current] (auth) at (-5.1,-3.2) {Auth};
 \node[current] (catalog) at (-1.7,-3.2) {Catalog};
 \node[current] (order) at (1.7,-3.2) {Order};
-\node[current] (payment) at (5.1,-3.2) {Payment};
+\node[planned] (payment) at (5.1,-3.2) {Payment};
 \node[current] (queue) at (3.4,-5.0) {Cloudflare Queues};
 \draw[->] (client) -- (gateway);
 \draw[->] (gateway) -- (auth);
 \draw[->] (gateway) -- (catalog);
 \draw[->] (gateway) -- (order);
-\draw[->] (gateway) -- (payment);
+\draw[dashed,->] (gateway) -- (payment);
 \draw[<->] (order) -- (queue);
-\draw[<->] (payment) -- (queue);
+\draw[dashed,<->] (payment) -- (queue);
 \draw[->] (order.south) -- (1.7,-4.15)
  -- node[below,font=\scriptsize] {reservasi stok} (-1.7,-4.15) -- (catalog.south);
 \end{tikzpicture}
-\caption{Target integrasi per 16 November 2026. Kotak/garis solid telah
-dideploy; pengujian invoice Payment belum membuktikan pembayaran end-to-end.}
+\caption{Target integrasi per 13 November 2026. Kotak/garis solid tersedia
+online; putus-putus merupakan pekerjaan lanjutan. Payment sudah memiliki kode
+dan tes lokal, tetapi belum dideploy.}
 \label{fig:target}
 \end{figure}
 
@@ -308,7 +307,7 @@ Penyimpanan & Neon PostgreSQL; \texttt{@neondatabase/serverless}; koneksi direct
 Runtime/hosting & Gateway, Auth/Catalog internal dan frontend pada Cloudflare Workers\\
 Counter kuota & Durable Object SQLite; transaksi per bucket yang di-hash\\
 Frontend dan dokumentasi & React/Vite, Swagger UI dan Apollo Sandbox\\
-Broker & Cloudflare Queues: \texttt{order-events}, \texttt{payment-events} dan DLQ; dipakai Order dan Payment\\
+Broker & Cloudflare Queues: \texttt{order-events}, \texttt{payment-events} dan DLQ; dipakai Order sejak 12 November, Payment belum dideploy\\
 Verifikasi & Node test runner, TypeScript, Postman/Newman dan build Workers \texttt{--dry-run}\\
 \bottomrule
 \end{tabularx}
@@ -401,10 +400,9 @@ Transactional outbox, inbox idempoten per \texttt{eventId}, retry lima kali
 lalu DLQ. &
 Teruji otomatis; berjalan online untuk Order sejak 12 November.\\
 Payment &
-Verifikasi callback dan status transaksi melalui Xendit Test Mode; hasil
-pembayaran diteruskan melalui event \texttt{payment.*}. &
-Payment dideploy dan diuji online; invoice PENDING, belum ada callback sukses
-atau commit stok yang tercatat.\\
+Verifikasi \texttt{signature\_key} webhook Midtrans dan konfirmasi status ke
+Status API Midtrans. &
+Kode dan tes lokal tersedia; belum dideploy.\\
 \end{longtable}
 }
 
@@ -447,10 +445,10 @@ Retest & Versi perbaikan, langkah pengulangan dan penutupan bug & Belum tersedia
 \subsubsection{Usulan Skenario Edge Catalog}
 Skenario berikut disiapkan pemilik Catalog agar dapat dipertimbangkan Kelompok E
 saat menyusun test plan independen. Gunakan hanya toko/produk khusus Kelompok E;
-seller harus diverifikasi dan fixture dibuat lewat alur Catalog. Skenario pembayaran mencakup invoice, callback, status dan integrasi order.
-Payment sudah dideploy dan diuji online dengan Xendit Test Mode; smoke test
-mencatat invoice PENDING, bukan transaksi sukses. Tabel ini bukan bukti uji
-atau hasil independen Kelompok E. Fixture dan langkah
+seller harus diverifikasi dan fixture dibuat lewat alur Catalog. Skenario
+pembayaran menunggu kode integrasi Xendit, deployment Payment dan lingkungan
+Test Mode yang siap. Xendit Test Mode dipilih; kode terbaru, deployment dan bukti
+pembayaran/callback masih menunggu. Tabel ini bukan bukti uji atau hasil independen. Fixture dan langkah
 persiapan dicatat pada
 \texttt{docs/project/session-12-order/README.md}.
 
@@ -873,22 +871,28 @@ pemindaian secret. PR \#70 juga lulus keempat pemeriksaan. Jumlah pengujian
 lokal dan CI tidak dijumlahkan. Hasil ini bukan pengujian independen Kelompok E.
 
 \paragraph{Keputusan provider pembayaran.}
-Pada 15 November 2026, Xendit Test Mode dipilih sebagai provider. Payment
-kemudian dideploy dan diuji online melalui integrasi yang dicatat pada
-PR~\#77. Smoke test mengamati autentikasi API HTTP 200 dan invoice uji
-Rp10.000 dengan status PENDING serta URL checkout staging. Callback token
-dilaporkan tersedia pada konfigurasi privat pemilik Payment. Credential dan
-token tidak dicantumkan dalam laporan.
+Pada 15 November 2026, operator mengonfirmasi Xendit Test Mode sebagai
+pilihan pengganti Midtrans dan rencana BayarLab. Operator melaporkan bahwa
+autentikasi API menjawab HTTP 200 dan sebuah invoice uji senilai Rp10.000
+berhasil dibuat dengan status PENDING serta URL checkout staging. Callback
+token dilaporkan tersedia pada konfigurasi privat pemilik Payment. Tidak ada
+credential atau token yang disalin ke laporan ini.
 
-Hasil tersebut adalah laporan uji operator, bukan uji ulang pada pembaruan
-dokumentasi ini. Invoice PENDING belum membuktikan pembayaran sukses,
+Hasil tersebut adalah laporan uji operator; tidak dijalankan ulang pada
+pembaruan dokumentasi ini. Pembuatan invoice belum membuktikan pembayaran,
 verifikasi callback, penerbitan event, Order PAID, commit stok, pengiriman
-atau penyelesaian. Status provider dan batas expiry dirangkum pada
-\path{docs/project/payment-gateway-integration.md}.
+atau penyelesaian. Kode integrasi Xendit terbaru dari Benaya belum dipush
+saat konfirmasi, sehingga kode, OpenAPI dan tes pada main masih mengikuti
+implementasi Midtrans. Tidak ada perubahan runtime atau deployment Payment
+dalam pembaruan ini.
 
-Pengujian lanjutan perlu mencakup callback yang terautentikasi, idempotensi,
-pemetaan event, expiry, retry dan alur sampai Order PAID serta commit stok.
-Xendit Test Mode digunakan; BayarLab bukan provider proyek ini.
+Setelah kode terbaru tersedia, pemilik Payment dan Gateway perlu memeriksa
+kontrak invoice/status, autentikasi callback, idempotensi serta pemetaan event
+bersama pemilik Order. URL checkout frontend, Swagger/Postman, konfigurasi
+privat dan deployment perlu disesuaikan sebelum uji online dari order sampai
+pembayaran, callback, commit stok, pengiriman dan penyelesaian. Skenario gagal,
+kedaluwarsa, duplikasi dan retry juga masih diperlukan. BayarLab tidak lagi
+menjadi pilihan provider proyek ini.
 
 \subsection{Hasil Pengujian Independen}
 \penulis{Kelompok E -- menunggu kontribusi}
@@ -914,11 +918,13 @@ temuan atau retest Kelompok E.
 CPU/latency, throughput, atau ketahanan beban di cloud. Kelulusan pemeriksaan
 fungsional tidak menjamin paket gratis mencukupi untuk seluruh workload. Batas CPU HTTP Workers
 perlu diperiksa terhadap kuota platform dan workload aktual~\cite{workerlimits}.
-\item Gateway, rate limit dan service bindings Auth/Catalog/Order/Payment sudah
-tersedia. Order, reservasi stok, queue dan Payment telah dideploy. Smoke test
-Payment online dengan Xendit Test Mode menghasilkan invoice \texttt{PENDING};
-belum ada transaksi sukses, callback sukses atau commit stok yang tercatat.
-Alur pembayaran end-to-end, performa dan rollback cloud masih perlu diuji.
+\item Gateway, rate limit dan service bindings Auth/Catalog/Order sudah
+tersedia. Order, reservasi stok dan queue sudah dideploy. Runtime Payment
+belum lengkap; Xendit Test Mode telah dipilih, tetapi kode integrasi terbaru
+dan deployment masih menunggu, sehingga alur \texttt{PAID}, \texttt{SHIPPED} dan
+\texttt{COMPLETED} belum terbukti online. Frontend sudah memiliki keranjang,
+checkout per toko dan tampilan status pembayaran, tetapi pembayaran belum dapat
+dicoba online sebelum Payment dideploy.
 \item Koleksi Postman Order, rebutan stok terakhir dan expiry sudah lulus online
 dengan akun uji asli pada 14 November, tetapi dijalankan oleh pengembang dan
 belum merupakan pengujian independen. Pembayaran yang tiba setelah stok
@@ -942,23 +948,35 @@ atau kelulusan seluruh requirement proyek akhir.
 
 \section{Kesimpulan}
 \penulis{kesimpulan sementara Kelompok D; finalisasi bersama Kelompok E}
-Gateway mengintegrasikan Auth, Catalog, Order dan Payment melalui service
-bindings. CI revisi \texttt{cb45db5} lulus 253 tes backend/kontrak dan 46 tes
-browser. Order dideploy pada 12 November dan diuji online pada 14 November
-menggunakan akun Google asli: koleksi Postman lulus 22 request dan 51 assertion,
-rebutan stok tidak oversell, dan Cron melepas reservasi setelah order menjadi
-\texttt{EXPIRED}. Pengujian ini adalah verifikasi pengembang, bukan evaluasi
-independen Kelompok E.
+Sampai sesi 09, gateway telah mengintegrasikan Auth dan Catalog secara lokal
+serta online pada Cloudflare Workers. Backend memakai service bindings dan
+ingress langsung telah ditutup. Frontend, Swagger UI, Apollo Sandbox serta
+Postman memakai gateway yang sama. Pembaruan 31 Oktober menambahkan database
+Auth, persetujuan seller serta suspend/reactivate dengan pemeriksaan admin.
+Sebanyak 253 tes backend/kontrak dan 46 tes browser frontend lulus pada CI
+revisi \texttt{cb45db5}. Delapan pemeriksaan runtime lokal historis dan Postman online
+8 request/15 assertion lulus pada lingkup masing-masing. Koleksi readiness
+Auth/Gateway online juga lulus 12 request/14 assertion tanpa perubahan data bisnis. Pengguna
+mengonfirmasi login Google, perubahan produk dua seller, persetujuan seller,
+penangguhan, aktivasi kembali dan batas halaman admin berhasil online.
+Pemeriksaan otorisasi negatif otomatis tetap dibedakan dari konfirmasi manual.
+Pada 12 November, Order Service dideploy dengan reservasi stok di Catalog dan
+event melalui Cloudflare Queues; 50 tes Order dan koleksi Postman 22 request
+lulus, dan smoke test online lulus untuk checkout sampai pembatalan. Pada
+14 November, koleksi Order lulus online dengan akun Google asli (22 request,
+51 assertion), rebutan stok terakhir tidak menghasilkan oversell, dan order
+yang tidak dibayar menjadi \texttt{EXPIRED} oleh Cron dengan stok kembali.
 
 Pembaruan 14 November menambahkan Swagger gabungan dengan contoh Auth,
 verifikasi frontend/Apollo online dan inventaris empat Queue. Pada 15 November,
-Payment dideploy dan diuji online dengan Xendit Test Mode. Invoice uji
-Rp10.000 berstatus PENDING; hasil ini belum membuktikan pembayaran sukses,
-callback, event ke Order atau commit stok.
+Xendit Test Mode dipilih. Laporan operator menyebut invoice uji PENDING; kode
+terbaru belum dipush saat konfirmasi. Implementasi pada main masih mengikuti
+kontrak Midtrans yang ada.
 
-Pencapaian implementasi ini belum membuktikan kelengkapan seluruh SRS.
-Pengujian alur pembayaran end-to-end, target performa, rollback dan evaluasi
-independen masih perlu dilaksanakan bersama Kelompok E.
+Pencapaian ini memenuhi fondasi integrasi gateway Auth/Catalog/Order yang
+diperiksa, bukan kelengkapan seluruh SRS. Payment, alur pembayaran sampai
+selesai, target performa, rollback dan pengujian independen belum selesai. Draf laporan akan dilengkapi
+bertahap bersama Kelompok E berdasarkan bukti implementasi dan retest berikutnya.
 
 \clearpage
 \renewcommand{\refname}{8.\quad Daftar Pustaka}

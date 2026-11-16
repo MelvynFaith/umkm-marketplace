@@ -1,8 +1,8 @@
 # ADR-0009: Onboarding Seller dan Penyelesaian Order
 
-- **Status:** Accepted
-- **Tanggal:** Diusulkan 2026-10-30, diterima 2026-11-14
-- **Pengambil keputusan:** Owner Auth/Gateway, Catalog, Order, dan Payment
+- **Status:** Accepted (berlaku saat PR penerimaan ini disetujui kelompok)
+- **Tanggal:** diusulkan 2026-10-30, diterima 2026-11-14
+- **Pengambil keputusan:** Owner Order (Efraim Melvyn Rafelino Lahai) dan owner Auth + Gateway (Bambang Herlambang); owner Catalog (Benedictus Erlangga) untuk `createShop` dan kepemilikan toko; owner Payment (Benaya Nathanael Yeroham) untuk batas event
 - **Kebutuhan terkait:** FR-AUTH-03, FR-AUTH-06 sampai 09, FR-CAT-01, FR-ORD-04, FR-ORD-09, FR-ORD-10, NFR-SEC-03, NFR-TEST-02
 
 ## Konteks
@@ -68,3 +68,12 @@ Alasan: setiap transisi dilakukan pihak yang memiliki informasinya. Seller tahu 
 - Negatif: Auth membutuhkan database, migrasi, dan endpoint admin. Order membutuhkan Cron Trigger. Frontend membutuhkan halaman pengajuan seller dan halaman admin.
 - FR-ORD-04 berubah (`Changed`): status `SHIPPED` ditambahkan. Event `order.created`/`order.cancelled` tidak berubah; Payment tidak perlu mengetahui `SHIPPED`/`COMPLETED`.
 - Dampak ke pengujian (Kelompok E sebagai penguji sistem D): pengujian mencakup buyer yang mencoba endpoint admin, seller yang mencoba `complete`, buyer lain yang mencoba `ship`/`complete`, dan token lama setelah penangguhan.
+
+## Catatan Implementasi
+
+Keputusan ini sudah berjalan di production sebelum diterima:
+
+- Auth: database pengguna, pengajuan seller, persetujuan dan penolakan admin, serta penangguhan dideploy sejak 31 Oktober 2026 ([rancangan onboarding](../../../services/auth/design/onboarding.md)). Implementasi menambah reaktivasi pengguna (`POST /admin/users/{id}/reactivate` dan permintaan reaktivasi). Tambahan ini melengkapi penangguhan dan tidak mengubah keputusan di atas.
+- Catalog: `createShop` memeriksa role dan scope, dan `owner_user_id` bersifat `UNIQUE`.
+- Order: `ship`, `complete` dan penyelesaian otomatis 3 hari oleh Cron dideploy pada 12 November 2026 ([desain Order](../../design/order-service.md)).
+- Transisi `PAID`, `SHIPPED` dan `COMPLETED` baru teruji lokal karena Payment belum online. Penerimaan ADR tidak menyatakan alur tersebut sudah terbukti online.

@@ -1,6 +1,6 @@
 # Katalog Event
 
-> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Kontrak mesin setiap event ada di [packages/events](../../packages/events/README.md) (JSON Schema 2020-12, diperiksa CI). Broker Cloudflare Queues dipilih pada ADR-0005; implementasi producer/consumer dibangun pada Order dan Payment.
+> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Kontrak mesin setiap event ada di [packages/events](../../packages/events/README.md) (JSON Schema 2020-12, diperiksa CI). Broker Cloudflare Queues dipilih pada ADR-0005. Order menerbitkan `order.created`/`order.cancelled` ke queue `order-events` dan mengonsumsi `payment-events`; Payment melakukan sebaliknya. Di production, queue `order-events`, `payment-events` dan DLQ tersedia dan dipakai Order sejak 12 November 2026; consumer `order-events` di Payment aktif setelah Payment dideploy. Kebutuhan dasarnya (AR-02) tetap.
 
 Event menghubungkan Order Service dan Payment Service tanpa panggilan sinkron ([ADR-0004](adr/0004-order-payment-event-driven.md)).
 
@@ -68,7 +68,7 @@ stateDiagram-v2
     COMPLETED --> [*]
 ```
 
-Transisi `SHIPPED` dan `COMPLETED` tidak menerbitkan event untuk Payment. Usulan ini ada di [ADR-0009](adr/0009-seller-onboarding-and-order-completion.md).
+Transisi `SHIPPED` dan `COMPLETED` tidak menerbitkan event untuk Payment, sesuai [ADR-0009](adr/0009-seller-onboarding-and-order-completion.md).
 
 State diagram menggambarkan jalur normal. Order memverifikasi orderId, amount dan currency terhadap snapshot, lalu melakukan commit stok idempoten sebelum mengonfirmasi PAID. Jika commit gagal akibat expiry/pelepasan atau status terminal, tandai `requiresReconciliation`; jangan menghidupkan order secara otomatis. `payment.failed` atau `payment.expired` tidak boleh menurunkan PAID/COMPLETED. Pembayaran sukses setelah CANCELLED/EXPIRED disimpan untuk tindak lanjut operator, refund otomatis tetap di luar scope. Lihat aturan race/kompensasi [ADR-0006](adr/0006-checkout-and-event-reliability.md).
 
