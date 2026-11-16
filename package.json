@@ -44,6 +44,7 @@
     "deploy:payment:prepare": "tsx scripts/deploy-payment.ts prepare",
     "deploy:payment:validate": "tsx scripts/deploy-payment.ts validate",
     "deploy:payment": "tsx scripts/deploy-payment.ts deploy",
+    "deploy:payment:check": "tsx scripts/payment-deployment-config.ts",
     "deploy:order:health:check": "tsx scripts/deploy-order-health.ts validate",
     "deploy:order:health": "tsx scripts/deploy-order-health.ts",
     "deploy:prepare": "tsx scripts/deploy-cloudflare.ts prepare",

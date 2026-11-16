@@ -3,19 +3,12 @@
   "name": "umkm-payment",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-25",
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
-  "dev": {
-    "port": 3004,
-    "ip": "127.0.0.1"
-  },
+  "dev": { "port": 3004, "ip": "127.0.0.1" },
   "vars": {
-    "APP_ENV": "production",
-    "PAYMENT_PROVIDER": "xendit",
-    "XENDIT_TEST_MODE": "true"
+    "APP_ENV": "production"
   },
   "queues": {
     "consumers": [
@@ -35,8 +28,6 @@
     ]
   },
   "triggers": {
-    "crons": [
-      "* * * * *"
-    ]
+    "crons": ["* * * * *"]
   }
 }

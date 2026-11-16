@@ -36,7 +36,7 @@ class GatewayError extends Error {
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 const requestLimit = 64 * 1024;
 const responseLimit = 1024 * 1024;
-const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlation-id', 'idempotency-key', 'x-callback-token'];
+const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlation-id', 'idempotency-key'];
 
 function routeFor(path: string): Route | undefined {
   const auth: Record<string, string[]> = {
@@ -260,7 +260,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     const headers = new Headers();
     for (const name of ['accept', 'accept-language', 'content-type', 'authorization', 'origin', 'x-callback-token']) {
       if (route!.webhook && name === 'authorization') continue;
-      if (name === 'x-callback-token' && path !== '/webhooks/xendit') continue;
+      if (name === 'x-callback-token' && !route!.webhook) continue;
       const value = c.req.header(name);
       if (value !== undefined) headers.set(name, value);
     }

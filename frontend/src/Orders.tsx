@@ -132,10 +132,6 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     setBusy("pay"); setActionError(null); setNotice(""); setPaymentUrl("");
     try {
       const payment = await request<{ status: string; paymentUrl?: string }>(`/payments?orderId=${encodeURIComponent(id)}`, session);
-      if (!payment || !["PENDING", "READY", "SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED"].includes(payment.status) ||
-          (payment.status === "READY" && (typeof payment.paymentUrl !== "string" || !payment.paymentUrl.trim()))) {
-        throw new ApiError("Layanan pembayaran belum tersedia. Silakan coba lagi nanti.", "PAYMENT_NOT_CONFIGURED");
-      }
       if (payment.status === "READY" && payment.paymentUrl) {
         const url = new URL(payment.paymentUrl);
         if (url.protocol !== "https:" || !paymentHosts.includes(url.hostname) || url.username || url.password) {

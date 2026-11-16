@@ -45,7 +45,6 @@ function isSkipLockedUnsupported(error: unknown): boolean {
 async function claimPendingJobs(db: any): Promise<ProviderJobRow[]> {
   const claim = (useSkipLocked: boolean) =>
     withTransaction(db, async (tx: Queryable) => {
-      await tx.query("UPDATE provider_jobs SET status = 'PENDING', attempts = attempts + 1, updated_at = NOW() WHERE status = 'RUNNING' AND updated_at < NOW() - INTERVAL '2 minutes'");
       const lockClause = useSkipLocked ? 'FOR UPDATE SKIP LOCKED' : '';
       const result = await tx.query(
         `        SELECT id, payment_id, job_type, payload, attempts
@@ -128,7 +127,6 @@ export async function runProviderWorker(
 
       const result = await providerClient.expireInvoice(invoiceId);
       if (result.ok) {
-        await db.query("UPDATE payment SET payment_url = NULL, updated_at = NOW() WHERE id = $1 AND status IN ('CANCELLED', 'EXPIRED')", [payment.id]);
         await db.query(
           "UPDATE provider_jobs SET status = 'COMPLETED', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
           [job.id]
@@ -139,11 +137,11 @@ export async function runProviderWorker(
 
       if (result.permanent) {
         const status = await providerClient.getInvoiceStatus(invoiceId);
-        if (status.ok && ['PAID', 'SETTLED', 'EXPIRED'].includes(status.status.toUpperCase())) {
+        if (status.ok && ['PAID', 'SETTLED'].includes(status.status.toUpperCase())) {
           await withTransaction(db, async (tx: Queryable) => {
             await tx.query(
-              'UPDATE payment SET requires_reconciliation = requires_reconciliation OR $2, payment_url = NULL, updated_at = NOW() WHERE id = $1',
-              [payment.id, status.status.toUpperCase() !== 'EXPIRED']
+              'UPDATE payment SET requires_reconciliation = TRUE, updated_at = NOW() WHERE id = $1',
+              [payment.id]
             );
             await tx.query(
               "UPDATE provider_jobs SET status = 'COMPLETED', last_error = 'INVOICE_ALREADY_PAID', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
@@ -234,7 +232,6 @@ export async function runProviderWorker(
     if ('createInvoice' in providerClient) {
       const invResult = await providerClient.createInvoice({
         orderId: payment.order_id,
-        retry: Number(job.attempts) > 0,
         amount: Number(payment.amount),
         expiresAt,
         buyerId: payment.buyer_id,
@@ -270,8 +267,7 @@ export async function runProviderWorker(
             'SELECT status FROM payment WHERE id = $1',
             [payment.id]
           );
-          if ((current.rows[0] as { status: string } | undefined)?.status && ['CANCELLED', 'EXPIRED'].includes((current.rows[0] as { status: string }).status) && providerResult.providerRef) {
-            await tx.query("UPDATE payment SET provider_ref = $1, payment_url = $2, updated_at = NOW() WHERE id = $3 AND status IN ('CANCELLED', 'EXPIRED')", [providerResult.providerRef, providerResult.redirectUrl, payment.id]);
+          if ((current.rows[0] as { status: string } | undefined)?.status === 'CANCELLED' && providerResult.providerRef) {
             await tx.query(
               `INSERT INTO provider_jobs (id, payment_id, job_type, payload, status)
                VALUES (gen_random_uuid(), $1, 'EXPIRE_INVOICE', $2, 'PENDING')`,
