@@ -52,9 +52,45 @@ test('RealXenditClient.createInvoice sends Basic auth and expected payload', asy
   assert.equal(calls[0].init.method, 'POST');
   const authHeader = (calls[0].init.headers as Record<string, string>).Authorization;
   assert.equal(authHeader, `Basic ${btoa('xnd_development_dummykey:')}`);
+  assert.equal(
+    (calls[0].init.headers as Record<string, string>)['User-Agent'],
+    'Cloudflare-Worker'
+  );
   const payload = JSON.parse(String(calls[0].init.body));
   assert.equal(payload.external_id, 'order-123');
   assert.equal(payload.amount, 50000);
+});
+
+test('RealXenditClient logs fetch errors and returns a network error', async () => {
+  const loggedErrors: Array<Parameters<typeof console.error>> = [];
+  const originalConsoleError = console.error;
+  console.error = (...args: Parameters<typeof console.error>) => {
+    loggedErrors.push(args);
+  };
+
+  try {
+    const fetchImpl = (async () => {
+      throw new Error('socket reset');
+    }) as unknown as typeof fetch;
+    const client = new RealXenditClient('xnd_development_dummykey', { fetchImpl });
+    const result = await client.createInvoice({
+      orderId: 'order-network-error',
+      amount: 50000,
+      expiresAt: new Date(Date.now() + 3600000),
+      buyerId: 'buyer-001',
+    });
+
+    assert.deepEqual(result, {
+      ok: false,
+      permanent: false,
+      error: 'XENDIT_NETWORK_ERROR: socket reset',
+    });
+    assert.equal(loggedErrors.length, 1);
+    assert.equal(loggedErrors[0][0], '[Xendit Client] Fetch failed:');
+    assert.equal((loggedErrors[0][1] as Error).message, 'socket reset');
+  } finally {
+    console.error = originalConsoleError;
+  }
 });
 
 test('RealXenditClient uses the remaining expiry duration without a 60-second minimum', async () => {

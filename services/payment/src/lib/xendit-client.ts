@@ -106,6 +106,7 @@ export class RealXenditClient implements XenditClient {
           'Content-Type': 'application/json',
           Accept: 'application/json',
           Authorization: authHeader,
+          'User-Agent': 'Cloudflare-Worker',
         },
         body: JSON.stringify(payload),
         signal: controller.signal,
@@ -150,6 +151,7 @@ export class RealXenditClient implements XenditClient {
         statusCode: response.status,
       };
     } catch (err) {
+      console.error('[Xendit Client] Fetch failed:', err);
       return {
         ok: false,
         permanent: false,
@@ -226,6 +228,7 @@ export class RealXenditClient implements XenditClient {
         statusCode: response.status,
       };
     } catch (err) {
+      console.error('[Xendit Client] Fetch failed:', err);
       return {
         ok: false,
         permanent: false,
@@ -264,6 +267,7 @@ export class RealXenditClient implements XenditClient {
         statusCode: response.status,
       };
     } catch (err) {
+      console.error('[Xendit Client] Fetch failed:', err);
       return {
         ok: false,
         permanent: false,
