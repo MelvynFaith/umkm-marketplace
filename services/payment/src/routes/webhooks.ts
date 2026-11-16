@@ -63,6 +63,11 @@ const requiredFields = [
 ] as const;
 
 class PaymentNotFoundError extends Error {}
+
+async function fingerprint(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest).slice(0, 4)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
 class InvoiceMismatchError extends Error {}
 
 function requestCorrelationId(value: string | undefined): string {
@@ -330,6 +335,9 @@ export function registerWebhooksRoute(
         expectedLength: expectedToken.length,
         equalAfterTrim: typeof headerToken === 'string' && headerToken.trim() === expectedToken.trim(),
         equalIgnoringCase: typeof headerToken === 'string' && headerToken.toLowerCase() === expectedToken.toLowerCase(),
+        // First 8 hex characters of SHA-256: enough to compare with a value computed from the dashboard, useless to recover the token.
+        headerFingerprint: typeof headerToken === 'string' ? await fingerprint(headerToken) : null,
+        expectedFingerprint: await fingerprint(expectedToken),
       }));
       return fail(401, 'INVALID_CALLBACK_TOKEN', 'Xendit callback token tidak valid');
     }
