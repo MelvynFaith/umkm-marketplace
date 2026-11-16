@@ -56,6 +56,41 @@ test('NFR-DOC-02: Catalog contract SDL equals the schema used at runtime', async
   assert.equal(typeDefs, await readFile(new URL('../services/catalog/schema.graphql', import.meta.url), 'utf8'));
 });
 
+test('NFR-OBS-02: each request emits one structured log without query strings', async () => {
+  const app = createCatalogApp({ store: createMemoryStore() });
+  const entries: string[] = [];
+  const originalLog = console.log;
+  console.log = (...args) => { entries.push(String(args[0])); };
+  try {
+    const correlationId = '123e4567-e89b-12d3-a456-426614174000';
+    const ok = await app.request('/health?token=must-not-be-logged', {
+      headers: { 'X-Correlation-ID': correlationId },
+    }, env);
+    assert.equal(ok.status, 200);
+    const missing = await app.request('/not-found', {}, env);
+    assert.equal(missing.status, 404);
+  } finally {
+    console.log = originalLog;
+  }
+
+  assert.equal(entries.length, 2);
+  const { durationMs, ...success } = JSON.parse(entries[0]) as Record<string, unknown>;
+  assert.deepEqual(success, {
+    event: 'http.request',
+    service: 'catalog',
+    correlationId: '123e4567-e89b-12d3-a456-426614174000',
+    method: 'GET',
+    path: '/health',
+    status: 200,
+  });
+  assert.equal(typeof durationMs, 'number');
+  assert.ok(Number(durationMs) >= 0);
+  const notFound = JSON.parse(entries[1]) as Record<string, unknown>;
+  assert.equal(notFound.path, '/not-found');
+  assert.equal(notFound.status, 404);
+  assert.ok(entries.every(line => !line.includes('must-not-be-logged')));
+});
+
 test('FR-CAT-01: createShop requires seller scope, trims names and enforces one shop per seller', async () => {
   const api = client();
   const create = 'mutation CreateShop($input:CreateShopInput!){createShop(input:$input){id name}}';

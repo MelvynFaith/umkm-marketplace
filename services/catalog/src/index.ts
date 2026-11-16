@@ -296,10 +296,23 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
   app.use('*', async (c, next) => {
     const provided = c.req.header('X-Correlation-ID');
     c.set('correlationId', provided && /^[a-f\d-]{36}$/i.test(provided) ? provided : crypto.randomUUID());
-    await next();
-    c.header('X-Correlation-ID', c.get('correlationId'));
-    c.header('X-Content-Type-Options', 'nosniff');
-    c.header('Cache-Control', 'no-store');
+    const startedAt = Date.now();
+    try {
+      await next();
+    } finally {
+      c.header('X-Correlation-ID', c.get('correlationId'));
+      c.header('X-Content-Type-Options', 'nosniff');
+      c.header('Cache-Control', 'no-store');
+      console.log(JSON.stringify({
+        event: 'http.request',
+        service: 'catalog',
+        correlationId: c.get('correlationId'),
+        method: c.req.method,
+        path: new URL(c.req.url).pathname,
+        status: c.res.status,
+        durationMs: Date.now() - startedAt,
+      }));
+    }
   });
   app.use('*', cors({ origin: (origin, c) => {
     const allowed = ['https://studio.apollographql.com', ...(c.env.ALLOWED_ORIGINS || '').split(',').map((s: string) => s.trim()).filter(Boolean)];
