@@ -22,6 +22,7 @@
 | [Kelengkapan frontend](project/frontend-completion.md) | Keranjang, checkout, pagination dan batas pengujian pembayaran simulasi |
 | [Demo Order–Payment lokal](project/order-payment-local-flow.md) | Checkout, event dua arah, webhook simulasi dan batas kesiapan production |
 | [Rencana uji online Order dan Payment](project/order-payment-online-plan.md) | Syarat kontrak Payment Xendit, skenario dari checkout sampai `COMPLETED`, dan hasil tinjauan awal branch Payment |
+| [Naskah demo UAS praktikum](project/demo-uas.md) | Urutan demo per pemilik komponen, persiapan, dan cadangan bila Payment belum online |
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
 | [Pemeriksaan sebelum publik](project/publication-checklist.md) | Langkah wajib sebelum repository dibuat public |
 | [report/](report/outline.md) | Kerangka laporan gabungan format jurnal |

@@ -32,7 +32,7 @@ test.beforeAll(async () => {
 test.beforeEach(async ({ page }) => {
   await pg.exec("TRUNCATE order_inbox, order_outbox, order_items, order_idempotency_keys, order_orders");
   orders = createOrderApp({ database, catalog: fakeCatalog().catalog });
-  payment = { status: "READY", paymentUrl: "https://app.sandbox.midtrans.com/snap/v2/vtweb/test-token" };
+  payment = { status: "READY", paymentUrl: "https://checkout-staging.xendit.co/web/test-invoice" };
   const catalog = createCatalogApp({ store: createMemoryStore() });
   await page.route("**/api/catalog/graphql", async route => {
     const response = await catalog.request("/graphql", { method: "POST", headers: route.request().headers(), body: route.request().postData() }, env);
@@ -46,12 +46,12 @@ test.beforeEach(async ({ page }) => {
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
   });
   await page.route(url => url.origin === "http://127.0.0.1:3001" && url.pathname === "/payments", route => route.fulfill({ json: payment }));
-  // Record provider checkout URLs; the Google login popup still opens normally.
+  // Records the checkout URL instead of leaving the test page; the login popup still opens normally.
   await page.addInitScript(() => {
     const open = window.open.bind(window);
     (window as any).opened = [];
     window.open = (url?: string | URL, ...rest: any[]) => {
-      if (["https://app.sandbox.midtrans.com/", "https://checkout-staging.xendit.co/", "https://checkout.xendit.co/"].some(prefix => String(url).startsWith(prefix))) { (window as any).opened.push(String(url)); return null; }
+      if (/^https:\/\/(checkout(-staging)?\.xendit\.co|app(\.sandbox)?\.midtrans\.com)\//.test(String(url))) { (window as any).opened.push(String(url)); return null; }
       return open(url, ...rest);
     };
   });
@@ -217,10 +217,15 @@ test("payment fallback accepts Xendit Test Mode and rejects other hosts", async 
   await page.getByRole("button", { name: "Beli sekarang" }).click();
   await page.getByRole("button", { name: "Bayar sekarang" }).click();
   await expect(page.getByRole("link", { name: "Buka halaman pembayaran" })).toHaveAttribute("href", payment.paymentUrl!);
-  payment = { status: "READY", paymentUrl: "https://example.test/checkout" };
+  payment = { status: "READY", paymentUrl: "https://checkout.xendit.co/web/live-invoice" };
   await page.getByRole("button", { name: "Bayar sekarang" }).click();
-  await expect(page.getByRole("alert")).toContainText("Tautan pembayaran belum valid");
-  expect(await page.evaluate(() => (window as any).opened.length)).toBe(1);
+  await expect(page.getByRole("link", { name: "Buka halaman pembayaran" })).toHaveAttribute("href", payment.paymentUrl);
+  for (const rejected of ["https://example.test/checkout", "https://checkout.xendit.co.example.test/web/x", "http://checkout.xendit.co/web/x"]) {
+    payment = { status: "READY", paymentUrl: rejected };
+    await page.getByRole("button", { name: "Bayar sekarang" }).click();
+    await expect(page.getByRole("alert")).toContainText("Tautan pembayaran belum valid");
+  }
+  expect(await page.evaluate(() => (window as any).opened.length)).toBe(2);
 });
 
 test("buyer refreshes a paid order, confirms delivery, and loses payment actions", async ({ page }) => {
@@ -279,7 +284,7 @@ test("seller actions align on the product detail page", async ({ page }) => {
   expect(Math.abs(left.y + left.height / 2 - right.y - right.height / 2)).toBeLessThan(1);
 });
 
-test("a buyer buys from the product page, opens the Snap payment and can cancel the order", async ({ page }) => {
+test("a buyer buys from the product page, opens the payment page and can cancel the order", async ({ page }) => {
   await login(page, "buyer");
   await page.goto("/#/produk/p-1");
   await page.getByLabel("Jumlah").fill("2");

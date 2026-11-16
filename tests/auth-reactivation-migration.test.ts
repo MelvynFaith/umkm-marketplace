@@ -17,13 +17,14 @@ test('Auth migration checksum tolerates checkout line endings but rejects change
 test('Migrated Auth runtime needs every reactivation grant and cannot delete requests', async () => {
   const db = new PGlite();
   try {
-    for (const file of ['001_users_and_seller_applications.sql', '002_reactivation_requests.sql']) {
+    for (const file of ['001_users_and_seller_applications.sql', '002_reactivation_requests.sql', '003_admin_audit_log.sql']) {
       await db.exec(await readFile(new URL('../services/auth/migrations/' + file, import.meta.url), 'utf8'));
     }
     await db.exec(`CREATE ROLE auth_runtime;
       GRANT USAGE ON SCHEMA public TO auth_runtime;
       GRANT SELECT, INSERT, UPDATE ON auth_users, auth_seller_applications TO auth_runtime;
       GRANT SELECT, UPDATE ON auth_onboarding_lock TO auth_runtime;
+      GRANT SELECT, INSERT ON auth_admin_audit_log TO auth_runtime;
       SET ROLE auth_runtime;`);
     assert.equal(await authRuntimeGrants(db), false);
     await db.exec('RESET ROLE; GRANT SELECT ON auth_reactivation_requests TO auth_runtime; SET ROLE auth_runtime');

@@ -4,6 +4,11 @@ import { requestOrder as request, OrderFailure as Failure, type Order, type Stat
 import { useCart } from "./Cart";
 import type { Session } from "./auth";
 
+// Checkout pages the Payment service may return. Xendit Test Mode invoices use checkout-staging, live invoices
+// use checkout. Midtrans stays accepted until Payment drops its Midtrans client.
+const paymentHosts = ["checkout-staging.xendit.co", "checkout.xendit.co", "app.sandbox.midtrans.com", "app.midtrans.com"];
+const paymentUnavailableCodes = ["SERVICE_NOT_CONFIGURED", "PAYMENT_NOT_CONFIGURED", "XENDIT_NOT_CONFIGURED", "MIDTRANS_NOT_CONFIGURED", "UPSTREAM_UNAVAILABLE"];
+
 const statusLabel: Record<Status, string> = {
   PENDING_PAYMENT: "Menunggu pembayaran", PAID: "Dibayar", SHIPPED: "Dikirim",
   COMPLETED: "Selesai", CANCELLED: "Dibatalkan", EXPIRED: "Kedaluwarsa",
@@ -129,7 +134,7 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
       const payment = await request<{ status: string; paymentUrl?: string }>(`/payments?orderId=${encodeURIComponent(id)}`, session);
       if (payment.status === "READY" && payment.paymentUrl) {
         const url = new URL(payment.paymentUrl);
-        if (url.protocol !== "https:" || !["app.sandbox.midtrans.com", "app.midtrans.com", "checkout-staging.xendit.co", "checkout.xendit.co"].includes(url.hostname) || url.username || url.password) {
+        if (url.protocol !== "https:" || !paymentHosts.includes(url.hostname) || url.username || url.password) {
           throw new Error("Tautan pembayaran belum valid. Silakan hubungi pengelola.");
         }
         setPaymentUrl(url.href);
@@ -144,7 +149,7 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
       } else setNotice("Link pembayaran sedang disiapkan. Coba lagi dalam beberapa detik.");
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === "NOT_FOUND") setNotice("Link pembayaran sedang disiapkan. Coba lagi dalam beberapa detik.");
-      else if (failure instanceof ApiError && ["SERVICE_NOT_CONFIGURED", "MIDTRANS_NOT_CONFIGURED", "UPSTREAM_UNAVAILABLE"].includes(failure.code)) {
+      else if (failure instanceof ApiError && paymentUnavailableCodes.includes(failure.code)) {
         setNotice("Layanan pembayaran belum tersedia. Silakan coba lagi nanti.");
       } else setActionError(failure);
     } finally { setBusy(""); }

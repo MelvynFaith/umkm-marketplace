@@ -36,7 +36,7 @@ Scope Google hanya `openid email profile`. Kode memeriksa PKCE S256, state, nonc
 
 Google membuktikan identitas, sedangkan aplikasi menentukan izin. Akun Google yang belum diprovisi mendapat role `buyer` dengan sub `google:<Google-sub>`. Nilai role, userId atau shopId pada query/request login tidak dipercaya.
 
-Usulan [ADR-0009](../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md) mengganti registry ini dengan database pengguna dan persetujuan admin. Sampai ADR itu diimplementasikan, operator dapat memprovisi akun pada `ACCOUNTS_JSON`, dengan format berikut; contoh memakai identitas sintetis:
+[ADR-0009](../../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md) (Accepted) menetapkan database pengguna dan persetujuan admin. Production memakai `AUTH_STORAGE=postgres` sejak 31 Oktober 2026: role tersimpan di database Auth, dan role seller diberikan lewat pengajuan seller yang disetujui admin. Pada mode registry untuk development lokal, operator dapat memprovisi akun pada `ACCOUNTS_JSON`, dengan format berikut; contoh memakai identitas sintetis:
 
 ```json
 {
@@ -78,6 +78,27 @@ Belum ada refresh token, logout/revocation, manajemen akun permanen, frontend, g
 Registry `ACCOUNTS_JSON` memetakan Google subject ke ID pengguna internal dan role. Untuk enrollment Gmail yang diketahui operator, `GOOGLE_SELLERS_JSON` dapat memetakan alamat Gmail terverifikasi ke ID pengguna internal pemilik toko. Pemetaan subject lebih diprioritaskan. Alias Gmail hanya diperiksa setelah validasi ID token Google dan `email_verified`; email dari query/body pengguna tidak digunakan. Alamat pihak ketiga tidak mendapat akses melalui alias ini. Konfigurasi akun nyata disimpan pada secret/config lokal, bukan di repository.
 
 Mode `/auth/login?ui=1` menyimpan origin frontend yang dikonfigurasi server dalam state terenkripsi. Callback mengirim JWT aplikasi melalui `postMessage` ke origin tersebut dengan CSP nonce; token tidak dimasukkan ke URL. `FRONTEND_ORIGIN` harus berupa origin HTTPS saat production; development/test memiliki default `http://127.0.0.1:5173`. Mode login tanpa `ui=1` tetap memberikan JSON seperti kontrak API awal. Logout/login baru diperlukan setelah perubahan provisioning agar JWT baru memuat role yang sesuai.
+
+## Audit Log Keputusan Admin
+
+Setiap keputusan admin dicatat pada tabel `auth_admin_audit_log` (migrasi [003_admin_audit_log.sql](migrations/003_admin_audit_log.sql), NFR-SEC-10). Pencatatan terjadi dalam transaksi yang sama dengan keputusannya, sehingga keputusan tanpa catatan, atau catatan tanpa keputusan, tidak dapat terjadi: bila penulisan catatan gagal, keputusannya dibatalkan.
+
+| Aksi | Dicatat saat |
+|---|---|
+| `SELLER_APPLICATION_APPROVED`, `SELLER_APPLICATION_REJECTED` | Admin memutuskan pengajuan seller |
+| `REACTIVATION_REQUEST_APPROVED`, `REACTIVATION_REQUEST_REJECTED` | Admin meninjau permohonan aktivasi |
+| `USER_SUSPENDED`, `USER_REACTIVATED` | Admin menangguhkan atau mengaktifkan pengguna secara langsung. Dua aksi ini sebelumnya tidak meninggalkan jejak |
+
+Kolomnya: waktu, ID admin, aksi, ID pengguna yang dituju, ID pengajuan atau permohonan yang diputuskan (kosong untuk suspend dan reactivate langsung), dan correlation ID dari gateway. Hanya ID internal yang disimpan, tanpa email, nama tampilan atau alasan bebas, agar data pribadi tetap minimal. Alasan penolakan tetap berada pada pengajuan atau permohonannya.
+
+Catatan tidak dapat diubah atau dihapus: role runtime hanya mendapat `SELECT` dan `INSERT`, dan trigger menolak `UPDATE` dan `DELETE` dari role mana pun. Belum ada endpoint untuk membacanya. Operator membaca lewat SQL, misalnya `SELECT occurred_at, admin_id, action, target_user_id FROM auth_admin_audit_log ORDER BY occurred_at DESC LIMIT 50;`.
+
+**Urutan rilis.** Kode Auth baru menulis ke tabel ini pada setiap keputusan admin. Jika Worker dideploy sebelum tabelnya ada atau sebelum role runtime mendapat hak, keputusan admin gagal dengan `503`. Lakukan dengan urutan ini:
+
+1. Sebagai pemilik database Auth: `npm run db:auth:migrate -- --apply`. Migrasi 001 dan 002 yang sudah tercatat dilewati.
+2. Sebagai pemilik database: `GRANT SELECT, INSERT ON TABLE auth_admin_audit_log TO <role runtime Auth>;`. Jangan memberi `UPDATE` atau `DELETE`.
+3. Deploy Worker Auth.
+4. Lakukan satu keputusan uji dengan akun uji (misalnya suspend lalu reactivate akun uji), lalu periksa dua barisnya pada tabel.
 
 ## Profil akun sendiri
 

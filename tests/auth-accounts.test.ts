@@ -19,6 +19,7 @@ let env: AuthEnv;
 before(async () => {
   await pg.exec(await readFile(new URL('../services/auth/migrations/001_users_and_seller_applications.sql', import.meta.url), 'utf8'));
   await pg.exec(await readFile(new URL('../services/auth/migrations/002_reactivation_requests.sql', import.meta.url), 'utf8'));
+  await pg.exec(await readFile(new URL('../services/auth/migrations/003_admin_audit_log.sql', import.meta.url), 'utf8'));
   const pair = await generateKeyPair('RS256', { extractable: true });
   env = { APP_ENV: 'test', JWT_ISSUER: 'https://auth.test', JWT_AUDIENCE: 'umkm-api',
     JWT_PRIVATE_JWK: JSON.stringify({ ...await exportJWK(pair.privateKey), kid: 'accounts-test' }),
