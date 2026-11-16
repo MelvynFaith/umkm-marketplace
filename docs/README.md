@@ -21,6 +21,7 @@
 | [Kesiapan code freeze sesi 12](project/session-12-readiness.md) | Hasil pemeriksaan 13–14 November, satu pintu paket akses dan checklist yang masih terbuka |
 | [Kelengkapan frontend](project/frontend-completion.md) | Keranjang, checkout, pagination dan batas pengujian pembayaran simulasi |
 | [Demo Order–Payment lokal](project/order-payment-local-flow.md) | Checkout, event dua arah, webhook simulasi dan batas kesiapan production |
+| [Rencana uji online Order dan Payment](project/order-payment-online-plan.md) | Syarat kontrak Payment Xendit, skenario dari checkout sampai `COMPLETED`, dan hasil tinjauan awal branch Payment |
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
 | [Pemeriksaan sebelum publik](project/publication-checklist.md) | Langkah wajib sebelum repository dibuat public |
 | [report/](report/outline.md) | Kerangka laporan gabungan format jurnal |
