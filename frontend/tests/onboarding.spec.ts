@@ -12,6 +12,7 @@ let pg: PGlite, env: AuthEnv, db: Database;
 test.beforeAll(async () => {
   pg = new PGlite(); await pg.exec(await readFile('services/auth/migrations/001_users_and_seller_applications.sql', 'utf8'));
   await pg.exec(await readFile('services/auth/migrations/002_reactivation_requests.sql', 'utf8'));
+  await pg.exec(await readFile('services/auth/migrations/003_admin_audit_log.sql', 'utf8'));
   db = { query: (sql, values) => pg.query<any>(sql, values), close: async () => {},
     transaction: work => pg.transaction(tx => work({ query: (sql, values) => tx.query<any>(sql, values) })) };
   const keys = await generateKeyPair('RS256', { extractable: true });
