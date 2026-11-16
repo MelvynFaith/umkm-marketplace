@@ -19,7 +19,11 @@ const readFixture = async (file: string) => {
     new URL(`../packages/events/examples/${file}`, import.meta.url),
     'utf8'
   );
-  return JSON.parse(content);
+  const event = JSON.parse(content);
+  if (file === 'order.created.json') {
+    event.data.expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  }
+  return event;
 };
 
 before(async () => {
@@ -29,6 +33,11 @@ before(async () => {
     'utf8'
   );
   await pglite.exec(ddl);
+  const expiryMigration = await readFile(
+    new URL('../services/payment/migrations/002_xendit_invoice_expiry.sql', import.meta.url),
+    'utf8'
+  );
+  await pglite.exec(expiryMigration);
 
   // Setup Ajv schema validator
   const ajv = new Ajv2020({ strict: true, allErrors: true });
@@ -101,6 +110,22 @@ test('runProviderWorker schedules retry on transient error', async () => {
   assert.equal(job.status, 'PENDING');
   assert.equal(Number(job.attempts), 1);
   assert.ok(new Date(job.next_retry_at).getTime() > Date.now() - 1000);
+});
+
+test('runProviderWorker expires a stale payment without calling the provider', async () => {
+  const event = await readFixture('order.created.json');
+  await handleOrderCreated(pglite, event);
+  await pglite.query(
+    "UPDATE payment SET expires_at = NOW() - INTERVAL '1 second' WHERE order_id = $1",
+    [event.data.orderId]
+  );
+
+  const mock = new MockMidtransClient('success');
+  const stats = await runProviderWorker(pglite, mock);
+  assert.equal(mock.calls.length, 0);
+  assert.equal(stats.expired, 1);
+  assert.equal(((await pglite.query('SELECT status FROM payment WHERE order_id = $1', [event.data.orderId])).rows[0] as { status: string }).status, 'EXPIRED');
+  assert.equal(((await pglite.query('SELECT event_type FROM outbox')).rows[0] as { event_type: string }).event_type, 'payment.expired');
 });
 
 test('runProviderWorker marks payment FAILED + writes payment.failed outbox on permanent error', async () => {

@@ -1,4 +1,3 @@
-import { maintainXenditInvoices } from './xendit-maintenance.js';
 import { withTransaction, type Queryable } from '../lib/db.js';
 import type { MidtransClient } from '../lib/midtrans-client.js';
 import type { XenditClient } from '../lib/xendit-client.js';
@@ -11,11 +10,14 @@ export interface ProviderWorkerResult {
   succeeded: number;
   retried: number;
   failedPermanently: number;
+  expired: number;
 }
 
 interface ProviderJobRow {
   id: string;
   payment_id: string;
+  job_type: 'CREATE_SNAP' | 'EXPIRE_INVOICE';
+  payload: Record<string, unknown> | string;
   attempts: number | string;
 }
 
@@ -27,6 +29,7 @@ interface PaymentRow {
   currency: string;
   status: string;
   expires_at: Date | string;
+  provider_ref: string | null;
 }
 
 function isSkipLockedUnsupported(error: unknown): boolean {
@@ -42,13 +45,12 @@ function isSkipLockedUnsupported(error: unknown): boolean {
 async function claimPendingJobs(db: any): Promise<ProviderJobRow[]> {
   const claim = (useSkipLocked: boolean) =>
     withTransaction(db, async (tx: Queryable) => {
-      // Reclaim a job abandoned by a crashed invocation; recovery queries the provider first.
       await tx.query("UPDATE provider_jobs SET status = 'PENDING', attempts = attempts + 1, updated_at = NOW() WHERE status = 'RUNNING' AND updated_at < NOW() - INTERVAL '2 minutes'");
       const lockClause = useSkipLocked ? 'FOR UPDATE SKIP LOCKED' : '';
       const result = await tx.query(
-        `SELECT id, payment_id, attempts
+        `        SELECT id, payment_id, job_type, payload, attempts
          FROM provider_jobs
-         WHERE status = 'PENDING' AND next_retry_at <= NOW() AND job_type = 'CREATE_SNAP'
+        WHERE status = 'PENDING' AND next_retry_at <= NOW() AND job_type IN ('CREATE_SNAP', 'EXPIRE_INVOICE')
          ORDER BY created_at, id
          LIMIT 10 ${lockClause}`
       );
@@ -82,26 +84,109 @@ export async function runProviderWorker(
     succeeded: 0,
     retried: 0,
     failedPermanently: 0,
+    expired: 0,
   };
-  if ('createInvoice' in providerClient) await maintainXenditInvoices(db, providerClient);
   const jobs = await claimPendingJobs(db);
 
   for (const job of jobs) {
     stats.processed++;
 
     const paymentRes = await db.query(
-      'SELECT id, order_id, buyer_id, amount, currency, status, expires_at FROM payment WHERE id = $1',
+      'SELECT id, order_id, buyer_id, amount, currency, status, expires_at, provider_ref FROM payment WHERE id = $1',
       [job.payment_id]
     );
     const payment = paymentRes.rows[0] as PaymentRow | undefined;
 
-    if (payment && 'createInvoice' in providerClient) {
-      const cancelled = await db.query('SELECT 1 FROM cancelled_orders WHERE order_id = $1', [payment.order_id]);
-      if (cancelled.rows.length) {
-        await db.query("UPDATE payment SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1 AND status = 'PENDING'", [payment.id]);
-        payment.status = 'CANCELLED';
+    if (job.job_type === 'EXPIRE_INVOICE') {
+      if (!payment || !('expireInvoice' in providerClient)) {
+        await db.query(
+          "UPDATE provider_jobs SET status = 'FAILED', last_error = 'XENDIT_CLIENT_REQUIRED', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
+          [job.id]
+        );
+        if (payment) {
+          await db.query(
+            'UPDATE payment SET requires_reconciliation = TRUE, updated_at = NOW() WHERE id = $1',
+            [payment.id]
+          );
+        }
+        stats.failedPermanently++;
+        continue;
       }
+
+      const payload =
+        typeof job.payload === 'string' ? JSON.parse(job.payload) as Record<string, unknown> : job.payload;
+      const invoiceId =
+        typeof payload.invoiceId === 'string' ? payload.invoiceId : payment.provider_ref;
+      if (!invoiceId) {
+        await db.query(
+          "UPDATE provider_jobs SET status = 'FAILED', last_error = 'INVOICE_ID_MISSING', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
+          [job.id]
+        );
+        stats.failedPermanently++;
+        continue;
+      }
+
+      const result = await providerClient.expireInvoice(invoiceId);
+      if (result.ok) {
+        await db.query("UPDATE payment SET payment_url = NULL, updated_at = NOW() WHERE id = $1 AND status IN ('CANCELLED', 'EXPIRED')", [payment.id]);
+        await db.query(
+          "UPDATE provider_jobs SET status = 'COMPLETED', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
+          [job.id]
+        );
+        stats.succeeded++;
+        continue;
+      }
+
+      if (result.permanent) {
+        const status = await providerClient.getInvoiceStatus(invoiceId);
+        if (status.ok && ['PAID', 'SETTLED', 'EXPIRED'].includes(status.status.toUpperCase())) {
+          await withTransaction(db, async (tx: Queryable) => {
+            await tx.query(
+              'UPDATE payment SET requires_reconciliation = requires_reconciliation OR $2, payment_url = NULL, updated_at = NOW() WHERE id = $1',
+              [payment.id, status.status.toUpperCase() !== 'EXPIRED']
+            );
+            await tx.query(
+              "UPDATE provider_jobs SET status = 'COMPLETED', last_error = 'INVOICE_ALREADY_PAID', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
+              [job.id]
+            );
+          });
+          stats.succeeded++;
+          continue;
+        }
+      }
+
+      const attempts = Number(job.attempts) + 1;
+      if (result.permanent || attempts >= 5) {
+        await withTransaction(db, async (tx: Queryable) => {
+          await tx.query(
+            'UPDATE payment SET requires_reconciliation = TRUE, updated_at = NOW() WHERE id = $1',
+            [payment.id]
+          );
+          await tx.query(
+            "UPDATE provider_jobs SET status = 'FAILED', attempts = $1, last_error = $2, updated_at = NOW() WHERE id = $3 AND status = 'RUNNING'",
+            [attempts, result.error, job.id]
+          );
+        });
+        console.error(JSON.stringify({
+          service: 'payment-service',
+          requestId: crypto.randomUUID(),
+          paymentId: payment.id,
+          providerJobId: job.id,
+          action: 'expire-invoice',
+          outcome: 'manual-review-required',
+        }));
+        stats.failedPermanently++;
+        continue;
+      }
+
+      await db.query(
+        "UPDATE provider_jobs SET attempts = $1, status = 'PENDING', next_retry_at = NOW() + ($2 * INTERVAL '1 second'), last_error = $3, updated_at = NOW() WHERE id = $4 AND status = 'RUNNING'",
+        [attempts, 5 * attempts, result.error, job.id]
+      );
+      stats.retried++;
+      continue;
     }
+
     if (!payment || payment.status !== 'PENDING') {
       await db.query(
         "UPDATE provider_jobs SET status = 'FAILED', last_error = 'PAYMENT_NOT_PENDING', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
@@ -117,13 +202,25 @@ export async function runProviderWorker(
         ? payment.expires_at
         : new Date(payment.expires_at);
 
-    if ('createInvoice' in providerClient && expiresAt.getTime() <= Date.now()) {
-      await withTransaction(db, async tx => {
-        const result = await tx.query("UPDATE payment SET status = 'EXPIRED', updated_at = NOW() WHERE id = $1 AND status = 'PENDING' RETURNING id", [payment.id]);
-        if (result.rows.length) await writeOutboxEvent(tx, buildPaymentEvent(payment, 'payment.expired'));
-        await tx.query("UPDATE provider_jobs SET status = 'FAILED', last_error = 'ORDER_EXPIRED', updated_at = NOW() WHERE id = $1", [job.id]);
+    if (expiresAt.getTime() <= Date.now()) {
+      const expired = await withTransaction(db, async (tx: Queryable) => {
+        const update = await tx.query(
+          "UPDATE payment SET status = 'EXPIRED', updated_at = NOW() WHERE id = $1 AND status = 'PENDING' AND expires_at <= NOW() RETURNING id",
+          [payment.id]
+        );
+        await tx.query(
+          "UPDATE provider_jobs SET status = 'COMPLETED', last_error = 'ORDER_EXPIRED_BEFORE_INVOICE', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
+          [job.id]
+        );
+        if (update.rows.length === 1) {
+          await writeOutboxEvent(tx, buildPaymentEvent(payment, 'payment.expired'));
+          return true;
+        }
+        return false;
       });
-      stats.failedPermanently++; continue;
+      if (expired) stats.expired++;
+      else stats.failedPermanently++;
+      continue;
     }
 
     let providerResult: {
@@ -169,11 +266,18 @@ export async function runProviderWorker(
         );
 
         if (updateRes.rows.length === 0) {
-          // Preserve the invoice created during a cancellation race so Cron can close it.
-          if ('createInvoice' in providerClient) await tx.query(
-            "UPDATE payment SET provider_ref = $1, payment_url = $2, updated_at = NOW() WHERE id = $3 AND status IN ('CANCELLED', 'EXPIRED')",
-            [providerResult.providerRef, providerResult.redirectUrl, payment.id]
+          const current = await tx.query(
+            'SELECT status FROM payment WHERE id = $1',
+            [payment.id]
           );
+          if ((current.rows[0] as { status: string } | undefined)?.status && ['CANCELLED', 'EXPIRED'].includes((current.rows[0] as { status: string }).status) && providerResult.providerRef) {
+            await tx.query("UPDATE payment SET provider_ref = $1, payment_url = $2, updated_at = NOW() WHERE id = $3 AND status IN ('CANCELLED', 'EXPIRED')", [providerResult.providerRef, providerResult.redirectUrl, payment.id]);
+            await tx.query(
+              `INSERT INTO provider_jobs (id, payment_id, job_type, payload, status)
+               VALUES (gen_random_uuid(), $1, 'EXPIRE_INVOICE', $2, 'PENDING')`,
+              [payment.id, JSON.stringify({ invoiceId: providerResult.providerRef })]
+            );
+          }
           await tx.query(
             "UPDATE provider_jobs SET status = 'FAILED', last_error = 'PAYMENT_NOT_PENDING_ON_COMMIT', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
             [job.id]
@@ -272,6 +376,5 @@ export async function runProviderWorker(
     if (outcome === 'stopped') stats.failedPermanently++;
   }
 
-  if ('createInvoice' in providerClient) await maintainXenditInvoices(db, providerClient);
   return stats;
 }

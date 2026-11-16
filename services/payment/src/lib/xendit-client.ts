@@ -24,10 +24,12 @@ export type GetInvoiceStatusResult =
   | { ok: true; status: string; externalId: string; snapshot: InvoiceStatusSnapshot }
   | { ok: false; permanent: boolean; error: string; statusCode?: number };
 
+export type ExpireInvoiceResult = { ok: true } | { ok: false; permanent: boolean; error: string; statusCode?: number };
+
 export interface XenditClient {
   createInvoice(params: CreateInvoiceParams): Promise<CreateInvoiceResult>;
   getInvoiceStatus(invoiceId: string): Promise<GetInvoiceStatusResult>;
-  expireInvoice(invoiceId: string): Promise<{ ok: boolean }>;
+  expireInvoice(invoiceId: string): Promise<ExpireInvoiceResult>;
 }
 
 export interface RealXenditClientOptions {
@@ -262,14 +264,14 @@ export class RealXenditClient implements XenditClient {
       clearTimeout(timer);
     }
   }
-  async expireInvoice(invoiceId: string): Promise<{ ok: boolean }> {
+  async expireInvoice(invoiceId: string): Promise<ExpireInvoiceResult> {
     try {
       const response = await this.fetchImpl(this.baseUrl + '/invoices/' + encodeURIComponent(invoiceId) + '/expire!', {
         method: 'POST', headers: { Authorization: 'Basic ' + btoa(this.secretKey + ':'), Accept: 'application/json' },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-      return { ok: response.ok };
-    } catch { return { ok: false }; }
+      return response.ok ? { ok: true } : { ok: false, permanent: response.status >= 400 && response.status < 500 && ![408,409,429].includes(response.status), error: 'XENDIT_HTTP_' + response.status, statusCode: response.status };
+    } catch { return { ok: false, permanent: false, error: 'XENDIT_NETWORK_ERROR' }; }
   }
 }
 
@@ -277,6 +279,7 @@ export class MockXenditClient implements XenditClient {
   public calls: Array<CreateInvoiceParams> = [];
   public statusCalls: Array<string> = [];
   public expiredInvoices: string[] = [];
+  public expireCalls = this.expiredInvoices;
 
   constructor(
     public behavior: 'success' | 'transient-error' | 'permanent-error' = 'success',
@@ -336,8 +339,8 @@ export class MockXenditClient implements XenditClient {
       },
     };
   }
-  async expireInvoice(invoiceId: string): Promise<{ ok: boolean }> {
-    this.expiredInvoices.push(invoiceId); return { ok: this.behavior === 'success' };
+  async expireInvoice(invoiceId: string): Promise<ExpireInvoiceResult> {
+    this.expiredInvoices.push(invoiceId); return this.behavior === 'success' ? { ok: true } : { ok: false, permanent: this.behavior === 'permanent-error', error: 'SIMULATED_EXPIRE_ERROR' };
   }
 }
 

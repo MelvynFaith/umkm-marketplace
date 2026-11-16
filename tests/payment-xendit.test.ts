@@ -1,4 +1,5 @@
-import { maintainXenditInvoices } from '../services/payment/src/jobs/xendit-maintenance.js';
+import { createPaymentApp } from '../services/payment/src/index.js';
+
 import { parsePaymentEvent } from '../services/order/src/events.js';
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,6 +36,7 @@ before(async () => {
     'utf8'
   );
   await pglite.exec(ddl);
+  await pglite.exec(await readFile(new URL('../services/payment/migrations/002_xendit_invoice_expiry.sql', import.meta.url), 'utf8'));
 });
 
 after(async () => {
@@ -296,12 +298,13 @@ test('Xendit backlog expiry never creates an invoice and publishes one expiratio
 
 test('Xendit cancellation closes invoice and retries failure from durable payment state', async () => {
   await seedPayment('CANCELLED');
+  await pglite.query("INSERT INTO provider_jobs (payment_id,job_type,payload) SELECT id,'EXPIRE_INVOICE','{}'::jsonb FROM payment");
   const client = new MockXenditClient('transient-error');
   client.getInvoiceStatus = async id => ({ ok: true, status: 'PENDING', externalId: ORDER_ID,
     snapshot: { id, externalId: ORDER_ID, status: 'PENDING', amount: 50000, currency: 'IDR' } });
-  await maintainXenditInvoices(pglite, client);
+  await runProviderWorker(pglite, client);
   assert.ok((await pglite.query<any>('SELECT payment_url FROM payment')).rows[0].payment_url);
-  client.behavior = 'success'; await maintainXenditInvoices(pglite, client);
+  client.behavior = 'success'; await pglite.query('UPDATE provider_jobs SET next_retry_at = NOW()'); await runProviderWorker(pglite, client);
   assert.equal((await pglite.query<any>('SELECT payment_url FROM payment')).rows[0].payment_url, null);
   assert.equal(client.expiredInvoices.length, 2);
 });
@@ -318,7 +321,36 @@ test('Xendit invoice created during cancellation is retained and closed, never m
   client.getInvoiceStatus = async id => ({ ok: true, status: 'PENDING', externalId: event.data.orderId,
     snapshot: { id, externalId: event.data.orderId, status: 'PENDING', amount: event.data.totalAmount, currency: 'IDR' } });
   await runProviderWorker(pglite, client);
+  await runProviderWorker(pglite, client);
   const payment = (await pglite.query<any>('SELECT * FROM payment')).rows[0];
   assert.equal(payment.status, 'CANCELLED'); assert.ok(payment.provider_ref);
   assert.equal(payment.payment_url, null); assert.equal(client.expiredInvoices.length, 1);
 });
+
+
+test('Payment health logs correlation metadata without recording callback credentials', async () => {
+  const logs: unknown[] = [];
+  const app = createPaymentApp({ log: entry => logs.push(entry) });
+  const requestId = crypto.randomUUID();
+  const response = await app.request('/health', { headers: { 'X-Correlation-ID': requestId, 'x-callback-token': 'private-test-token' } }, testEnv);
+  assert.equal(response.status, 200); assert.equal(response.headers.get('X-Correlation-ID'), requestId);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(logs.length, 1); assert.ok(!JSON.stringify(logs).includes('private-test-token'));
+});
+
+for (const initial of ['PENDING','READY','SUCCEEDED','FAILED','EXPIRED','CANCELLED']) {
+  for (const confirmed of ['PENDING','PAID','SETTLED','EXPIRED']) {
+    test('Xendit state contract: ' + initial + ' with confirmed ' + confirmed, async () => {
+      await seedPayment(initial); providerStatus = confirmed;
+      const response = await postXendit(buildApp(), callback());
+      assert.equal(response.status, 200);
+      const paid = ['PAID','SETTLED'].includes(confirmed);
+      const active = ['PENDING','READY'].includes(initial);
+      const expected = active && paid ? 'SUCCEEDED' : active && confirmed === 'EXPIRED' ? 'EXPIRED' : initial;
+      const row = (await pglite.query<any>('SELECT * FROM payment')).rows[0];
+      assert.equal(row.status, expected);
+      assert.equal(row.requires_reconciliation, paid && !active && initial !== 'SUCCEEDED');
+      assert.equal((await pglite.query('SELECT * FROM outbox')).rows.length, active && (paid || confirmed === 'EXPIRED') ? 1 : 0);
+    });
+  }
+}

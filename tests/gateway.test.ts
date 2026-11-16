@@ -169,6 +169,16 @@ test('Order health mapping, CORS checkout and method allowlists work without pub
   for (const path of ['/internal/reservations', '/orders/one/refund', '/payments/one', '/webhooks/other', '/orders/one/cancel/extra']) assert.equal((await h.request(path)).status, 404);
 });
 
+test('Payment health is publicly routed to the Payment Worker health endpoint', async () => {
+  const h = harness({ PAYMENT: { fetch: async request => {
+    assert.equal(new URL(request.url).pathname, '/health');
+    return Response.json({ service: 'payment-service', status: 'ok' });
+  } } });
+  const response = await h.request('/payments/health');
+  assert.equal(response.status, 200);
+  assert.equal((await response.json() as any).service, 'payment-service');
+});
+
 test('Prepared service bindings inherit timeout and body limits', async () => {
   let calls = 0;
   const h = harness({ UPSTREAM_TIMEOUT_MS: '10', ORDER: { fetch: async () => { calls++; return new Promise(() => {}); } } });

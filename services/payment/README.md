@@ -40,8 +40,7 @@ client Xendit job tersebut membuat invoice, bukan memanggil Midtrans.
   mengikuti schema v1 yang diterima Order. HTTP 200 dikirim setelah SQL COMMIT;
   provider/database yang sementara tidak tersedia menghasilkan 503.
 - Cancel/expiry menutup invoice melalui API Xendit. Kegagalan ditangani ulang oleh
-  Cron; payment_url pada payment terminal tetap tersimpan sebagai penanda kerja
-  sampai penutupan berhasil. Invoice yang dibuat bersamaan dengan cancel tetap
+  job EXPIRE_INVOICE yang persisten sampai penutupan berhasil. Invoice yang dibuat bersamaan dengan cancel tetap
   dicatat agar tidak kehilangan pekerjaan penutupan. Penutupan bersifat eventual;
   masih ada jeda sampai Cron berikutnya.
 - Pembayaran yang terlambat atau jumlahnya berbeda menandai requires_reconciliation
@@ -84,7 +83,9 @@ membutuhkan ID invoice/order uji yang memang dibuat Payment untuk skenario callb
 Gunakan npm run db:payment:status untuk memeriksa skema, dan
 npm run db:payment:migrate -- --apply hanya bila migrasi memang perlu diterapkan.
 Runner memakai koneksi direct, memeriksa checksum migrasi dan tidak memakai
-koneksi runtime pooled. Perbaikan Xendit ini tidak mengubah migrasi 001.
+koneksi runtime pooled. Migrasi 002_xendit_invoice_expiry.sql wajib diterapkan
+sebelum Worker baru berjalan; migrasi ini menambahkan job EXPIRE_INVOICE tanpa
+mengubah migrasi 001.
 
 ## Deployment Test Mode di Cloudflare
 
@@ -92,7 +93,8 @@ koneksi runtime pooled. Perbaikan Xendit ini tidak mengubah migrasi 001.
    state.json, auth.secrets.json, catalog.secrets.json dan order.secrets.json.
 2. Isi konfigurasi privat Payment dengan key/callback token Xendit Test Mode,
    XENDIT_TEST_MODE=true dan koneksi database Payment yang terisolasi.
-3. Pastikan empat Queue tersedia pada akun Cloudflare yang sama. Antrean lama
+3. Verifikasi dan terapkan migrasi 002 sesuai bagian migrasi di atas.
+   Pastikan empat Queue tersedia pada akun Cloudflare yang sama. Antrean lama
    tidak perlu dihapus: payment kedaluwarsa/cancel tidak membuat invoice baru.
 4. Jalankan npm run deploy:payment:prepare, npm run deploy:payment:validate,
    lalu npm run deploy:payment. Validasi memeriksa database secara read-only,

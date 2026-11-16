@@ -12,7 +12,15 @@ import { runOutboxRelay } from './relay/outbox-relay.js';
 
 export type PaymentEnv = Env;
 
+export function createPaymentApp(dependencies: { log?: (entry: { requestId: string; method: string; path: string; status: number; durationMs: number }) => void } = {}) {
 const app = new Hono<{ Bindings: PaymentEnv }>();
+app.use('*', async (c, next) => {
+  const started = Date.now(); await next();
+  const requested = c.res.headers.get('X-Correlation-ID') || c.req.header('X-Correlation-ID');
+  const requestId = requested && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requested) ? requested : crypto.randomUUID();
+  c.header('X-Correlation-ID', requestId); c.header('Cache-Control', 'no-store');
+  (dependencies.log ?? (entry => console.log(JSON.stringify(entry))))({ requestId, method: c.req.method, path: new URL(c.req.url).pathname, status: c.res.status, durationMs: Date.now() - started });
+});
 
 app.get('/health', c =>
   c.json({
@@ -120,7 +128,7 @@ app.notFound(c =>
 );
 
 app.onError((err, c) => {
-  console.error('Unhandled error:', err);
+  console.error(JSON.stringify({ service: 'payment-service', code: 'INTERNAL_ERROR' }));
   const correlationId =
     c.req.header('X-Correlation-ID') ||
     c.res.headers.get('X-Correlation-ID') ||
@@ -137,6 +145,10 @@ app.onError((err, c) => {
     500
   );
 });
+
+return app;
+}
+const app = createPaymentApp();
 
 // Worker entrypoint supporting HTTP, Cloudflare Queues, and Scheduled cron triggers
 export default {

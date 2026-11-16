@@ -15,7 +15,11 @@ const readFixture = async (file: string) => {
     new URL(`../packages/events/examples/${file}`, import.meta.url),
     'utf8'
   );
-  return JSON.parse(content);
+  const event = JSON.parse(content);
+  if (file === 'order.created.json') {
+    event.data.expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  }
+  return event;
 };
 
 before(async () => {
@@ -25,6 +29,11 @@ before(async () => {
     'utf8'
   );
   await pglite.exec(ddl);
+  const expiryMigration = await readFile(
+    new URL('../services/payment/migrations/002_xendit_invoice_expiry.sql', import.meta.url),
+    'utf8'
+  );
+  await pglite.exec(expiryMigration);
 });
 
 after(async () => {
@@ -53,6 +62,20 @@ test('handleOrderCreated: inserts payment row + provider job + inbox entry', asy
 
   const inboxRes = await pglite.query('SELECT count(*) as count FROM inbox');
   assert.equal(Number((inboxRes.rows[0] as any).count), 1);
+});
+
+test('handleOrderCreated marks stale queued orders EXPIRED without scheduling an invoice', async () => {
+  const event = await readFixture('order.created.json');
+  event.data.expiresAt = new Date(Date.now() - 60 * 1000).toISOString();
+  await handleOrderCreated(pglite, event);
+
+  const payment = (await pglite.query(
+    'SELECT status FROM payment WHERE order_id = $1',
+    [event.data.orderId]
+  )).rows[0] as { status: string };
+  assert.equal(payment.status, 'EXPIRED');
+  assert.equal(Number(((await pglite.query('SELECT count(*) AS count FROM provider_jobs')).rows[0] as { count: number | string }).count), 0);
+  assert.equal(((await pglite.query('SELECT event_type FROM outbox')).rows[0] as { event_type: string }).event_type, 'payment.expired');
 });
 
 test('handleOrderCreated is idempotent on redelivery (NFR-REL-03)', async () => {
@@ -126,6 +149,28 @@ test('handleOrderCancelled updates PENDING payment to CANCELLED', async () => {
     [createEvent.data.orderId]
   );
   assert.equal((paymentRes.rows[0] as any).status, 'CANCELLED');
+});
+
+test('handleOrderCancelled expires a READY Xendit invoice through a durable provider job', async () => {
+  const createEvent = await readFixture('order.created.json');
+  await handleOrderCreated(pglite, createEvent);
+  await pglite.query(
+    "UPDATE payment SET status = 'READY', provider_ref = 'invoice-to-expire' WHERE order_id = $1",
+    [createEvent.data.orderId]
+  );
+
+  const cancelEvent = await readFixture('order.cancelled.json');
+  cancelEvent.eventId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  cancelEvent.aggregateId = createEvent.data.orderId;
+  cancelEvent.data.orderId = createEvent.data.orderId;
+  await handleOrderCancelled(pglite, cancelEvent);
+
+  const job = (await pglite.query(
+    "SELECT job_type, payload, status FROM provider_jobs WHERE job_type = 'EXPIRE_INVOICE'"
+  )).rows[0] as { job_type: string; payload: { invoiceId: string }; status: string };
+  assert.equal(job.job_type, 'EXPIRE_INVOICE');
+  assert.equal(job.payload.invoiceId, 'invoice-to-expire');
+  assert.equal(job.status, 'PENDING');
 });
 
 test('handleOrderCancelled flags requires_reconciliation on SUCCEEDED payment', async () => {
