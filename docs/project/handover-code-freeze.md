@@ -4,7 +4,7 @@ Dokumen ini adalah satu pintu untuk paket serah-terima Kelompok D ke Kelompok E 
 
 **Berlaku untuk:** Web Service × Software Testing, titik freeze sesi 12, rotasi silang. Kelompok D adalah pembangun dan Kelompok E adalah penguji sistem ini. Sebaliknya Kelompok D menguji Kelompok C (paket uji di [testing-kelompok-c](../testing-kelompok-c/README.md)); sisi itu hanya muncul di checklist bagian 15.
 
-**Status dokumen:** persiapan. Freeze belum dilakukan: tag `v1.0-freeze` belum dibuat dan Payment belum online. Bagian bertanda **[ISI SAAT FREEZE]** diisi pada hari freeze. Dokumen ini tidak menyatakan fitur atau uji yang belum dibuktikan sebagai selesai. Status terkini yang dapat diperiksa ada di [kesiapan sesi 12](session-12-readiness.md) dan [SRS](../requirements/srs.md).
+**Status dokumen:** persiapan. Freeze belum dilakukan: tag `v1.0-freeze` belum dibuat dan Payment belum online. Dokumen ini tidak menyatakan fitur atau uji yang belum dibuktikan sebagai selesai. Status terkini yang dapat diperiksa ada di [kesiapan sesi 12](session-12-readiness.md) dan [SRS](../requirements/srs.md).
 
 Dokumen ini hanya merujuk ke panduan yang sudah ada. Jika ada perbedaan, panduan per layanan (Auth, Order, Catalog, Payment) yang berlaku.
 
@@ -15,11 +15,10 @@ Dokumen ini hanya merujuk ke panduan yang sudah ada. Jika ada perbedaan, panduan
 | Sistem | Marketplace UMKM Lokal (ZENTA), Kelompok D |
 | Penguji | Kelompok E |
 | Nama tag | `v1.0-freeze` (tag beranotasi) |
-| Commit hash tag | **[ISI SAAT FREEZE]** (hasil `git rev-parse v1.0-freeze^{commit}`) |
-| Tanggal dan jam freeze (WIB) | **[ISI SAAT FREEZE]** |
+| Commit hash tag | Tercatat pada tag dan GitHub Release; periksa dengan `git rev-parse v1.0-freeze^{commit}` |
 | Branch pengujian | `freeze`, dibuat dari tag |
 | Repository | [MelvynFaith/umkm-marketplace](https://github.com/MelvynFaith/umkm-marketplace) (privat) |
-| GitHub Release | **[ISI SAAT FREEZE]** (tautan Release yang melampirkan dokumen ini) |
+| GitHub Release | Dibuat dari tag `v1.0-freeze` dan melampirkan dokumen ini |
 
 ## 2. Siapa berbuat apa
 
@@ -38,7 +37,7 @@ Pembagian di dalam Kelompok D (untuk eskalasi bug):
 | Order Service | Efraim Melvyn Rafelino Lahai | `MelvynFaith` |
 | Payment Service | Benaya Nathanael Yeroham | `benayanathanael` |
 
-**Kontak teknis tunggal:** diusulkan Bambang Herlambang (`bambangh31`), karena memegang akun Cloudflare yang menjalankan seluruh deployment. Kelompok D mengonfirmasi pilihan ini sebelum freeze. **[KONFIRMASI SAAT FREEZE]**
+**Kontak teknis tunggal:** diusulkan Bambang Herlambang (`bambangh31`), karena memegang akun Cloudflare yang menjalankan seluruh deployment. Kelompok D mengonfirmasi pilihan ini sebelum freeze.
 
 ## 3. Apa yang dibekukan
 
@@ -76,9 +75,9 @@ gh release create v1.0-freeze --title "v1.0-freeze" --notes-file docs/project/ha
 
 Langkah lanjutan:
 
-1. Isi nilai **[ISI SAAT FREEZE]** pada bagian 1 sebelum Release dibuat, lalu lampirkan salinan dokumen ini pada Release.
+1. Lampirkan salinan dokumen ini pada Release.
 2. Gateway, Auth, Catalog, Order dan Payment di-deploy dari branch `freeze`, bukan dari `main`. Cloudflare Workers di proyek ini di-deploy manual oleh pemilik akun lewat skrip deploy di repository, jadi aturannya: operator melakukan `git switch freeze` sebelum menjalankan skrip deploy. Branch `main` boleh terus dipakai untuk pekerjaan setelah freeze.
-3. Repository privat: tambahkan dosen dan anggota Kelompok E sebagai collaborator dengan akses baca, dan izinkan mereka membuka issue. Pemilik repository menjalankan `gh api -X PUT repos/MelvynFaith/umkm-marketplace/collaborators/<akun>` atau lewat pengaturan GitHub. **[ISI SAAT FREEZE: daftar akun GitHub penguji dan dosen]**
+3. Repository privat: tambahkan dosen dan anggota Kelompok E sebagai collaborator dengan akses baca, dan izinkan mereka membuka issue. Pemilik repository menjalankan `gh api -X PUT repos/MelvynFaith/umkm-marketplace/collaborators/<akun>` atau lewat pengaturan GitHub.
 4. Verifikasi (dosen dan penguji dapat menjalankannya): `git for-each-ref refs/tags/v1.0-freeze` untuk memastikan tag ada dan tanggalnya, dan `git log v1.0-freeze..origin/freeze --oneline` untuk melihat commit setelah tag. Contoh pesan commit perbaikan: `Fix #7: validasi stok negatif`. Pesan bergaya conventional commit juga sah selama memuat nomor issue, misalnya `fix(order): tolak kuantitas nol (#7)`.
 5. Proteksi branch bergantung pada paket GitHub. Repository privat pada paket gratis tidak dapat menegakkannya, jadi aturan ditegakkan lewat riwayat commit dan issue.
 
@@ -106,7 +105,7 @@ Status `/payments/health` pada saat dokumen ini ditulis: gateway sudah merutekan
 | README akses, daftar endpoint, autentikasi | [README](../../README.md) | Lengkap. Endpoint Payment lengkap setelah deploy |
 | Daftar environment variable (placeholder) | [`.env.example`](../../.env.example), `services/*/.dev.vars.example` | Placeholder saja. Penguji tidak memerlukan secret asli |
 | URL deployment stabil | bagian 5 | Stabil sejak 2026-11-12, dipantau [workflow Uptime](../../.github/workflows/uptime.yml) setiap dua jam |
-| Nama tag dan commit hash | bagian 1 | **[ISI SAAT FREEZE]** |
+| Nama tag dan commit hash | bagian 1 | Tercatat pada tag dan Release |
 | Kredensial uji khusus penguji | bagian 7 | Slot akun disiapkan. Daftar akun diserahkan secara privat |
 | Data uji, skrip seed dan cara reset | bagian 9 | Fixture Order tersedia. Fixture seller Kelompok E dibuat penguji lewat alur di bagian 9 |
 | Keterbatasan yang diketahui | bagian 10 | Daftar di bawah |
@@ -135,8 +134,6 @@ Aturan:
 - Persetujuan seller dan akses admin adalah langkah manual Bambang. Jadwalkan persetujuan sebelum jam uji dimulai.
 - Panduan lengkap akun dan alur seller: [session-12-auth-gateway](session-12-auth-gateway/README.md#akun-dan-data-uji).
 
-Status serah-terima akun: **[ISI SAAT FREEZE: tanggal akun Kelompok E dikonfirmasi dan disetujui]**.
-
 ## 8. Gerbang serah-terima: uji asap penguji
 
 Freeze sah hanya setelah Kelompok E menjalankan uji asap 15 sampai 30 menit dan menerimanya secara tertulis. Ini bukan pengujian mendalam. Contoh perintah memakai gateway production.
@@ -157,7 +154,7 @@ Formulir penerimaan (diisi dan ditandatangani penguji):
 | Kolom | Isi |
 |---|---|
 | Kelompok pembangun / penguji | Kelompok D / Kelompok E |
-| Tag dan hash commit | `v1.0-freeze` / **[ISI SAAT FREEZE]** |
+| Tag dan hash commit | `v1.0-freeze` / hash commit tag (`git rev-parse v1.0-freeze^{commit}`) |
 
 | Pemeriksaan | Ya / Tidak | Catatan |
 |---|---|---|
@@ -220,7 +217,7 @@ Perilaku yang sering disangka bug: pada order lewat gateway, urutan pemeriksaan 
 
 - **Pisahkan lingkungan.** Penguji memakai URL production pada bagian 5. Setelah freeze, deployment dibangun dari branch `freeze`. Kelompok D bereksperimen di branch dan lingkungan lokal lain, tidak di URL penguji. Pemisahan staging terpisah tidak tersedia (keterbatasan di atas).
 - **Pisahkan data.** Data penguji dipisahkan dari data demo dengan aturan fixture bagian 9 (penguji memakai toko dan produk miliknya). Uji beban atau uji kegagalan tidak boleh merusak data demo.
-- **Koordinasikan rate limiting.** Saat ini batasnya sama untuk semua klien: `RATE_LIMIT` 20 per jendela 10 detik, per bucket IP dan per bucket identitas atau partner. Belum ada mekanisme khusus penguji. Opsi yang bisa dipilih Kelompok D sebelum freeze: (a) menaikkan `RATE_LIMIT` di konfigurasi gateway selama jendela pengujian lalu mengembalikannya, (b) memakai kunci partner khusus penguji. Opsi mana pun harus dicatat di sini. **[KEPUTUSAN SEBELUM FREEZE: Bambang, pemilik gateway]**
+- **Koordinasikan rate limiting.** Saat ini batasnya sama untuk semua klien: `RATE_LIMIT` 20 per jendela 10 detik, per bucket IP dan per bucket identitas atau partner. Belum ada mekanisme khusus penguji. Opsi yang bisa dipilih Kelompok D sebelum freeze: (a) menaikkan `RATE_LIMIT` di konfigurasi gateway selama jendela pengujian lalu mengembalikannya, (b) memakai kunci partner khusus penguji. Opsi mana pun harus dicatat di sini. Bambang, pemilik gateway, memutuskan sebelum freeze.
 - **Sepakati jadwal dan batas uji beban.** Jadwal dan skala harus disepakati kedua kelompok sebelum dijalankan. Template kesepakatan: tanggal dan jam (WIB), endpoint yang diuji, jumlah pengguna virtual dan durasi, batas laju yang dipakai, pihak yang memantau Cloudflare dan Neon, dan siapa yang menghentikan uji bila layanan terganggu. Jangan menjalankan uji beban ke production tanpa kesepakatan tertulis. Pemilik akun Neon dan Cloudflare perlu diberi tahu karena compute dapat terganggu.
 - **Cantumkan keterbatasan platform.** (layanan yang tidur setelah idle, batas paket gratis) tercantum di bagian 10 dan harus tetap sesuai saat freeze.
 
@@ -234,7 +231,6 @@ Tag hanya dibuat bila seluruh butir ini benar. Centang saat freeze.
 - [ ] `node scripts/check-production.mjs` lulus, dan Payment ditambahkan ke pemeriksaan itu bila sudah online.
 - [ ] Akun Kelompok E dikonfirmasi, seller disetujui, dan daftar akun diserahkan secara privat.
 - [ ] Keputusan rate limit penguji dan kontak teknis dicatat di dokumen ini.
-- [ ] Nilai **[ISI SAAT FREEZE]** pada bagian 1 terisi.
 - [ ] Audit publikasi: tidak ada secret di riwayat ([publication-checklist](publication-checklist.md)). Repository tetap privat.
 - [ ] Formulir pemeriksaan awal sesi 11 sudah dikirim (bila dosen mewajibkan).
 
