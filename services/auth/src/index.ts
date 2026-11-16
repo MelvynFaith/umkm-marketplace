@@ -17,6 +17,7 @@ type AuthContext = Context<{ Bindings: AuthEnv; Variables: { correlationId: stri
 export interface AuthDependencies {
   discover?: (env: AuthEnv) => Promise<oidc.Configuration>;
   database?: Database;
+  log?: (entry: Record<string, unknown>) => void;
 }
 const cookieName = 'umkm.oauth';
 const encoder = new TextEncoder();
@@ -86,13 +87,6 @@ function browserReply(c: AuthContext, origin: string, data: object) {
 
 export function createAuthApp(dependencies: AuthDependencies = {}) {
   const app = new Hono<{ Bindings: AuthEnv; Variables: { correlationId: string } }>();
-  app.use('*', secureHeaders({ crossOriginOpenerPolicy: false }));
-  app.use('*', cors({ origin: (origin, c) => {
-    const allowed = (c.env.ALLOWED_ORIGINS || '').split(',').map((value: string) => value.trim()).filter(Boolean);
-    try { allowed.push(frontendOrigin(c.env)); } catch { /* Unconfigured origins stay disallowed. */ }
-    return allowed.includes(origin) ? origin : undefined;
-  }, allowMethods: ['GET', 'POST', 'OPTIONS'], allowHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID'],
-  exposeHeaders: ['X-Correlation-ID'] }));
   app.use('*', async (c, next) => {
     const supplied = c.req.header('X-Correlation-ID') || '';
     const id = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(supplied) ? supplied : crypto.randomUUID();
@@ -102,6 +96,22 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
     c.header('Cross-Origin-Opener-Policy', 'same-origin');
     await next();
   });
+
+  app.use('*', async (c, next) => {
+    const started = performance.now();
+    await next();
+    const entry = { service: 'auth', correlationId: c.get('correlationId'), method: c.req.method,
+      path: c.req.path, status: c.res.status, durationMs: Math.max(0, Math.round(performance.now() - started)) };
+    try { (dependencies.log ?? (value => console.log(JSON.stringify(value))))(entry); }
+    catch { /* Logging failure must not break authentication. */ }
+  });
+  app.use('*', secureHeaders({ crossOriginOpenerPolicy: false }));
+  app.use('*', cors({ origin: (origin, c) => {
+    const allowed = (c.env.ALLOWED_ORIGINS || '').split(',').map((value: string) => value.trim()).filter(Boolean);
+    try { allowed.push(frontendOrigin(c.env)); } catch { /* Unconfigured origins stay disallowed. */ }
+    return allowed.includes(origin) ? origin : undefined;
+  }, allowMethods: ['GET', 'POST', 'OPTIONS'], allowHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID'],
+  exposeHeaders: ['X-Correlation-ID'] }));
   app.onError((_error, c) => fail(c, 500, 'INTERNAL_ERROR', 'Kesalahan internal'));
   app.notFound(c => fail(c, 404, 'NOT_FOUND', 'Route tidak ditemukan'));
   app.get('/', c => {
