@@ -1,10 +1,12 @@
 # Postman - Fondasi Sesi 08
 
+Pengujian Auth/admin lengkap tersedia pada [panduan Auth/Admin](AUTH-ADMIN.md): import koleksi `auth-admin.postman_collection.json` dan environment `auth-admin.online.postman_environment.json`. Untuk menjalankan tanpa mengubah Neon, gunakan `npm run postman:auth-admin`; [bukti respons](../docs/project/auth-admin-postman-evidence.md) membedakan hasil terisolasi dan login Google/online yang belum dijalankan.
+
 Koleksi ini menguji API Auth dan Catalog yang sudah tersedia. Environment lokal sesi 08 mengakses service langsung, sedangkan environment online memakai gateway sesi 09. Variabel collection `auth_health_path`/`catalog_health_path` default ke `/health` untuk lokal; environment online menggantinya dengan `/auth/health` dan `/catalog/health`. Laporan PDF tidak diubah.
 
 ## Jalankan Otomatis
 
-Koleksi tambahan [Auth/Gateway readiness](auth-gateway.postman_collection.json) memeriksa scope reservasi, penolakan akses dan route integrasi tanpa mengubah data bisnis. [Environment online template](auth-gateway.online.postman_environment.json) tersedia untuk import manual; secret sengaja kosong. Jalankan `npm run verify:auth-gateway:online` dengan konfigurasi deployment privat yang sudah tersedia untuk eksekusi otomatis tanpa menyalin secret. `503` pada health Order tanpa binding adalah hasil yang diharapkan, bukan service Order sudah berfungsi. Koleksi tidak mengirim webhook pembayaran nyata atau mengubah status akun. Credential client dibaca runner di memori; file JSON koleksi tidak memuat credential.
+Koleksi tambahan [Auth/Gateway readiness](auth-gateway.postman_collection.json) memeriksa scope reservasi, penolakan akses dan route integrasi tanpa mengubah data bisnis. [Environment online template](auth-gateway.online.postman_environment.json) tersedia untuk import manual; secret sengaja kosong. Jalankan `npm run verify:auth-gateway:online` dengan konfigurasi deployment privat yang sudah tersedia untuk eksekusi otomatis tanpa menyalin secret. Template online saat ini mengharapkan health Order 200 karena ORDER_HEALTH terpasang; tanpa ORDER_HEALTH maupun ORDER, ubah expected_order_health_status menjadi 503. Kedua hasil tidak membuktikan checkout sudah berjalan. Koleksi tidak mengirim webhook pembayaran nyata atau mengubah status akun. Credential client dibaca runner di memori; file JSON koleksi tidak memuat credential.
 
 Gunakan Node 24. Dari root repository, jalankan `npm ci` dan `npm run setup` jika environment belum disiapkan, kemudian `npm run dev` untuk menjalankan kedua service. Pada terminal kedua:
 
@@ -12,19 +14,20 @@ Gunakan Node 24. Dari root repository, jalankan `npm ci` dan `npm run setup` jik
 npm run postman:test
 ```
 
-Perintah tersebut membuat JWT demo buyer/seller baru di memori, mengambil API key serta credential client dari konfigurasi lokal yang sudah ada, lalu menjalankan koleksi dengan Newman. Tidak perlu mengisi token secara manual, login Postman, atau memanggil layanan cloud Postman. Ringkasan yang tidak memuat kredensial disimpan pada `.local/postman-last-run.json`.
+Perintah tersebut membuat JWT demo buyer/seller/admin di memori, membuat seller lifecycle baru per run, mengambil API key serta credential client dari konfigurasi lokal, lalu menjalankan koleksi Sesi 08 dan Catalog Lifecycle dengan Newman. Koleksi lifecycle menguji createShop/createProduct/deleteProduct, issue/rotate/revoke partner key, reserve/replay/409/release/commit. Tidak perlu mengisi token secara manual, login Postman, atau memanggil layanan cloud Postman. Ringkasan yang tidak memuat kredensial disimpan pada `.local/postman-last-run.json`.
 
 Setiap percobaan run memperbarui ringkasan, termasuk jika konfigurasi atau koneksi awal gagal sebelum request koleksi dijalankan. Kegagalan dicatat dengan `passed: false`, `stage`, dan `errorCode` yang tidak memuat detail rahasia; kode keluar proses tetap gagal. Jumlah request/assertion nol pada kegagalan awal menunjukkan koleksi belum dijalankan, bukan pengujian yang lulus.
 
-Mode otomatis menggunakan identitas sintetis `demo:buyer` dan `demo:seller-d`. Ini menguji akses API dan tidak menggantikan pengujian login Google asli. Registry akun Google tidak diubah. Mode otomatis hanya menerima konfigurasi development dan mengirim request ke loopback port 3001/3002.
+Mode otomatis menggunakan identitas sintetis `demo:buyer`, `demo:seller-d`, dan `demo:admin`; seller lifecycle memakai subject unik per run agar dapat membuat toko baru. Ini menguji akses API dan tidak menggantikan pengujian login Google asli. Registry akun Google tidak diubah. Mode otomatis hanya menerima konfigurasi development dan mengirim request ke loopback port 3001/3002.
 
 ## Import ke Aplikasi Postman
 
-1. Import [koleksi](sesi-08.postman_collection.json).
+1. Import [koleksi Sesi 08](sesi-08.postman_collection.json) dan [koleksi Catalog Lifecycle](catalog-lifecycle.postman_collection.json).
 2. Jalankan `npm run postman:prepare` untuk membuat `.local/postman-sesi08.environment.json` yang sudah terisi kredensial demo, lalu import file itu dan pilih environment tersebut di Postman.
-3. Jalankan folder 00 sampai 06 secara berurutan. Folder 01 merekam harga/stok awal untuk request berikutnya.
+3. Jalankan folder 00 sampai 06 dari koleksi Sesi 08 secara berurutan. Folder 01 merekam harga/stok awal untuk request berikutnya.
+4. Jalankan folder 07 dari koleksi Catalog Lifecycle sesudahnya. Folder tersebut membuat toko, produk, dan order demo baru; jangan menjalankannya pada deployment online.
 
-JWT demo berlaku 15 menit. Jalankan prepare lagi dan import ulang ketika token kedaluwarsa. Environment yang terisi secret berada di `.local/` dan diabaikan Git; [environment contoh](sesi-08.local.example.postman_environment.json) yang dibagikan hanya memuat nilai lokal publik dan kolom credential kosong. Ekspor kredensial demo tidak memakai atau mengekspor Google Client Secret, private RSA key, atau URL/password Neon.
+JWT demo berlaku 15 menit. Jalankan prepare lagi dan import ulang ketika token kedaluwarsa atau sebelum pengulangan lifecycle. Environment yang terisi secret berada di `.local/` dan diabaikan Git; [environment contoh](sesi-08.local.example.postman_environment.json) yang dibagikan hanya memuat URL lokal dan kolom credential kosong. Ekspor kredensial demo tidak memakai atau mengekspor Google Client Secret, private RSA key, atau URL/password Neon.
 
 ## Environment Deployment Online
 
@@ -40,7 +43,7 @@ Untuk memperoleh token buyer/seller online, selesaikan login Google melalui webs
 
 Folder pengujian seller/partner bergantung pada produk demo `p-1` dan `p-2`. Jalankan hanya pada deployment pengujian saat tidak ada pengguna lain yang mengubah kedua produk. Walaupun mutation memakai nilai snapshot, penulisan bersamaan dapat menimpa perubahan pengguna lain.
 
-`npm run postman:test` dan `npm run postman:prepare` tetap khusus lokal; memilih environment online dilakukan di Postman dan tidak mengubah runner lokal.
+`npm run postman:test` and `npm run postman:prepare` remain local-only; the Newman runner combines both local collections and omits the manual Google redirect folder. Selecting the online environment in Postman does not change the local runner.
 
 ### Otomatisasi Online
 
@@ -104,3 +107,28 @@ Koleksi mencakup operasi Auth/Catalog sesi 08 yang kini juga dapat dijalankan me
 Pada 26 Oktober 2026, `postman:test` berhasil menjalankan 17 request dan 33 assertion pada Auth/Catalog lokal dengan penyimpanan Neon. JSON dan seluruh script koleksi diperiksa, variabel yang dipakai memiliki deklarasi, serta kolom secret pada environment contoh tetap kosong. Folder 90 tidak ikut pengujian otomatis tersebut. Harga dan stok kedua produk demo tetap sesuai snapshot.
 
 Newman adalah dependency development untuk koleksi lokal tepercaya ini. Audit saat pemeriksaan masih melaporkan advisory pada dependency development, termasuk rantai Newman dan tooling lain; `npm audit --omit=dev` melaporkan 0 vulnerability. Override Handlebars 4.7.10 menghindari versi yang ditandai critical. Runner dibatasi konfigurasi development dan koleksi di repository, tidak menerima URL/koleksi eksternal dari argumen. Batas ini tidak menyatakan seluruh dependency tooling bebas masalah keamanan.
+
+## Serah-terima sesi 12
+
+Import [koleksi baca-saja](auth-gateway-handoff.postman_collection.json) dan [environment penguji](auth-gateway-testing.example.postman_environment.json), lalu jalankan hanya folder 00 Public terlebih dahulu. Folder 01 Own profile memerlukan user_token pribadi dan expected_role yang sesuai. Delapan pemeriksaan publik tidak membutuhkan credential layanan. Akun Google khusus penguji dan data mutation disiapkan terpisah; [panduan lengkap](../docs/project/session-12-auth-gateway/README.md) mencatat status serta batas aksesnya.
+
+## Koleksi Order
+
+[Koleksi Order](order.postman_collection.json) menguji checkout, idempotensi, pembacaan, kepemilikan (BOLA) dan transisi status Order lewat gateway dalam 22 request berurutan. Kontraknya [OpenAPI Order](../services/order/openapi.yaml). Alur setelah pembayaran ada di koleksi terpisah di bawah.
+
+`tests/order-postman.test.ts` menjalankan koleksi ini dengan Newman terhadap gateway, Auth dan Order asli (PGlite dan Catalog tiruan sesuai kontrak), sehingga koleksi ikut diperiksa CI.
+
+Untuk menjalankan pada deployment online setelah Worker Order lengkap terpasang:
+
+1. Salin [environment online](order.online.postman_environment.json) ke `.local/order.online.postman_environment.json` (diabaikan Git).
+2. Isi `buyer_token`, `other_buyer_token` dan `seller_token` dari login Google online. Buyer dan buyer lain harus akun yang berbeda; seller harus pemilik toko `product_id`.
+3. Isi `product_id` dengan produk toko uji yang stoknya antara 1 dan 99, dan `other_shop_product_id` dengan produk dari toko lain.
+4. Jalankan `npx newman run postman/order.postman_collection.json -e .local/order.online.postman_environment.json`.
+
+### Koleksi Order setelah pembayaran
+
+[Koleksi setelah pembayaran](order-paid-flow.postman_collection.json) memeriksa satu order yang sudah `PAID` dalam 15 request berurutan: kepemilikan, cancel yang ditolak, peran yang salah, ship oleh seller, complete oleh buyer dan pengulangan aksi. Koleksi ini mengubah order menjadi `SHIPPED` lalu `COMPLETED`, sehingga satu order hanya dapat dipakai sekali. `tests/order-postman.test.ts` juga menjalankannya di CI terhadap order yang ditandai `PAID` di database uji.
+
+Untuk online, bayar order lewat Payment (Xendit Test Mode), isi `paid_order_id` pada environment lokal yang sama, lalu jalankan `npx newman run postman/order-paid-flow.postman_collection.json -e .local/order.online.postman_environment.json`. Skenario dan syarat lengkapnya ada di [rencana uji online Order dan Payment](../docs/project/order-payment-online-plan.md).
+
+Satu run membuat satu order lalu membatalkannya, sehingga stok kembali seperti semula. Jangan commit environment yang sudah berisi token.

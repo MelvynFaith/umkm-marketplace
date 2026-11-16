@@ -23,15 +23,19 @@ Untuk gateway sesi 09 gunakan `npm run dev:session09` lalu `npm run dev:frontend
 
 ## Halaman dan data
 
-- `#/`: katalog publik, pencarian nama produk/toko, kategori, urutan harga, dan muat lebih banyak.
+- `#/`: katalog publik, pencarian nama produk/toko, kategori, urutan harga, dan pagination sepuluh produk per halaman.
+- `#/keranjang`: keranjang buyer yang tersimpan per akun pada browser yang sama; ubah/hapus jumlah dan checkout per toko.
 - `#/produk/{id}`: detail produk publik dengan atribut kategori.
 - `#/masuk`: login Google melalui popup.
 - `#/profil`: profil pribadi dari `GET /auth/me`, berisi nama, email Google, peran dan ID pengguna; seller juga melihat toko dari produk miliknya. Menu akun menyediakan Profil Saya, navigasi sesuai peran, dan Keluar. Profil dibaca dari Auth dengan JWT, tidak disimpan di browser.
 - `#/seller`: ringkasan dan produk seller; form edit nama, harga, stok fisik, serta kedaluwarsa/ukuran sesuai kategori.
+- Detail produk untuk buyer: jumlah dan tombol **Beli sekarang** (`POST /orders` lewat gateway). `Idempotency-Key` dipertahankan saat retry aman (Catalog tidak tersedia, request masih diproses, koneksi putus), sehingga klik ganda tidak membuat dua order.
+- `#/pesanan`: buyer melihat **Pesanan Saya**, seller melihat **Pesanan Masuk** tokonya (`GET /orders`, muat lebih banyak dengan cursor).
+- `#/pesanan/{id}`: detail, item dan total. Tombol mengikuti `_links` dari Order: **Bayar sekarang** membuka URL Snap dari `GET /payments?orderId=`, **Batalkan pesanan** (dengan konfirmasi), **Tandai sudah dikirim** untuk seller, dan **Pesanan sudah diterima** untuk buyer.
 
 Semua produk, toko, harga, dan stok berasal dari GraphQL. Pencarian dan urutan harga dilakukan di browser setelah seluruh halaman katalog dimuat secara berurutan; sesuai skala katalog tugas saat ini. Untuk katalog besar, perlu pencarian dan sorting pada API. Tidak ada produk fiktif sebagai pengganti respons API gagal.
 
-API saat ini mendukung FOOD dan CLOTHING. Field deskripsi, foto asli, upload foto, CRUD lengkap, kerajinan, keranjang, checkout, serta pembayaran belum tersedia. Gambar pada frontend merupakan ilustrasi; detail tidak mengarang atribut yang tidak dikembalikan API.
+API saat ini mendukung FOOD dan CLOTHING. Field deskripsi, foto asli, upload foto dan kerajinan belum tersedia. Checkout mendukung beli langsung atau beberapa produk dari satu toko melalui keranjang. Order dan Payment dipanggil lewat `VITE_GATEWAY_URL` (atau `VITE_AUTH_URL` dalam mode gateway). Gambar pada frontend merupakan ilustrasi; detail tidak mengarang atribut yang tidak dikembalikan API. Lihat [kelengkapan frontend dan batas verifikasi pembayaran](../docs/project/frontend-completion.md).
 
 ## Login dan otorisasi
 
@@ -41,9 +45,9 @@ Tombol Google membuka `/auth/login?ui=1`. Auth menyimpan origin tujuan tetap dal
 
 Login `/auth/login` tanpa `ui=1` tetap mengembalikan JSON pada callback untuk Postman dan pengujian sebelumnya. Google authorized redirect URI tetap `http://127.0.0.1:3001/auth/callback`; tidak perlu menambahkan port frontend untuk alur lokal ini.
 
-Hak seller ditentukan registry server, bukan form frontend. Usulan [ADR-0009](../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md) menggantinya dengan pengajuan seller dan persetujuan admin. `myProducts` memfilter kepemilikan tersimpan sebelum pagination; mutation tetap memeriksa role, scope, serta pemilik produk. Akun buyer tidak dapat membuka fitur pengelolaan. Tidak ada akun atau token demo yang disertakan dalam bundle frontend.
+Hak seller ditentukan Auth, bukan form frontend. Pada mode database yang dipakai production, pengguna mengajukan diri lewat halaman Pengajuan Seller dan admin menyetujuinya ([ADR-0009](../docs/architecture/adr/0009-seller-onboarding-and-order-completion.md)); pada mode registry lokal, hak seller berasal dari registry server. `myProducts` memfilter kepemilikan tersimpan sebelum pagination; mutation tetap memeriksa role, scope, serta pemilik produk. Akun buyer tidak dapat membuka fitur pengelolaan. Tidak ada akun atau token demo yang disertakan dalam bundle frontend.
 
-Untuk enrollment seller Gmail yang diketahui, Auth juga menerima `GOOGLE_SELLERS_JSON` pada konfigurasi server: objek alamat Gmail ke ID pengguna internal pemilik toko. Alias ini hanya diperiksa setelah signature, issuer/audience, nonce, dan `email_verified` pada ID token Google valid. Alamat non-Gmail tidak memperoleh akses melalui alias ini. `ACCOUNTS_JSON` berdasarkan Google subject tetap lebih diprioritaskan; email bukan ID pengguna aplikasi. Setelah konfigurasi berubah, pengguna harus keluar dan login ulang agar JWT baru memuat role seller. Nilai enrollment akun nyata hanya disimpan di `.dev.vars` lokal yang diabaikan Git.
+Pada mode registry, untuk enrollment seller Gmail yang diketahui, Auth juga menerima `GOOGLE_SELLERS_JSON` pada konfigurasi server: objek alamat Gmail ke ID pengguna internal pemilik toko. Alias ini hanya diperiksa setelah signature, issuer/audience, nonce, dan `email_verified` pada ID token Google valid. Alamat non-Gmail tidak memperoleh akses melalui alias ini. `ACCOUNTS_JSON` berdasarkan Google subject tetap lebih diprioritaskan; email bukan ID pengguna aplikasi. Setelah konfigurasi berubah, pengguna harus keluar dan login ulang agar JWT baru memuat role seller. Nilai enrollment akun nyata hanya disimpan di `.dev.vars` lokal yang diabaikan Git.
 
 Pembatasan Gmail mengikuti [panduan verifikasi ID token Google](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token): Google menjadi otoritas alamat Gmail, sedangkan `email_verified` saja tidak menjamin kepemilikan alamat pihak ketiga saat ini.
 

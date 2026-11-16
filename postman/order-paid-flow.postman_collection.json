@@ -1,0 +1,458 @@
+{
+  "info": {
+    "_postman_id": "7c2d4e91-3b5a-4f6e-8d1c-2a9b0e4f6c13",
+    "name": "Marketplace UMKM - Order setelah pembayaran",
+    "description": "Pemeriksaan Order untuk satu order yang sudah PAID: kepemilikan, penolakan transisi, ship oleh seller, complete oleh buyer dan pengulangan aksi. Isi paid_order_id dengan order milik buyer_token yang dibayar lewat Payment (Xendit Test Mode), dengan seller_token pemilik tokonya. Jalankan berurutan sekali per order; koleksi mengubah order menjadi SHIPPED lalu COMPLETED. Kontrak: services/order/openapi.yaml. Rencana lengkap: docs/project/order-payment-online-plan.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "04 Setelah pembayaran",
+      "item": [
+        {
+          "name": "Buyer membaca order yang sudah dibayar",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const order = pm.response.json();",
+                  "pm.test('order PAID dengan id yang sama', () => {",
+                  "  pm.expect(order.id).to.eql(pm.environment.get('paid_order_id') || pm.collectionVariables.get('paid_order_id'));",
+                  "  pm.expect(order.status).to.eql('PAID');",
+                  "});",
+                  "pm.test('tautan self', () => pm.expect(order._links).to.have.all.keys('self'));",
+                  "pm.test('paidAt terisi dan belum dikirim', () => { pm.expect(order.paidAt).to.be.a('string'); pm.expect(order.shippedAt).to.eql(null); });",
+                  "pm.test('Cache-Control no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer lain mendapat 404 (BOLA)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('error NOT_FOUND dengan correlationId', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('NOT_FOUND');",
+                  "  pm.expect(body.error.correlationId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller toko melihat tautan ship",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const order = pm.response.json();",
+                  "pm.test('order PAID dengan id yang sama', () => {",
+                  "  pm.expect(order.id).to.eql(pm.environment.get('paid_order_id') || pm.collectionVariables.get('paid_order_id'));",
+                  "  pm.expect(order.status).to.eql('PAID');",
+                  "});",
+                  "pm.test('tautan self, ship', () => pm.expect(order._links).to.have.all.keys('self', 'ship'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order PAID tidak dapat dibatalkan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('error INVALID_TRANSITION dengan correlationId', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('INVALID_TRANSITION');",
+                  "  pm.expect(body.error.correlationId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer tidak dapat mengirim order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/ship"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('error FORBIDDEN dengan correlationId', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('FORBIDDEN');",
+                  "  pm.expect(body.error.correlationId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer tidak dapat menyelesaikan order yang belum dikirim",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/complete"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('error INVALID_TRANSITION dengan correlationId', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('INVALID_TRANSITION');",
+                  "  pm.expect(body.error.correlationId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller tidak dapat menyelesaikan order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/complete"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('error FORBIDDEN dengan correlationId', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('FORBIDDEN');",
+                  "  pm.expect(body.error.correlationId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer lain tidak dapat menyelesaikan order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/complete"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('error NOT_FOUND dengan correlationId', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('NOT_FOUND');",
+                  "  pm.expect(body.error.correlationId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller mengirim order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/ship"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const order = pm.response.json();",
+                  "pm.test('order SHIPPED dengan id yang sama', () => {",
+                  "  pm.expect(order.id).to.eql(pm.environment.get('paid_order_id') || pm.collectionVariables.get('paid_order_id'));",
+                  "  pm.expect(order.status).to.eql('SHIPPED');",
+                  "});",
+                  "pm.test('tautan self', () => pm.expect(order._links).to.have.all.keys('self'));",
+                  "pm.test('shippedAt terisi', () => pm.expect(order.shippedAt).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kirim ulang tetap 200 tanpa efek",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/ship"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const order = pm.response.json();",
+                  "pm.test('order SHIPPED dengan id yang sama', () => {",
+                  "  pm.expect(order.id).to.eql(pm.environment.get('paid_order_id') || pm.collectionVariables.get('paid_order_id'));",
+                  "  pm.expect(order.status).to.eql('SHIPPED');",
+                  "});",
+                  "pm.test('tautan self', () => pm.expect(order._links).to.have.all.keys('self'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer melihat tautan complete",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const order = pm.response.json();",
+                  "pm.test('order SHIPPED dengan id yang sama', () => {",
+                  "  pm.expect(order.id).to.eql(pm.environment.get('paid_order_id') || pm.collectionVariables.get('paid_order_id'));",
+                  "  pm.expect(order.status).to.eql('SHIPPED');",
+                  "});",
+                  "pm.test('tautan self, complete', () => pm.expect(order._links).to.have.all.keys('self', 'complete'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer menyelesaikan order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/complete"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const order = pm.response.json();",
+                  "pm.test('order COMPLETED dengan id yang sama', () => {",
+                  "  pm.expect(order.id).to.eql(pm.environment.get('paid_order_id') || pm.collectionVariables.get('paid_order_id'));",
+                  "  pm.expect(order.status).to.eql('COMPLETED');",
+                  "});",
+                  "pm.test('tautan self', () => pm.expect(order._links).to.have.all.keys('self'));",
+                  "pm.test('completedAt terisi', () => pm.expect(order.completedAt).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Selesai ulang tetap 200 tanpa efek",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/complete"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const order = pm.response.json();",
+                  "pm.test('order COMPLETED dengan id yang sama', () => {",
+                  "  pm.expect(order.id).to.eql(pm.environment.get('paid_order_id') || pm.collectionVariables.get('paid_order_id'));",
+                  "  pm.expect(order.status).to.eql('COMPLETED');",
+                  "});",
+                  "pm.test('tautan self', () => pm.expect(order._links).to.have.all.keys('self'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order selesai tidak dapat dikirim lagi",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders/{{paid_order_id}}/ship"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('error INVALID_TRANSITION dengan correlationId', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('INVALID_TRANSITION');",
+                  "  pm.expect(body.error.correlationId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daftar order buyer berstatus COMPLETED memuat order",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyer_token}}"
+              }
+            ],
+            "url": "{{gateway_base_url}}/orders?status=COMPLETED&limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const id = pm.environment.get('paid_order_id') || pm.collectionVariables.get('paid_order_id');",
+                  "pm.test('order ada pada daftar COMPLETED', () => pm.expect(pm.response.json().nodes.map(o => o.id)).to.include(id));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

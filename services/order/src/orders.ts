@@ -4,7 +4,7 @@ import type { OrderItemInput, Reservation } from './catalog.js';
 export type OrderStatus = 'PENDING_PAYMENT' | 'PAID' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
 export const orderStatuses: OrderStatus[] = ['PENDING_PAYMENT', 'PAID', 'SHIPPED', 'COMPLETED', 'CANCELLED', 'EXPIRED'];
 export interface OrderRecord {
-  id: string; status: OrderStatus; buyerId: string; shopId: string; sellerId: string;
+  id: string; status: OrderStatus; buyerId: string; shopId: string; sellerId: string; reservationId: string;
   items: { productId: string; name: string; unitPrice: number; quantity: number; subtotal: number }[];
   totalAmount: number; currency: 'IDR'; expiresAt: string; createdAt: string; updatedAt: string;
   paidAt: string | null; shippedAt: string | null; completedAt: string | null; cancelledAt: string | null;
@@ -16,11 +16,16 @@ export type Claim =
   | { kind: 'conflict' }
   | { kind: 'busy' };
 export interface Page { orders: OrderRecord[]; nextCursor: string | null }
+// Why an unpaid order ended. EXPIRED is a status of its own; the other two end in CANCELLED.
+export type EndReason = 'BUYER_CANCELLED' | 'PAYMENT_FAILED' | 'EXPIRED';
+// A consumed event. Recording it in the same transaction as its effect makes a redelivery a no-op (NFR-REL-05).
+export interface InboxEntry { consumer: string; eventId: string }
+export interface OutboxRow { eventId: string; payload: unknown }
 
 // A claim is held this long; a worker that dies mid-checkout frees the key for a retry after it.
 const leaseSeconds = 30;
 const iso = (column: string) => `to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-const orderColumns = `id, status, buyer_id AS "buyerId", shop_id AS "shopId", seller_id AS "sellerId",
+const orderColumns = `id, status, buyer_id AS "buyerId", shop_id AS "shopId", seller_id AS "sellerId", reservation_id AS "reservationId",
   total_amount AS "totalAmount", currency, ${iso('expires_at')} AS "expiresAt", ${iso('created_at')} AS "createdAt",
   ${iso('updated_at')} AS "updatedAt", ${iso('paid_at')} AS "paidAt", ${iso('shipped_at')} AS "shippedAt",
   ${iso('completed_at')} AS "completedAt", ${iso('cancelled_at')} AS "cancelledAt",
@@ -31,6 +36,22 @@ export async function requestHash(items: OrderItemInput[]): Promise<string> {
   const normalized = JSON.stringify([...items].sort((a, b) => a.productId < b.productId ? -1 : 1).map(i => [i.productId, i.quantity]));
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// Moves one order from `from` to `to` in a single statement. The status in the WHERE clause serializes
+// concurrent actions: only one of two racing transitions finds the row in its old status.
+async function move(tx: Query, id: string, from: OrderStatus, to: OrderStatus, extraSet = '', values: unknown[] = []) {
+  const rows = (await tx.query(`UPDATE order_orders SET status = $3, updated_at = now(), version = version + 1${extraSet}
+    WHERE id = $1 AND status = $2 RETURNING version, reservation_id AS "reservationId"`, [id, from, to, ...values])).rows;
+  return rows[0] as { version: number; reservationId: string } | undefined;
+}
+
+// False when this event was already processed; the caller then skips its effect.
+async function claimInbox(tx: Query, inbox: InboxEntry | undefined): Promise<boolean> {
+  if (!inbox) return true;
+  const rows = (await tx.query(`INSERT INTO order_inbox(consumer_name, event_id) VALUES($1, $2) ON CONFLICT DO NOTHING RETURNING event_id`,
+    [inbox.consumer, inbox.eventId])).rows;
+  return rows.length === 1;
 }
 
 export function createOrders(db: Database) {
@@ -93,6 +114,53 @@ export function createOrders(db: Database) {
         return order;
       });
     },
+    // Ends an unpaid order after Catalog released its stock, and records order.cancelled in the outbox.
+    async end(id: string, reason: EndReason, correlationId: string, inbox?: InboxEntry): Promise<boolean> {
+      return db.transaction(async tx => {
+        if (!await claimInbox(tx, inbox)) return false;
+        const moved = reason === 'EXPIRED'
+          ? await move(tx, id, 'PENDING_PAYMENT', 'EXPIRED')
+          : await move(tx, id, 'PENDING_PAYMENT', 'CANCELLED', ', cancelled_at = now(), cancellation_reason = $4', [reason]);
+        if (!moved) return false;
+        const eventId = crypto.randomUUID();
+        const event = {
+          eventId, type: 'order.cancelled', version: 1, occurredAt: new Date().toISOString(), correlationId, producer: 'order-service',
+          aggregateId: id, aggregateVersion: moved.version, data: { orderId: id, reservationId: moved.reservationId, reason },
+        };
+        await tx.query(`INSERT INTO order_outbox(event_id, event_type, aggregate_id, payload) VALUES($1, 'order.cancelled', $2, $3)`,
+          [eventId, id, JSON.stringify(event)]);
+        return true;
+      });
+    },
+    async pay(id: string, paidAt: string, inbox: InboxEntry): Promise<boolean> {
+      return db.transaction(async tx => await claimInbox(tx, inbox) && !!await move(tx, id, 'PENDING_PAYMENT', 'PAID', ', paid_at = $4', [paidAt]));
+    },
+    // ADR-0006: a payment or stock state that Order cannot settle by itself; an operator follows up.
+    async flag(id: string, inbox?: InboxEntry): Promise<void> {
+      await db.transaction(async tx => {
+        if (await claimInbox(tx, inbox)) await tx.query(`UPDATE order_orders SET requires_reconciliation = true, updated_at = now() WHERE id = $1`, [id]);
+      });
+    },
+    remember: async (inbox: InboxEntry) => { await claimInbox(db, inbox); },
+    processed: async (inbox: InboxEntry) => (await db.query(`SELECT 1 FROM order_inbox WHERE consumer_name = $1 AND event_id = $2`,
+      [inbox.consumer, inbox.eventId])).rows.length === 1,
+    async expirable(limit: number): Promise<OrderRecord[]> {
+      const rows = (await db.query(`SELECT ${orderColumns} FROM order_orders WHERE status = 'PENDING_PAYMENT' AND commit_deadline < now()
+        AND NOT requires_reconciliation ORDER BY commit_deadline LIMIT $1`, [limit])).rows;
+      return withItems(db, rows);
+    },
+    // ADR-0009: a shipped order the buyer never confirmed completes 3 days after shipping.
+    autoComplete: async () => (await db.query(`UPDATE order_orders SET status = 'COMPLETED', completed_at = now(), updated_at = now(), version = version + 1
+      WHERE status = 'SHIPPED' AND shipped_at < now() - interval '3 days' RETURNING id`)).rows.length,
+    unsent: async (options: { olderThanSeconds: number; limit: number; aggregateId?: string }): Promise<OutboxRow[]> => (await db.query(
+      `SELECT event_id AS "eventId", payload FROM order_outbox WHERE sent_at IS NULL AND created_at <= now() - make_interval(secs => $1)
+        AND ($2::uuid IS NULL OR aggregate_id = $2::uuid) ORDER BY created_at LIMIT $3`,
+      [options.olderThanSeconds, options.aggregateId ?? null, options.limit])).rows,
+    markSent: async (eventId: string) => { await db.query(`UPDATE order_outbox SET sent_at = now() WHERE event_id = $1 AND sent_at IS NULL`, [eventId]); },
+    // ADR-0006: sent rows are kept 7 days for tracing, then removed.
+    cleanOutbox: async () => (await db.query(`DELETE FROM order_outbox WHERE sent_at < now() - interval '7 days' RETURNING event_id`)).rows.length,
+    ship: async (id: string) => !!await move(db, id, 'PAID', 'SHIPPED', ', shipped_at = now()'),
+    complete: async (id: string) => !!await move(db, id, 'SHIPPED', 'COMPLETED', ', completed_at = now()'),
     async get(id: string): Promise<OrderRecord | undefined> {
       const row = (await db.query(`SELECT ${orderColumns} FROM order_orders WHERE id = $1`, [id])).rows[0];
       return row ? (await withItems(db, [row]))[0] : undefined;

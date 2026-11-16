@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import newman from 'newman';
+import { gatewayReadiness } from './auth-gateway-readiness.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
@@ -19,11 +20,13 @@ try {
     json('postman/auth-gateway.postman_collection.json'),
   ]);
   const url = new URL(state.gatewayUrl);
-  if (url.protocol !== 'https:' || url.origin !== state.gatewayUrl || !url.hostname.startsWith('umkm-d-gateway-sesi09.') || !url.hostname.endsWith('.workers.dev') || !credentials.clientId || !credentials.clientSecret) throw new Error('DEPLOYMENT_CONFIG_INVALID');
+  if (url.protocol !== 'https:' || url.origin !== state.gatewayUrl || !url.hostname.startsWith('umkm-gateway.') || !url.hostname.endsWith('.workers.dev') || !credentials.clientId || !credentials.clientSecret) throw new Error('DEPLOYMENT_CONFIG_INVALID');
+  const readiness = gatewayReadiness(gateway.services);
+  Object.assign(report, readiness);
   const environment = { name: 'Auth Gateway private runtime', values: Object.entries({
     gateway_base_url: state.gatewayUrl, frontend_origin: state.frontendUrl,
     service_client_id: credentials.clientId, service_client_secret: credentials.clientSecret, service_token: '',
-    expected_order_health_status: gateway.services?.some(row => row.binding === 'ORDER') ? '200' : '503',
+    expected_order_health_status: String(readiness.expectedOrderHealthStatus),
   }).map(([key, value]) => ({ key, value, enabled: true })) };
   const result = await new Promise((accept, reject) => newman.run({ collection, environment, reporters: [],
     ignoreRedirects: true, timeoutRequest: 20000, timeout: 180000, abortOnError: true, abortOnFailure: true,

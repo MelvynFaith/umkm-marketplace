@@ -8,7 +8,8 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 import { issueToken, type Identity, type SecurityEnv } from '../packages/security/src/index.js';
 import { createOrderApp, type OrderEnv } from '../services/order/src/index.js';
-import { bindingCatalog, CatalogUnavailable, type Catalog, type OrderItemInput, type Reservation } from '../services/order/src/catalog.js';
+import { bindingCatalog, CatalogUnavailable, type Catalog, type OrderItemInput } from '../services/order/src/catalog.js';
+import { fakeCatalog } from './helpers/fake-catalog.js';
 import type { Database } from '../services/order/src/database.js';
 import { createGatewayApp, type GatewayEnv } from '../gateway/src/index.js';
 import { consumeWindow, type Counter } from '../gateway/src/rate-limit.js';
@@ -38,51 +39,6 @@ before(async () => {
 });
 beforeEach(() => pg.exec('TRUNCATE order_inbox, order_outbox, order_items, order_idempotency_keys, order_orders'));
 after(() => pg.close());
-
-// Follows services/catalog/internal-openapi.yaml: reserve is keyed by orderId, prices come from Catalog.
-function fakeCatalog(stock: Record<string, number> = { 'p-1': 3, 'p-2': 10, 'p-9': 5 }) {
-  const products: Record<string, { shopId: string; owner: string; name: string; price: number }> = {
-    'p-1': { shopId: 'shop-d', owner: 'demo:seller-d', name: 'Kopi UMKM', price: 35000 },
-    'p-2': { shopId: 'shop-d', owner: 'demo:seller-d', name: 'Teh Melati', price: 10000 },
-    'p-9': { shopId: 'shop-e', owner: 'demo:seller-e', name: 'Kaos Batik', price: 90000 },
-  };
-  const reservations = new Map<string, Reservation>();
-  const calls = { reserve: [] as string[], release: [] as string[] };
-  const state = { down: false, timeoutAfterReserve: false, gate: undefined as Promise<void> | undefined };
-  const catalog: Catalog = {
-    async reserve(orderId, items) {
-      calls.reserve.push(orderId);
-      await state.gate;
-      if (state.down) throw new CatalogUnavailable();
-      const existing = reservations.get(orderId);
-      if (existing) return { ok: true, reservation: existing };
-      if (items.some(item => !products[item.productId])) return { ok: false, status: 400, code: 'PRODUCT_NOT_FOUND' };
-      if (new Set(items.map(item => products[item.productId].shopId)).size > 1) return { ok: false, status: 400, code: 'MULTIPLE_SHOPS' };
-      if (items.some(item => stock[item.productId] < item.quantity)) return { ok: false, status: 409, code: 'STOCK_CONFLICT' };
-      for (const item of items) stock[item.productId] -= item.quantity;
-      const createdAt = new Date();
-      const product = products[items[0].productId];
-      const lines = [...items].sort((a, b) => a.productId < b.productId ? -1 : 1).map(({ productId, quantity }) => ({
-        productId, name: products[productId].name, unitPrice: products[productId].price, quantity, subtotal: products[productId].price * quantity,
-      }));
-      const reservation: Reservation = {
-        reservationId: crypto.randomUUID(), orderId, shopId: product.shopId, shopOwnerId: product.owner, status: 'ACTIVE', items: lines,
-        totalAmount: lines.reduce((sum, line) => sum + line.subtotal, 0), currency: 'IDR', createdAt: createdAt.toISOString(),
-        expiresAt: new Date(createdAt.getTime() + 15 * 60000).toISOString(), commitDeadline: new Date(createdAt.getTime() + 25 * 60000).toISOString(),
-      };
-      reservations.set(orderId, reservation);
-      if (state.timeoutAfterReserve) { state.timeoutAfterReserve = false; throw new CatalogUnavailable(); }
-      return { ok: true, reservation };
-    },
-    async release(reservationId) {
-      calls.release.push(reservationId);
-      const reservation = [...reservations.values()].find(row => row.reservationId === reservationId)!;
-      if (reservation.status === 'ACTIVE') for (const item of reservation.items) stock[item.productId] += item.quantity;
-      reservation.status = 'RELEASED';
-    },
-  };
-  return { catalog, calls, state, stock };
-}
 
 const buyer: Identity = { sub: 'test:buyer', role: 'buyer', scope: 'read:catalog' };
 const otherBuyer: Identity = { sub: 'test:other-buyer', role: 'buyer', scope: 'read:catalog' };
@@ -340,7 +296,7 @@ test('FR-CAT-06: the binding client gets one scoped service token and maps Catal
   assert.equal(catalogRequests[0].headers.get('Authorization'), 'Bearer service-token');
   assert.equal(catalogRequests[0].headers.get('X-Correlation-ID'), correlationId);
   assert.equal(tokenRequests[0].get('grant_type'), 'client_credentials');
-  assert.equal(tokenRequests[0].get('scope'), 'reserve:stock release:stock');
+  assert.equal(tokenRequests[0].get('scope'), 'reserve:stock commit:stock release:stock');
   reply = () => Response.json({ error: { code: 'STOCK_CONFLICT', message: 'x', correlationId } }, { status: 409 });
   assert.deepEqual(await remote.reserve(orderId, [{ productId: 'p-1', quantity: 2 }], correlationId), { ok: false, status: 409, code: 'STOCK_CONFLICT' });
   assert.equal(tokenRequests.length, 1, 'the token is cached between calls');

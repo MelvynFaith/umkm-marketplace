@@ -59,6 +59,7 @@ input UpdateProductInput {
 }
 
 input CreateShopInput { name: String! }
+input UpdateMyShopInput { name: String! }
 
 input CreateProductInput {
   shopId: ID!
@@ -70,7 +71,11 @@ input CreateProductInput {
   size: String
 }
 
+input IssuePartnerKeyInput { shopId: ID! scope: String! expiresAt: String! }
+type PartnerKeyCredential { id: ID! key: String! shopId: ID! scope: String! expiresAt: String! }
+
 type Query {
+  myShop: Shop
   myProducts(first: Int = 20, after: String): ProductConnection!
   products(filter: ProductFilter, first: Int = 20, after: String): ProductConnection!
   product(id: ID!): Product
@@ -79,8 +84,12 @@ type Query {
 
 type Mutation {
   createShop(input: CreateShopInput!): Shop!
+  updateMyShop(input: UpdateMyShopInput!): Shop!
   createProduct(input: CreateProductInput!): Product!
   deleteProduct(id: ID!): Boolean!
   updateProduct(input: UpdateProductInput!): Product!
+  issuePartnerKey(input: IssuePartnerKeyInput!): PartnerKeyCredential!
+  rotatePartnerKey(id: ID!, expiresAt: String!): PartnerKeyCredential!
+  revokePartnerKey(id: ID!): Boolean!
 }
 `;

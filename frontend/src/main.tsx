@@ -1,4 +1,6 @@
+import { ReactivationForm } from "./reactivation";
 import {
+  Fragment,
   StrictMode,
   useEffect,
   useRef,
@@ -19,7 +21,11 @@ import {
 import { useAuth } from "./auth";
 import { AccountMenu, AccountProfile, roleLabel, useAccountProfile } from "./Account";
 import { SellerApplication, AdminApplications } from './onboarding';
+import { SellerCatalogActions, SellerDeleteProductButton } from "./SellerCatalogActions";
 import { HeroCarousel } from "./HeroCarousel";
+import { BuyBox, OrderDetail, OrderList } from "./Orders";
+import { Cart, CartLink, CartProvider } from "./Cart";
+import type { Session } from "./auth";
 import "./styles.css";
 
 function Icon({
@@ -295,8 +301,8 @@ function Catalog({
   const { products, loading, error, reload } = useProducts();
   const [category, setCategory] = useState(initialCategory),
     [sort, setSort] = useState("default"),
-    [visible, setVisible] = useState(10);
-  useEffect(() => setVisible(10), [category, sort, search]);
+    [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [category, sort, search]);
   const filtered = products.filter(
     (p) =>
       (category === "ALL" || p.category === category) &&
@@ -308,6 +314,15 @@ function Catalog({
     filtered.sort((a, b) =>
       sort === "price-asc" ? a.price - b.price : b.price - a.price,
     );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * 10;
+  const pageNumbers = Array.from({ length: pageCount }, (_, index) => index + 1)
+    .filter(number => number === 1 || number === pageCount || Math.abs(number - currentPage) <= 1);
+  function changePage(number: number) {
+    setPage(number);
+    document.getElementById("produk")?.scrollIntoView({ block: "start" });
+  }
   return (
     <>
       <HeroCarousel selectCategory={value => { setCategory(value); clearSearch(); }} />
@@ -394,24 +409,29 @@ function Catalog({
         ) : (
           <>
             <div className="product-grid">
-              {filtered.slice(0, visible).map((p) => (
+              {filtered.slice(start, start + 10).map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
             </div>
-            {visible < filtered.length && (
-              <div className="load-more">
-                <button
-                  className="button outline"
-                  onClick={() => setVisible((x) => x + 10)}
-                >
-                  Muat Lebih Banyak <Icon name="arrow" size={16} />
-                </button>
-                <p>
-                  Menampilkan {Math.min(visible, filtered.length)} dari{" "}
-                  {filtered.length} produk
-                </p>
-              </div>
-            )}
+            <div className="catalog-pagination">
+              {pageCount > 1 && (
+                <nav aria-label="Halaman katalog">
+                  <button type="button" aria-label="Halaman sebelumnya" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>
+                    <Icon name="back" size={18} />
+                  </button>
+                  {pageNumbers.map((number, index) => (
+                    <Fragment key={number}>
+                      {index > 0 && number - pageNumbers[index - 1] > 1 && <span aria-hidden="true">…</span>}
+                      <button type="button" aria-label={`Halaman ${number}`} aria-current={currentPage === number ? "page" : undefined} onClick={() => changePage(number)}>{number}</button>
+                    </Fragment>
+                  ))}
+                  <button type="button" aria-label="Halaman berikutnya" disabled={currentPage === pageCount} onClick={() => changePage(currentPage + 1)}>
+                    <Icon name="arrow" size={18} />
+                  </button>
+                </nav>
+              )}
+              <p aria-live="polite">Menampilkan {start + 1}–{Math.min(start + 10, filtered.length)} dari {filtered.length} produk</p>
+            </div>
           </>
         )}
       </section>
@@ -426,7 +446,7 @@ function Catalog({
   );
 }
 
-function Detail({ id, editLink }: { id: string; editLink: boolean }) {
+function Detail({ id, editLink, session }: { id: string; editLink: boolean; session: Session | null }) {
   const imageDialog = useRef<HTMLDialogElement>(null);
   const [product, setProduct] = useState<Product | null>(null),
     [loading, setLoading] = useState(true),
@@ -493,6 +513,7 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
             <button className="detail-shop" onClick={() => document.getElementById('informasi-toko')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icon name="bag" size={18} />{product.shop.name}<Icon name="arrow" size={14} /></button>
             <div className="detail-price-panel"><span>Harga produk</span><p className="detail-price">{rupiah(product.price)}</p></div>
             <span className={`availability ${product.available === 0 ? "sold-out" : ""}`}><Icon name={product.available ? "check" : "box"} size={16} />{product.available ? `Tersedia ${product.available} produk` : "Stok habis"}</span>
+            <BuyBox key={product.id} productId={product.id} available={product.available} session={session} />
             <div className="detail-actions">
               <a href="#/" className="button outline">Kembali ke katalog <Icon name="arrow" size={16} /></a>
               {editLink && <a className="text-link seller-detail-link" href="#/seller">Kelola produk toko saya <Icon name="arrow" size={16} /></a>}
@@ -532,6 +553,12 @@ function Detail({ id, editLink }: { id: string; editLink: boolean }) {
 }
 
 function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; register?: boolean }) {
+  const notification = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = notification.current;
+    if (auth.error && dialog && !dialog.open) dialog.showModal();
+    else if (!auth.error && dialog?.open) dialog.close();
+  }, [auth.error]);
   return (
     <section className="login-layout">
       <div className="login-intro">
@@ -555,6 +582,14 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
         </span>
         <h2>{register ? "Daftar akun" : "Selamat datang kembali"}</h2>
         <p>{register ? "Mulai jelajahi produk lokal dengan akun Google-mu." : "Masuk ke ZENTA dengan akun Google."}</p>
+        <dialog ref={notification} className="login-notification" aria-labelledby="login-notification-title" aria-describedby="login-notification-description" onCancel={auth.clearError}>
+          <div className="login-notification-content">
+            <span className="login-notification-symbol" aria-hidden="true"><Icon name="close" size={28} /></span>
+            <h2 id="login-notification-title">{auth.error === "Akun Anda sedang ditangguhkan. Hubungi admin." ? "Akun ditangguhkan" : "Login belum berhasil"}</h2>
+            <p id="login-notification-description">{auth.error === "Akun Anda sedang ditangguhkan. Hubungi admin." ? "Ajukan aktivasi kembali agar admin dapat meninjau akunmu." : auth.error}</p>
+          </div>
+          {auth.reactivationToken ? <ReactivationForm ticket={auth.reactivationToken} onClose={auth.clearError} /> : <button type="button" className="login-notification-ok" onClick={auth.clearError} autoFocus>OK</button>}
+        </dialog>
         {auth.session ? (
           <>
             <Notice>
@@ -904,6 +939,16 @@ function Seller({ token }: { token: string }) {
           <ErrorState error={error} retry={reload} />
         ) : (
           <>
+            {tab === "products" && (
+              <SellerCatalogActions
+                products={products}
+                token={token}
+                onProductCreated={(product) => {
+                  setProducts((current) => [...current, product]);
+                  setSuccess(`${product.name} berhasil ditambahkan.`);
+                }}
+              />
+            )}
             <div className="summary-grid">
               <div>
                 <span>Total produk</span>
@@ -1000,7 +1045,8 @@ function Seller({ token }: { token: string }) {
                                   : "Stok habis"}
                               </span>
                             </td>
-                            <td>
+                            <td data-label="Tindakan">
+                              <div className="seller-row-actions">
                               <button
                                 className="button outline small"
                                 onClick={() => {
@@ -1010,6 +1056,15 @@ function Seller({ token }: { token: string }) {
                               >
                                 Edit<span className="sr-only"> {p.name}</span>
                               </button>
+                              <SellerDeleteProductButton
+                                product={p}
+                                token={token}
+                                onDeleted={() => {
+                                  setProducts((current) => current.filter((product) => product.id !== p.id));
+                                  setSuccess(`${p.name} berhasil dihapus.`);
+                                }}
+                              />
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1056,7 +1111,7 @@ function App() {
   useEffect(() => { if (categoryRoute) { setSearch(""); setDraftSearch(""); } }, [categoryRoute]);
   const seller = auth.session?.role === "seller";
   useEffect(() => {
-    document.title = `${route === "/profil" ? "Profil Saya" : route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : "Katalog Produk"} · ZENTA`;
+    document.title = `${route === "/keranjang" ? "Keranjang" : route === "/profil" ? "Profil Saya" : route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : route.startsWith("/pesanan") ? "Pesanan" : "Katalog Produk"} · ZENTA`;
   }, [route]);
   function submitSearch(e: FormEvent) {
     e.preventDefault();
@@ -1065,6 +1120,7 @@ function App() {
   }
   const authPage = route === "/masuk" || route === "/daftar";
   return (
+    <CartProvider key={`${auth.session?.sub || "guest"}:${auth.session?.role || "guest"}`} owner={auth.session?.role === "buyer" ? auth.session.sub : undefined}>
     <div className={authPage ? "auth-page" : undefined}>
       <a
         className="skip-link"
@@ -1140,13 +1196,15 @@ function App() {
               Toko Saya
             </a>
           )}
+          {(auth.session?.role === 'buyer' || seller) && <a href="#/pesanan" className={route.startsWith('/pesanan') ? 'active' : ''}>{seller ? 'Pesanan Masuk' : 'Pesanan Saya'}</a>}
+          {auth.session?.role === "buyer" && <CartLink />}
           {auth.session && auth.session.role !== 'admin' && <a href="#/pengajuan-seller" className={route === '/pengajuan-seller' ? 'active' : ''}>Pengajuan Seller</a>}
           {auth.session?.role === 'admin' && <a href="#/admin" className={route === '/admin' ? 'active' : ''}>Administrasi</a>}
           <span>Kenali karya. Dukung usaha lokal.</span>
         </nav>
       </div>
       <main className="container main-content" id="main-content" tabIndex={-1}>
-        {auth.error && (
+        {auth.error && !authPage && (
           <div className="auth-error">
             <Notice danger>{auth.error}</Notice>
             <button
@@ -1203,8 +1261,17 @@ function App() {
           ) : (
             <Seller key={auth.session.sub} token={auth.session.token} />
           )
+        ) : route === "/keranjang" ? (
+          !auth.session ? <EmptyState title="Masuk untuk membuka keranjang" action={<a className="button" href="#/masuk">Masuk dengan Google</a>}>Gunakan akun pembeli untuk melihat keranjang milikmu.</EmptyState>
+          : auth.session.role !== "buyer" ? <EmptyState title="Keranjang untuk akun pembeli">Gunakan akun buyer untuk berbelanja.</EmptyState>
+          : <Cart key={auth.session.sub} session={auth.session} />
+        ) : route === "/pesanan" || /^\/pesanan\/[^/]+$/.test(route) ? (
+          !auth.session ? <EmptyState title="Masuk untuk melihat pesanan" action={<a className="button" href="#/masuk">Masuk dengan Google</a>}>Pesanan hanya dapat dilihat oleh pembeli dan toko yang bersangkutan.</EmptyState>
+          : auth.session.role !== 'buyer' && !seller ? <EmptyState title="Halaman pesanan untuk pembeli dan seller">Akun ini tidak memiliki pesanan.</EmptyState>
+          : route === "/pesanan" ? <OrderList key={auth.session.sub} session={auth.session} />
+          : <OrderDetail key={`${route}:${auth.session.sub}`} id={route.slice("/pesanan/".length)} session={auth.session} />
         ) : /^\/produk\/[^/]+$/.test(route) ? (
-          <Detail id={decodeProductId(route)} editLink={seller} />
+          <Detail id={decodeProductId(route)} editLink={seller} session={auth.session} />
         ) : (
           <EmptyState
             title="Halaman tidak ditemukan"
@@ -1244,6 +1311,7 @@ function App() {
         </div>
       </footer>
     </div>
+    </CartProvider>
   );
 }
 createRoot(document.getElementById("root")!).render(

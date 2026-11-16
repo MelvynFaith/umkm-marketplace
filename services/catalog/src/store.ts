@@ -1,7 +1,7 @@
 import { Pool } from '@neondatabase/serverless';
 import type {
   CatalogEnv, CatalogStore, DeleteProductResult, Product, ProductChanges, ProductFilter, ProductInput, RequestedReservationItem,
-  ReservationActionResult, ReservationItem, ReserveResult, Shop, StockReservation,
+  PartnerKeyMetadata, ReservationActionResult, ReservationItem, ReserveResult, Shop, StockReservation, StoredPartnerKey,
 } from './types.js';
 
 type Row = Record<string, unknown>;
@@ -73,6 +73,15 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
         VALUES ($1, $2, $3) ON CONFLICT (owner_user_id) DO NOTHING
         RETURNING id, name, owner_user_id AS "ownerUserId"`, [id, name, ownerUserId]))[0] || null;
     },
+    async shopByOwner(ownerUserId) {
+      return (await database.query<Shop>(`SELECT id, name, owner_user_id AS "ownerUserId"
+        FROM catalog_shops WHERE owner_user_id=$1`, [ownerUserId]))[0] || null;
+    },
+    async updateShopByOwner(ownerUserId, name) {
+      return (await database.query<Shop>(`UPDATE catalog_shops SET name=$2
+        WHERE owner_user_id=$1
+        RETURNING id, name, owner_user_id AS "ownerUserId"`, [ownerUserId, name]))[0] || null;
+    },
     async createProduct(id: string, ownerUserId: string, input: ProductInput) {
       return (await database.query<Product>(`INSERT INTO catalog_products
         (id, shop_id, category, name, price, on_hand, expiry_date, size)
@@ -99,6 +108,40 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
           WHERE id=$1 AND deleted_at IS NULL RETURNING id`, [id]);
         return deleted.length ? 'deleted' : 'forbidden';
       });
+    },
+    async findPartnerKeyByHash(hash) {
+      return (await database.query<StoredPartnerKey>(`SELECT id, key_hash AS hash, shop_id AS "shopId", scope,
+        to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "expiresAt",
+        CASE WHEN revoked_at IS NULL THEN NULL ELSE to_char(revoked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END AS "revokedAt"
+        FROM catalog_partner_keys WHERE key_hash=$1`, [hash]))[0] || null;
+    },
+    async issuePartnerKey(key) {
+      return (await database.query<PartnerKeyMetadata>(`INSERT INTO catalog_partner_keys
+        (id, key_hash, shop_id, scope, expires_at)
+        SELECT $1,$2,s.id,$4,$5 FROM catalog_shops s WHERE s.id=$3
+        RETURNING id, shop_id AS "shopId", scope,
+          to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "expiresAt"`,
+      [key.id, key.hash, key.shopId, key.scope, key.expiresAt]))[0] || null;
+    },
+    async rotatePartnerKey(id, keyId, hash, expiresAt) {
+      return database.transaction(async session => {
+        const revoked = await session.query<{ shopId: string; scope: string }>(`UPDATE catalog_partner_keys
+          SET revoked_at=now() WHERE id=$1 AND revoked_at IS NULL
+          RETURNING shop_id AS "shopId", scope`, [id]);
+        const previous = revoked[0];
+        if (!previous) return null;
+        const issued = await session.query<PartnerKeyMetadata>(`INSERT INTO catalog_partner_keys
+          (id, key_hash, shop_id, scope, expires_at) VALUES ($1,$2,$3,$4,$5)
+          RETURNING id, shop_id AS "shopId", scope,
+            to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "expiresAt"`,
+        [keyId, hash, previous.shopId, previous.scope, expiresAt]);
+        if (!issued[0]) throw new Error('Partner key rotation did not create a key');
+        return issued[0];
+      });
+    },
+    async revokePartnerKey(id) {
+      return (await database.query<{ id: string }>(`UPDATE catalog_partner_keys
+        SET revoked_at=COALESCE(revoked_at,now()) WHERE id=$1 RETURNING id`, [id])).length > 0;
     },
     async list(filter, limit, after, ownerUserId) {
       const values: unknown[] = [after];
@@ -263,6 +306,7 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
   const deletedProducts = new Set<string>();
   const reservationsById = new Map<string, StockReservation>();
   const reservationsByOrder = new Map<string, StockReservation>();
+  const partnerKeys = new Map<string, StoredPartnerKey>();
   function applyReservationStock(reservation: StockReservation, commit: boolean) {
     for (const item of reservation.items) {
       const product = products.get(item.productId);
@@ -278,6 +322,16 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
       if ([...shops.values()].some(shop => shop.ownerUserId === ownerUserId)) return null;
       const shop = { id, name, ownerUserId };
       shops.set(id, shop);
+      return { ...shop };
+    },
+    async shopByOwner(ownerUserId) {
+      const shop = [...shops.values()].find(record => record.ownerUserId === ownerUserId);
+      return shop ? { ...shop } : null;
+    },
+    async updateShopByOwner(ownerUserId, name) {
+      const shop = [...shops.values()].find(record => record.ownerUserId === ownerUserId);
+      if (!shop) return null;
+      shop.name = name;
       return { ...shop };
     },
     async createProduct(id: string, ownerUserId: string, input: ProductInput) {
@@ -296,6 +350,29 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
         reservation.status === 'ACTIVE' && reservation.items.some(item => item.productId === id))) return 'active-reservation';
       deletedProducts.add(id);
       return 'deleted';
+    },
+    async findPartnerKeyByHash(hash) {
+      const key = [...partnerKeys.values()].find(record => record.hash === hash);
+      return key ? { ...key } : null;
+    },
+    async issuePartnerKey(key) {
+      if (!shops.has(key.shopId) || [...partnerKeys.values()].some(record => record.hash === key.hash)) return null;
+      partnerKeys.set(key.id, { ...key });
+      return { id: key.id, shopId: key.shopId, scope: key.scope, expiresAt: key.expiresAt };
+    },
+    async rotatePartnerKey(id, keyId, hash, expiresAt) {
+      const previous = partnerKeys.get(id);
+      if (!previous || previous.revokedAt || [...partnerKeys.values()].some(record => record.hash === hash)) return null;
+      previous.revokedAt = iso(new Date());
+      const next = { id: keyId, hash, shopId: previous.shopId, scope: previous.scope, expiresAt, revokedAt: null };
+      partnerKeys.set(keyId, next);
+      return { id: next.id, shopId: next.shopId, scope: next.scope, expiresAt: next.expiresAt };
+    },
+    async revokePartnerKey(id) {
+      const key = partnerKeys.get(id);
+      if (!key) return false;
+      key.revokedAt ??= iso(new Date());
+      return true;
     },
     async list(filter, limit, after, ownerUserId) {
       return [...products.values()].filter(p => !deletedProducts.has(p.id) && p.id > after &&

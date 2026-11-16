@@ -5,5 +5,7 @@ JWT_AUDIENCE="umkm-api"
 JWT_PUBLIC_JWK='{"kty":"RSA","kid":"replace-with-public-key","n":"replace","e":"AQAB"}'
 CATALOG_DATABASE_URL=
 CATALOG_DIRECT_DATABASE_URL=
+# For local demo identities and a shop-d-bound partner key, run `npm run setup` at the repository root.
+# It generates a write:stock key locally; this example intentionally contains no key or hash.
 PARTNER_KEYS_JSON=[]
 ALLOWED_ORIGINS=https://studio.apollographql.com

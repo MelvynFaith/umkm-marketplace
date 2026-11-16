@@ -47,16 +47,19 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Verify isolated Order and Payment flow through Gateway
+        run: npm run demo:marketplace:local
       - run: npm run check:workers
         env:
           WRANGLER_SEND_METRICS: 'false'
       - run: npm run setup
-      - name: Verify local gateway with Auth, Catalog and Order health bindings
+      - name: Verify local gateway with Auth, Catalog, Order health and Payment bindings
         shell: bash
         env:
           WRANGLER_SEND_METRICS: 'false'
+          PAYMENT_SMOKE_MODE: 'enabled'
         run: |
-          npm run dev:session09 > /tmp/umkm-gateway-runtime.log 2>&1 &
+          npm run dev:session09 -- --payment > /tmp/umkm-gateway-runtime.log 2>&1 &
           runtime_pid=$!
           trap 'kill "$runtime_pid" 2>/dev/null || true' EXIT
           ready=0
@@ -64,7 +67,8 @@ jobs:
             if curl -fsS http://127.0.0.1:3000/health >/dev/null 2>&1 &&
                curl -fsS http://127.0.0.1:3000/auth/health >/dev/null 2>&1 &&
                curl -fsS http://127.0.0.1:3000/catalog/health >/dev/null 2>&1 &&
-               curl -fsS http://127.0.0.1:3000/orders/health >/dev/null 2>&1; then
+               curl -fsS http://127.0.0.1:3000/orders/health >/dev/null 2>&1 &&
+               curl -fsS http://127.0.0.1:3004/health >/dev/null 2>&1; then
               ready=1
               break
             fi
