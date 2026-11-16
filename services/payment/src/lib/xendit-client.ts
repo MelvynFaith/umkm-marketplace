@@ -74,7 +74,8 @@ export class RealXenditClient implements XenditClient {
 
   constructor(secretKey: string, options: RealXenditClientOptions = {}) {
     this.secretKey = secretKey;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    // Workers global fetch requires its global receiver when stored on a client.
+    this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
     this.baseUrl = options.baseUrl ?? 'https://api.xendit.co';
     this.timeoutMs = options.timeoutMs ?? 3000;
   }
