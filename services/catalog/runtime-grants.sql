@@ -1,6 +1,7 @@
 -- Least-privilege grants for the Catalog runtime role (NFR-SEC-06).
+-- Production role is created as NOLOGIN first. The Cloudflare operator activates LOGIN
+-- with a fresh secret during the coordinated CATALOG_DATABASE_URL cutover.
 -- Apply as the database owner after the migrations, once the role exists:
---   CREATE ROLE umkm_catalog_runtime LOGIN PASSWORD '<random, at least 32 bytes>' NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 --   GRANT CONNECT ON DATABASE <catalog database> TO umkm_catalog_runtime;
 -- Derived from the SQL in services/catalog/src/store.ts. tests/catalog-runtime-role.test.ts runs every store
 -- operation as this role, so a new query that needs more rights fails the test.
