@@ -15,10 +15,10 @@ Dokumen ini hanya merujuk ke panduan yang sudah ada. Jika ada perbedaan, panduan
 | Sistem | Marketplace UMKM Lokal (ZENTA), Kelompok D |
 | Penguji | Kelompok E |
 | Nama tag | `v1.0-freeze` (tag beranotasi) |
-| Commit hash tag | Tercatat pada tag dan GitHub Release; periksa dengan `git rev-parse v1.0-freeze^{commit}` |
+| Commit hash tag | `afa26f1ca860d030dce1969663882425aefdb2a6` (periksa dengan `git rev-parse v1.0-freeze^{commit}`) |
 | Branch pengujian | `freeze`, dibuat dari tag |
 | Repository | [MelvynFaith/umkm-marketplace](https://github.com/MelvynFaith/umkm-marketplace) (privat) |
-| GitHub Release | Dibuat dari tag `v1.0-freeze` dan melampirkan dokumen ini |
+| GitHub Release | [v1.0-freeze](https://github.com/MelvynFaith/umkm-marketplace/releases/tag/v1.0-freeze), dibuat dari tag; dokumen ini ada di branch `freeze` |
 
 ## 2. Siapa berbuat apa
 
