@@ -1,6 +1,6 @@
 # Katalog Event
 
-> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Kontrak mesin setiap event ada di [packages/events](../../packages/events/README.md) (JSON Schema 2020-12, diperiksa CI). Broker Cloudflare Queues dipilih pada ADR-0005; implementasi queue belum ada. Implementasi lokal: Order menerbitkan `order.created`/`order.cancelled` ke queue `order-events` dan mengonsumsi `payment-events`; Payment melakukan sebaliknya. Queue di akun Cloudflare dan deployment integrasi belum ada. Kebutuhan dasarnya (AR-02) tetap.
+> **Status:** Draf v0.3, 2026-10-30. Aturan keandalan mengikuti [ADR-0006](adr/0006-checkout-and-event-reliability.md) (Accepted). Kontrak mesin setiap event ada di [packages/events](../../packages/events/README.md) (JSON Schema 2020-12, diperiksa CI). Broker Cloudflare Queues dipilih pada ADR-0005. Order menerbitkan `order.created`/`order.cancelled` ke queue `order-events` dan mengonsumsi `payment-events`; Payment melakukan sebaliknya. Di production, queue `order-events`, `payment-events` dan DLQ tersedia dan dipakai Order sejak 12 November 2026; consumer `order-events` di Payment aktif setelah Payment dideploy. Kebutuhan dasarnya (AR-02) tetap.
 
 Event menghubungkan Order Service dan Payment Service tanpa panggilan sinkron ([ADR-0004](adr/0004-order-payment-event-driven.md)).
 
