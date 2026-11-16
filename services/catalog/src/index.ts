@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { servicePage, servicePageCsp } from '../../../packages/service-page.js';
+import { consoleRequestLog, type RequestLogger } from '../../../packages/request-log.js';
 import DataLoader from 'dataloader';
 import { createSchema, createYoga } from 'graphql-yoga';
 import { GraphQLError, Kind, parse, validate, valueFromASTUntyped, type DocumentNode, type SelectionSetNode } from 'graphql';
@@ -282,7 +283,7 @@ async function authorizeService(request: Request, env: CatalogEnv, scope: string
   return identity.role === 'service' && hasScope(identity, scope) ? null : 'FORBIDDEN';
 }
 
-export function createCatalogApp(options: { store?: CatalogStore } = {}) {
+export function createCatalogApp(options: { store?: CatalogStore; log?: RequestLogger } = {}) {
   const app = new Hono<{ Bindings: CatalogEnv; Variables: Variables }>();
   let developmentStore: CatalogStore | undefined;
   const yoga = createYoga<Context>({ schema, graphqlEndpoint: '/graphql', graphiql: false, logging: false,
@@ -296,7 +297,9 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
   app.use('*', async (c, next) => {
     const provided = c.req.header('X-Correlation-ID');
     c.set('correlationId', provided && /^[a-f\d-]{36}$/i.test(provided) ? provided : crypto.randomUUID());
+    const started = Date.now();
     await next();
+    (options.log ?? consoleRequestLog)({ service: 'catalog', correlationId: c.get('correlationId'), method: c.req.method, route: c.req.path, status: c.res.status, durationMs: Math.max(0, Date.now() - started) });
     c.header('X-Correlation-ID', c.get('correlationId'));
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Cache-Control', 'no-store');

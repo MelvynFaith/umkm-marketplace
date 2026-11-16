@@ -3,6 +3,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { servicePage, servicePageCsp } from '../../../packages/service-page.js';
+import { consoleRequestLog, type RequestLogger } from '../../../packages/request-log.js';
 import { cors } from 'hono/cors';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import * as oidc from 'openid-client';
@@ -17,6 +18,7 @@ type AuthContext = Context<{ Bindings: AuthEnv; Variables: { correlationId: stri
 export interface AuthDependencies {
   discover?: (env: AuthEnv) => Promise<oidc.Configuration>;
   database?: Database;
+  log?: RequestLogger;
 }
 const cookieName = 'umkm.oauth';
 const encoder = new TextEncoder();
@@ -100,7 +102,9 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
     c.header('X-Correlation-ID', id);
     c.header('Cache-Control', 'no-store');
     c.header('Cross-Origin-Opener-Policy', 'same-origin');
+    const started = Date.now();
     await next();
+    (dependencies.log ?? consoleRequestLog)({ service: 'auth', correlationId: id, method: c.req.method, route: c.req.path, status: c.res.status, durationMs: Math.max(0, Date.now() - started) });
   });
   app.onError((_error, c) => fail(c, 500, 'INTERNAL_ERROR', 'Kesalahan internal'));
   app.notFound(c => fail(c, 404, 'NOT_FOUND', 'Route tidak ditemukan'));
