@@ -156,6 +156,8 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
     setCookie(c, cookieName, pending, cookieOptions(c.env));
     return c.redirect(oidc.buildAuthorizationUrl(config, {
       redirect_uri: redirect.href, scope: 'openid email profile', state, nonce,
+      // Always show the Google account chooser so a different account can sign in after logout.
+      prompt: 'select_account',
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256',
     }).href);
   });
