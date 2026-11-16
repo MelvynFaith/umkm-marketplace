@@ -6,7 +6,7 @@ export function combineOpenApi(sources, gatewayUrl) {
     openapi: '3.0.3',
     info: {
       title: 'Marketplace UMKM - Auth, Order dan Payment', version: '1.0.0',
-      description: 'Kontrak REST gabungan. Ketersediaan kontrak tidak membuktikan layanan sudah aktif. Pembayaran memerlukan deployment Payment dan konfigurasi Midtrans Sandbox.',
+      description: 'Kontrak REST gabungan. Ketersediaan kontrak tidak membuktikan layanan sudah aktif. Pembayaran memerlukan deployment Payment dan konfigurasi Xendit Test Mode.',
     },
     servers: gatewayUrl ? [{ url: gatewayUrl, description: 'API Gateway' }] : sources[0].spec.servers,
     tags: [], paths: {}, components: {},
