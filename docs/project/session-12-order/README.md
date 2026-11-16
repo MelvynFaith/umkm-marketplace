@@ -59,6 +59,16 @@ Kelompok E mendaftar/login dengan akun Google mereka sendiri dan menguji alur au
 
 Belum ada shop/product ID khusus Kelompok E yang tercatat; `Toko Uji Order` di atas tetap merupakan fixture regresi Order milik seller lain, bukan fixture seller Kelompok E.
 
+Pemeriksaan read-only Neon production pada 2026-11-16 menemukan data demo bersama berikut. Data ini dapat dipakai untuk menelusuri katalog; stok dan kepemilikan bukan khusus Kelompok E. Jangan jalankan skenario yang mengubah stok tanpa koordinasi dan reset yang disepakati.
+
+| Shop ID | Product ID | Kategori | Stok saat diperiksa | Catatan |
+|---|---|---|---|---|
+| `shop-d` | `demo-food-01` | FOOD | `onHand=11`, `reserved=0` | Seed demo bersama |
+| `shop-other` | `demo-clothing-01` | CLOTHING | `onHand=9`, `reserved=0` | Seed demo bersama |
+| `36f93971-fd98-429d-83c5-dbc53d064495` | `dcd68d7b-f6de-480f-920f-ddec7eb64e44` | FOOD | `onHand=10`, `reserved=0` | Toko uji Order; bukan milik seller Kelompok E |
+
+Shop/product ID khusus Kelompok E belum dibuat. Toko khusus dan skenario seller memerlukan akun seller uji yang sudah berstatus seller; data production tidak diubah saat pemeriksaan.
+
 | Fixture yang disarankan | Data awal | Kegunaan |
 |---|---|---|
 | Toko `Kelompok E - Catalog Test Shop` | Dibuat oleh seller uji terverifikasi; catat shop ID setelah berhasil | Batas ownership untuk seller dan order |
