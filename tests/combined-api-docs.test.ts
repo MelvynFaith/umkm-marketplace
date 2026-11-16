@@ -41,7 +41,7 @@ test('merged operations preserve source authentication, including public webhook
       }
     }
   }
-  assert.deepEqual(spec.paths['/webhooks/midtrans'].post.security, []);
+  assert.deepEqual(spec.paths['/webhooks/xendit'].post.security, [{ Payment_xenditCallbackToken: [] }]);
 });
 
 test('direct local docs retain each service endpoint and do not mutate source contracts', () => {

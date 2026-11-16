@@ -32,10 +32,10 @@ try {
   await check('Order business routes remain protected', '/orders', 401, ['NFR-SEC-02']);
   const paymentMode = process.env.PAYMENT_SMOKE_MODE || 'stopped';
   assert.ok(['enabled', 'stopped', 'unbound'].includes(paymentMode), 'Invalid PAYMENT_SMOKE_MODE');
-  await check(paymentMode === 'enabled' ? 'Payment handler rejects missing server key' : 'Payment unavailable without runtime',
-    '/webhooks/midtrans', paymentMode === 'stopped' ? 502 : 503, ['NFR-API-02'],
+  await check(paymentMode === 'enabled' ? 'Payment handler rejects missing callback token configuration' : 'Payment unavailable without runtime',
+    '/webhooks/xendit', paymentMode === 'stopped' ? 502 : 503, ['NFR-API-02'],
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },
-    paymentMode === 'enabled' ? 'MIDTRANS_NOT_CONFIGURED' : paymentMode === 'stopped' ? 'UPSTREAM_UNAVAILABLE' : 'SERVICE_NOT_CONFIGURED');
+    paymentMode === 'enabled' ? 'XENDIT_NOT_CONFIGURED' : paymentMode === 'stopped' ? 'UPSTREAM_UNAVAILABLE' : 'SERVICE_NOT_CONFIGURED');
   phase = 'Katalog publik';
   const catalog = await check('Public catalog through binding', '/graphql', 200, ['GW9-03', 'FR-CAT-04'], query('{ products(first: 2) { nodes { id name } } }'));
   assert.ok(Array.isArray(catalog.data?.products?.nodes));

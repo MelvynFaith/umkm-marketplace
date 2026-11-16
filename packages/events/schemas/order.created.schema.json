@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://umkm-marketplace.local/events/order.created.schema.json",
   "title": "order.created v1",
-  "description": "Published by Order after the order, its price snapshot and this outbox row commit in one transaction. Payment creates the Midtrans transaction from it (FR-PAY-01).",
+  "description": "Published by Order after the order, its price snapshot and this outbox row commit in one transaction. Payment creates the Xendit invoice from it (FR-PAY-01).",
   "type": "object",
   "allOf": [{ "$ref": "envelope.schema.json" }],
   "properties": {

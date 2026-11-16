@@ -51,7 +51,7 @@ test.beforeEach(async ({ page }) => {
     const open = window.open.bind(window);
     (window as any).opened = [];
     window.open = (url?: string | URL, ...rest: any[]) => {
-      if (/^https:\/\/(checkout(-staging)?\.xendit\.co|app(\.sandbox)?\.midtrans\.com)\//.test(String(url))) { (window as any).opened.push(String(url)); return null; }
+      if (/^https:\/\/(checkout(-staging)?\.xendit\.co)\//.test(String(url))) { (window as any).opened.push(String(url)); return null; }
       return open(url, ...rest);
     };
   });
@@ -253,7 +253,7 @@ test("buyer refreshes a paid order, confirms delivery, and loses payment actions
   await page.getByRole("button", { name: "Beli sekarang" }).click();
   await expect(page.getByRole("heading", { name: "Detail Pesanan" })).toBeVisible();
   const id = new URL(page.url()).hash.split("/").at(-1)!;
-  // Simulates a confirmed provider event; this is not a real Midtrans transaction.
+  // Simulates a confirmed provider event; this is not a real Xendit transaction.
   await pg.query("UPDATE order_orders SET status = 'PAID', paid_at = now() WHERE id = $1", [id]);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".order-meta .order-status")).toHaveText("Dibayar");

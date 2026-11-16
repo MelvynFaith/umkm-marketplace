@@ -131,8 +131,8 @@ test('Order owns idempotency validation, ownership and transitions; gateway does
   }
 });
 
-test('Payment lookup preserves orderId and Midtrans webhook bytes without requiring user JWT or forwarding credentials', async () => {
-  const notification = '{ "order_id":"order-1", "signature_key":"synthetic-signature" }';
+test('Payment lookup preserves orderId and Xendit webhook bytes without requiring user JWT or forwarding credentials', async () => {
+  const notification = '{ "order_id":"order-1", "signature_key":"synthetic-body-marker" }';
   let calls = 0;
   const h = harness({ PAYMENT: { fetch: async request => {
     calls++;
@@ -143,18 +143,18 @@ test('Payment lookup preserves orderId and Midtrans webhook bytes without requir
       assert.ok(request.headers.get('Authorization'));
       return Response.json({ error: { code: 'NOT_FOUND' } }, { status: 404 });
     }
-    assert.equal(url.pathname, '/webhooks/midtrans');
+    assert.equal(url.pathname, '/webhooks/xendit');
     assert.equal(await request.text(), notification);
     for (const header of ['authorization', 'cookie', 'x-api-key', 'x-user-id']) assert.equal(request.headers.get(header), null);
-    return Response.json({ error: { code: 'INVALID_SIGNATURE' } }, { status: 403 });
+    return Response.json({ error: { code: 'INVALID_CALLBACK_TOKEN' } }, { status: 403 });
   } } });
   assert.equal((await h.request('/payments?orderId=order-1', { headers: { Authorization: `Bearer ${await buyer()}` } })).status, 404);
-  const response = await h.request('/webhooks/midtrans', { method: 'POST', headers: {
+  const response = await h.request('/webhooks/xendit', { method: 'POST', headers: {
     Authorization: 'Bearer unrelated-invalid-user-token', 'Content-Type': 'application/json', Cookie: 'private=1', 'X-API-Key': 'secret-key', 'X-User-ID': 'admin',
   }, body: notification });
-  assert.equal(response.status, 403); assert.equal((await response.json() as any).error.code, 'INVALID_SIGNATURE');
+  assert.equal(response.status, 403); assert.equal((await response.json() as any).error.code, 'INVALID_CALLBACK_TOKEN');
   assert.equal(calls, 2);
-  assert.ok(!JSON.stringify(h.logs).includes('synthetic-signature'));
+  assert.ok(!JSON.stringify(h.logs).includes('synthetic-body-marker'));
 });
 
 test('Order health mapping, CORS checkout and method allowlists work without publishing internal APIs', async () => {
@@ -193,7 +193,7 @@ test('[GW9-02 NFR-API-02] prepared Order/Payment routes fail closed without bind
   const h = harness();
   for (const [path, method] of [
     ['/orders', 'POST'], ['/orders/order-1/ship', 'POST'], ['/orders/order-1/complete', 'POST'],
-    ['/payments?orderId=order-1', 'GET'], ['/webhooks/midtrans', 'POST'],
+    ['/payments?orderId=order-1', 'GET'], ['/webhooks/xendit', 'POST'],
   ]) {
     const jwt = path.endsWith('/ship') ? await seller() : await buyer();
     const response = await h.request(path, { method, headers: { Authorization: `Bearer ${jwt}` } });

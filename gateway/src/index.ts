@@ -63,7 +63,6 @@ function routeFor(path: string): Route | undefined {
       methods: action ? ['POST'] : ['GET'], roles: action ? { POST: action === 'ship' ? ['seller'] : ['buyer'] } : { GET: ['buyer', 'seller'] } };
   }
   if (path === '/payments') return { name: path, service: 'PAYMENT', path, methods: ['GET'], roles: { GET: ['buyer'] } };
-  if (path === '/webhooks/midtrans') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
   if (path === '/webhooks/xendit') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
   if (/^\/partner\/products\/[A-Za-z0-9_-]{1,100}\/stock$/.test(path)) {
     return { name: '/partner/products/:id/stock', service: 'CATALOG', path, methods: ['PATCH'], partner: true };

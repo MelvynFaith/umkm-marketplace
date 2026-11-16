@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 import { handleOrderCreated, handleOrderCancelled } from '../services/payment/src/consumers/order-events.js';
-import { MockMidtransClient } from '../services/payment/src/lib/midtrans-client.js';
+import { MockXenditClient } from '../services/payment/src/lib/xendit-client.js';
 import { runProviderWorker } from '../services/payment/src/jobs/provider-worker.js';
 import { buildPaymentEvent } from '../services/payment/src/lib/outbox.js';
 
@@ -69,11 +69,11 @@ beforeEach(async () => {
   );
 });
 
-test('runProviderWorker marks payment READY on Midtrans success', async () => {
+test('runProviderWorker marks payment READY on Xendit success', async () => {
   const createEvent = await readFixture('order.created.json');
   await handleOrderCreated(pglite, createEvent);
 
-  const mock = new MockMidtransClient('success');
+  const mock = new MockXenditClient('success');
   const stats = await runProviderWorker(pglite, mock);
 
   assert.equal(stats.processed, 1);
@@ -84,8 +84,8 @@ test('runProviderWorker marks payment READY on Midtrans success', async () => {
   const paymentRes = await pglite.query('SELECT status, payment_url, provider_ref FROM payment WHERE order_id = $1', [createEvent.data.orderId]);
   const payment = paymentRes.rows[0] as any;
   assert.equal(payment.status, 'READY');
-  assert.match(payment.payment_url, /^https:\/\/mock\.midtrans/);
-  assert.match(payment.provider_ref, /^mock-token-/);
+  assert.match(payment.payment_url, /^https:\/\/mock\.xendit\.co/);
+  assert.match(payment.provider_ref, /^mock-inv-/);
 
   const jobsRes = await pglite.query('SELECT status FROM provider_jobs');
   assert.equal((jobsRes.rows[0] as any).status, 'COMPLETED');
@@ -95,7 +95,7 @@ test('runProviderWorker schedules retry on transient error', async () => {
   const createEvent = await readFixture('order.created.json');
   await handleOrderCreated(pglite, createEvent);
 
-  const mock = new MockMidtransClient('transient-error');
+  const mock = new MockXenditClient('transient-error');
   const stats = await runProviderWorker(pglite, mock);
 
   assert.equal(stats.processed, 1);
@@ -120,7 +120,7 @@ test('runProviderWorker expires a stale payment without calling the provider', a
     [event.data.orderId]
   );
 
-  const mock = new MockMidtransClient('success');
+  const mock = new MockXenditClient('success');
   const stats = await runProviderWorker(pglite, mock);
   assert.equal(mock.calls.length, 0);
   assert.equal(stats.expired, 1);
@@ -132,7 +132,7 @@ test('runProviderWorker marks payment FAILED + writes payment.failed outbox on p
   const createEvent = await readFixture('order.created.json');
   await handleOrderCreated(pglite, createEvent);
 
-  const mock = new MockMidtransClient('permanent-error');
+  const mock = new MockXenditClient('permanent-error');
   const stats = await runProviderWorker(pglite, mock);
 
   assert.equal(stats.processed, 1);
@@ -168,11 +168,11 @@ test('runProviderWorker skips job when payment already CANCELLED', async () => {
   // Simulate race condition where job is manually reset to PENDING
   await pglite.query("UPDATE provider_jobs SET status = 'PENDING', next_retry_at = NOW()");
 
-  const mock = new MockMidtransClient('success');
+  const mock = new MockXenditClient('success');
   const stats = await runProviderWorker(pglite, mock);
 
-  // MockMidtransClient must NOT be called because payment is CANCELLED
-  assert.equal(mock.calls.length, 0, 'MidtransClient must not be called for non-PENDING payment');
+  // MockXenditClient must NOT be called because payment is CANCELLED
+  assert.equal(mock.calls.length, 0, 'XenditClient must not be called for non-PENDING payment');
   assert.equal(stats.failedPermanently, 1);
 
   const jobsRes = await pglite.query('SELECT status, last_error FROM provider_jobs');
@@ -185,7 +185,7 @@ test('runProviderWorker is idempotent — second run skips COMPLETED jobs', asyn
   const createEvent = await readFixture('order.created.json');
   await handleOrderCreated(pglite, createEvent);
 
-  const mock = new MockMidtransClient('success');
+  const mock = new MockXenditClient('success');
   const stats1 = await runProviderWorker(pglite, mock);
   assert.equal(stats1.processed, 1);
   assert.equal(stats1.succeeded, 1);
@@ -201,7 +201,7 @@ test('runProviderWorker retries until attempts >= 5 then FAILED', async () => {
   const createEvent = await readFixture('order.created.json');
   await handleOrderCreated(pglite, createEvent);
 
-  const mock = new MockMidtransClient('transient-error');
+  const mock = new MockXenditClient('transient-error');
 
   // Loop 5x with transient errors, resetting next_retry_at to NOW() on each cycle
   for (let i = 0; i < 5; i++) {

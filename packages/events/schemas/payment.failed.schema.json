@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://umkm-marketplace.local/events/payment.failed.schema.json",
   "title": "payment.failed v1",
-  "description": "Published by Payment when Midtrans denies, cancels or fails the transaction. Order transitions PENDING_PAYMENT to CANCELLED (FR-PAY-04).",
+  "description": "Published by Payment when the provider fails or denies the payment or the order is cancelled before payment. Order transitions PENDING_PAYMENT to CANCELLED (FR-PAY-04).",
   "type": "object",
   "allOf": [{ "$ref": "envelope.schema.json" }],
   "properties": {

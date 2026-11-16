@@ -1,9 +1,8 @@
 import { withTransaction, type Queryable } from '../lib/db.js';
-import type { MidtransClient } from '../lib/midtrans-client.js';
 import type { XenditClient } from '../lib/xendit-client.js';
 import { buildPaymentEvent, writeOutboxEvent } from '../lib/outbox.js';
 
-export type ProviderClient = MidtransClient | XenditClient;
+export type ProviderClient = XenditClient;
 
 export interface ProviderWorkerResult {
   processed: number;
@@ -75,6 +74,15 @@ async function claimPendingJobs(db: any): Promise<ProviderJobRow[]> {
   }
 }
 
+function correlationOf(payload: ProviderJobRow['payload']): string | undefined {
+  try {
+    const value = (typeof payload === 'string' ? JSON.parse(payload) : payload) as { correlationId?: unknown } | null;
+    return typeof value?.correlationId === 'string' ? value.correlationId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function runProviderWorker(
   db: any,
   providerClient: ProviderClient
@@ -90,6 +98,8 @@ export async function runProviderWorker(
 
   for (const job of jobs) {
     stats.processed++;
+    // Events caused by this job keep the correlation ID of the order.created event that created it.
+    const correlationId = correlationOf(job.payload);
 
     const paymentRes = await db.query(
       'SELECT id, order_id, buyer_id, amount, currency, status, expires_at, provider_ref FROM payment WHERE id = $1',
@@ -98,17 +108,11 @@ export async function runProviderWorker(
     const payment = paymentRes.rows[0] as PaymentRow | undefined;
 
     if (job.job_type === 'EXPIRE_INVOICE') {
-      if (!payment || !('expireInvoice' in providerClient)) {
+      if (!payment) {
         await db.query(
-          "UPDATE provider_jobs SET status = 'FAILED', last_error = 'XENDIT_CLIENT_REQUIRED', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
+          "UPDATE provider_jobs SET status = 'FAILED', last_error = 'PAYMENT_NOT_FOUND', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
           [job.id]
         );
-        if (payment) {
-          await db.query(
-            'UPDATE payment SET requires_reconciliation = TRUE, updated_at = NOW() WHERE id = $1',
-            [payment.id]
-          );
-        }
         stats.failedPermanently++;
         continue;
       }
@@ -213,7 +217,7 @@ export async function runProviderWorker(
           [job.id]
         );
         if (update.rows.length === 1) {
-          await writeOutboxEvent(tx, buildPaymentEvent(payment, 'payment.expired'));
+          await writeOutboxEvent(tx, buildPaymentEvent({ ...payment, correlation_id: correlationId }, 'payment.expired'));
           return true;
         }
         return false;
@@ -231,31 +235,21 @@ export async function runProviderWorker(
       providerRef?: string;
     };
 
-    if ('createInvoice' in providerClient) {
-      const invResult = await providerClient.createInvoice({
-        orderId: payment.order_id,
-        retry: Number(job.attempts) > 0,
-        amount: Number(payment.amount),
-        expiresAt,
-        buyerId: payment.buyer_id,
-      });
-      if (invResult.ok) {
-        providerResult = {
-          ok: true,
-          redirectUrl: invResult.invoiceUrl,
-          providerRef: invResult.providerRef,
-        };
-      } else {
-        providerResult = invResult;
-      }
+    const invResult = await providerClient.createInvoice({
+      orderId: payment.order_id,
+      retry: Number(job.attempts) > 0,
+      amount: Number(payment.amount),
+      expiresAt,
+      buyerId: payment.buyer_id,
+    });
+    if (invResult.ok) {
+      providerResult = {
+        ok: true,
+        redirectUrl: invResult.invoiceUrl,
+        providerRef: invResult.providerRef,
+      };
     } else {
-      const snapResult = await providerClient.createSnapTransaction({
-        orderId: payment.order_id,
-        amount: Number(payment.amount),
-        expiresAt,
-        buyerId: payment.buyer_id,
-      });
-      providerResult = snapResult;
+      providerResult = invResult;
     }
 
     if (providerResult.ok) {
@@ -296,6 +290,12 @@ export async function runProviderWorker(
       continue;
     }
 
+    // Emit only a stable code, never provider response bodies or credentials.
+    const code = /^(?:XENDIT|INVOICE|ORDER)_[A-Z0-9_]+$/.test(providerResult.error ?? '')
+      ? providerResult.error : 'PROVIDER_ERROR';
+    console.error(JSON.stringify({ event: 'payment.provider.failed', requestId: correlationId ?? crypto.randomUUID(),
+      providerJobId: job.id, paymentId: payment.id, code }));
+
     if (providerResult.permanent) {
       const failed = await withTransaction(db, async (tx: Queryable) => {
         const updateRes = await tx.query(
@@ -316,7 +316,7 @@ export async function runProviderWorker(
         );
         await writeOutboxEvent(
           tx,
-          buildPaymentEvent(payment, 'payment.failed', 'FAILED')
+          buildPaymentEvent({ ...payment, correlation_id: correlationId }, 'payment.failed', 'FAILED')
         );
         return true;
       });
@@ -358,7 +358,7 @@ export async function runProviderWorker(
         );
         await writeOutboxEvent(
           tx,
-          buildPaymentEvent(payment, 'payment.failed', 'FAILED')
+          buildPaymentEvent({ ...payment, correlation_id: correlationId }, 'payment.failed', 'FAILED')
         );
         return 'failed' as const;
       }

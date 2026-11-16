@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://umkm-marketplace.local/events/payment.succeeded.schema.json",
   "title": "payment.succeeded v1",
-  "description": "Published by Payment after Midtrans confirms the transaction succeeded. Order uses it to transition PENDING_PAYMENT to PAID (FR-PAY-04).",
+  "description": "Published by Payment after Xendit confirms the invoice is paid. Order uses it to transition PENDING_PAYMENT to PAID (FR-PAY-04).",
   "type": "object",
   "allOf": [{ "$ref": "envelope.schema.json" }],
   "properties": {

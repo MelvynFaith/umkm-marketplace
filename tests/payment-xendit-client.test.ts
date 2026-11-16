@@ -139,3 +139,61 @@ test('Xendit rate limits are retriable and do not expose provider response bodie
   assert.equal(result.ok, false);
   if (!result.ok) { assert.equal(result.permanent, false); assert.equal(result.error, 'XENDIT_HTTP_429'); }
 });
+
+
+test('Xendit recovery keeps safe HTTP failure status and never creates an invoice after failed lookup', async () => {
+  const methods: string[] = [];
+  const client = new RealXenditClient('unit-key', { fetchImpl: (async (_input, init) => {
+    methods.push(init?.method ?? 'GET');
+    return new Response('private-provider-body', { status: 403 });
+  }) as typeof fetch });
+  const result = await client.createInvoice({ orderId: 'order-retry', buyerId: 'buyer', amount: 10000,
+    expiresAt: new Date(Date.now() + 60000), retry: true });
+  assert.deepEqual(result, { ok: false, permanent: false, error: 'INVOICE_RECOVERY_HTTP_403', statusCode: 403 });
+  assert.deepEqual(methods, ['GET']);
+});
+
+for (const [name, expected] of [['TimeoutError', 'INVOICE_RECOVERY_TIMEOUT'], ['AbortError', 'INVOICE_RECOVERY_TIMEOUT'],
+  ['TypeError', 'INVOICE_RECOVERY_NETWORK_ERROR'], ['SyntaxError', 'INVOICE_RECOVERY_INVALID_JSON']]) {
+  test('Xendit recovery distinguishes ' + name + ' without exposing exception details', async () => {
+    const client = new RealXenditClient('unit-key', { fetchImpl: (async () => {
+      const error = new Error('private-connection-details'); error.name = name; throw error;
+    }) as typeof fetch });
+    const result = await client.createInvoice({ orderId: 'order-retry', buyerId: 'buyer', amount: 10000,
+      expiresAt: new Date(Date.now() + 60000), retry: true });
+    assert.deepEqual(result, { ok: false, permanent: false, error: expected });
+  });
+}
+
+test('Xendit recovery creates only after an authoritative empty lookup', async () => {
+  const methods: string[] = [];
+  const client = new RealXenditClient('unit-key', { fetchImpl: (async (_input, init) => {
+    methods.push(init?.method ?? 'GET');
+    return methods.length === 1 ? Response.json([]) : Response.json({ id: 'new-invoice', invoice_url: 'https://checkout-staging.xendit.co/web/new-invoice' });
+  }) as typeof fetch });
+  const result = await client.createInvoice({ orderId: 'order-retry', buyerId: 'buyer', amount: 10000,
+    expiresAt: new Date(Date.now() + 60000), retry: true });
+  assert.equal(result.ok, true); assert.deepEqual(methods, ['GET', 'POST']);
+});
+
+
+test('default Xendit fetch keeps the global receiver required by Workers across all provider operations', async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async function(this: unknown, input, init) {
+    assert.equal(this, globalThis, 'Workers global fetch rejects a client instance as its receiver');
+    calls++;
+    const url = String(input);
+    if (url.includes('?external_id=')) return Response.json([]);
+    if (url.endsWith('/expire!')) return Response.json({});
+    return Response.json({ id: 'invoice', external_id: 'order', amount: 10000, currency: 'IDR', status: 'PENDING', invoice_url: 'https://checkout-staging.xendit.co/web/invoice' });
+  }) as typeof fetch;
+  try {
+    const client = new RealXenditClient('unit-key');
+    assert.equal((await client.createInvoice({ orderId: 'order', buyerId: 'buyer', amount: 10000,
+      expiresAt: new Date(Date.now() + 60000), retry: true })).ok, true);
+    assert.equal((await client.getInvoiceStatus('invoice')).ok, true);
+    assert.equal((await client.expireInvoice('invoice')).ok, true);
+    assert.equal(calls, 4);
+  } finally { globalThis.fetch = original; }
+});

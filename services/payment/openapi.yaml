@@ -8,7 +8,6 @@ info:
     Order dan Payment berkomunikasi melalui Queue, bukan panggilan sinkron.
     URL pembayaran hanya tersedia untuk buyer pemilik order.
     Callback memerlukan x-callback-token dan konfirmasi status/jumlah ke API Xendit.
-    Endpoint Midtrans dipertahankan untuk kompatibilitas pengujian lama; deployment baru memakai Xendit.
   contact:
     name: Benaya Nathanael Yeroham
 servers:
@@ -18,7 +17,7 @@ tags:
   - name: Payments
     description: Pembacaan status dan URL pembayaran milik buyer
   - name: Webhooks
-    description: Callback Xendit dan endpoint legacy Midtrans, tanpa JWT
+    description: Callback Xendit, tanpa JWT
 paths:
   /payments:
     get:
@@ -235,154 +234,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
               example: { error: { code: STATUS_CHECK_FAILED, message: Status invoice belum dapat dikonfirmasi, correlationId: 22222222-2222-4222-8222-222222222222 } }
-  /webhooks/midtrans:
-    post:
-      deprecated: true
-      operationId: receiveMidtransWebhook
-      tags: [Webhooks]
-      summary: Menerima notifikasi transaksi dari Midtrans
-      description: |
-        FR-PAY-03. Endpoint ini dipanggil Midtrans, bukan pengguna, sehingga tidak memakai JWT.
-        Autentikasi berasal dari `signature_key`:
-
-        `SHA512(order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY)`
-
-        Setelah signature valid, service mengonfirmasi status ke Midtrans Status API
-        (`GET /v2/{order_id}/status`) dan memakai status dari respons itu sebagai sumber kebenaran,
-        bukan `transaction_status` di body. Deduplikasi memakai `transaction_id` + status hasil
-        konfirmasi di tabel `webhook_events`.
-
-        Semua perubahan (dedupe, status payment, outbox) terjadi dalam satu transaksi SQL.
-        `2xx` hanya dikembalikan setelah COMMIT. Jika payment belum ada atau status belum bisa
-        dikonfirmasi, service menjawab `503` agar Midtrans mengirim ulang notifikasi.
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/CorrelationIdHeader'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MidtransNotification'
-            examples:
-              settlement:
-                summary: Kartu berhasil di-capture/settle
-                value:
-                  order_id: 11111111-1111-4111-8111-111111111111
-                  transaction_id: midtrans-txn-0001
-                  transaction_status: settlement
-                  status_code: '200'
-                  gross_amount: '25000.00'
-                  signature_key: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-                  fraud_status: accept
-                  payment_type: credit_card
-                  transaction_time: '2026-11-05 18:00:00'
-                  currency: IDR
-              expire:
-                summary: Transaksi kedaluwarsa
-                value:
-                  order_id: 11111111-1111-4111-8111-111111111111
-                  transaction_id: midtrans-txn-0001
-                  transaction_status: expire
-                  status_code: '407'
-                  gross_amount: '25000.00'
-                  signature_key: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-      responses:
-        '200':
-          description: |
-            Notifikasi diterima dan transaksi sudah COMMIT. Notifikasi duplikat juga dijawab `200`
-            dengan `duplicate: true` supaya Midtrans berhenti mengirim ulang.
-          headers:
-            X-Correlation-ID:
-              $ref: '#/components/headers/CorrelationId'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookAck'
-              examples:
-                applied:
-                  summary: Status payment berubah menjadi SUCCEEDED
-                  value:
-                    status: OK
-                    orderId: 11111111-1111-4111-8111-111111111111
-                    paymentStatus: SUCCEEDED
-                    duplicate: false
-                duplicate:
-                  summary: Notifikasi yang sama sudah pernah diproses
-                  value:
-                    status: OK
-                    orderId: 11111111-1111-4111-8111-111111111111
-                    paymentStatus: UNCHANGED
-                    duplicate: true
-                reconciliation:
-                  summary: Settlement datang setelah pembayaran CANCELLED
-                  value:
-                    status: OK
-                    orderId: 11111111-1111-4111-8111-111111111111
-                    paymentStatus: CANCELLED
-                    duplicate: false
-                    requiresReconciliation: true
-        '400':
-          description: Body bukan JSON valid atau field wajib tidak lengkap
-          headers:
-            X-Correlation-ID:
-              $ref: '#/components/headers/CorrelationId'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                invalidJson:
-                  value:
-                    error:
-                      code: INVALID_JSON
-                      message: Body harus berupa JSON valid
-                      correlationId: 22222222-2222-4222-8222-222222222222
-                invalidPayload:
-                  value:
-                    error:
-                      code: INVALID_PAYLOAD
-                      message: Field gross_amount wajib diisi
-                      correlationId: 22222222-2222-4222-8222-222222222222
-        '401':
-          description: Signature notifikasi tidak cocok dengan server key
-          headers:
-            X-Correlation-ID:
-              $ref: '#/components/headers/CorrelationId'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              example:
-                error:
-                  code: INVALID_SIGNATURE
-                  message: Signature notifikasi tidak valid
-                  correlationId: 22222222-2222-4222-8222-222222222222
-        '503':
-          description: |
-            Notifikasi belum bisa diproses dan harus dikirim ulang. Penyebabnya salah satu dari
-            `MIDTRANS_NOT_CONFIGURED`, `STATUS_CHECK_FAILED`, `SERVICE_UNAVAILABLE`, atau
-            `PAYMENT_NOT_FOUND` (payment belum dibuat oleh consumer `order.created`).
-          headers:
-            X-Correlation-ID:
-              $ref: '#/components/headers/CorrelationId'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                paymentNotFound:
-                  value:
-                    error:
-                      code: PAYMENT_NOT_FOUND
-                      message: Pembayaran belum tersedia, notifikasi akan diproses ulang
-                      correlationId: 22222222-2222-4222-8222-222222222222
-                statusCheckFailed:
-                  value:
-                    error:
-                      code: STATUS_CHECK_FAILED
-                      message: Gagal mengonfirmasi status ke Midtrans
-                      correlationId: 22222222-2222-4222-8222-222222222222
 components:
   securitySchemes:
     xenditCallbackToken:
@@ -465,60 +316,6 @@ components:
         correlationId:
           type: string
           format: uuid
-    MidtransNotification:
-      type: object
-      description: |
-        Payload notifikasi Midtrans. Enam field wajib di bawah ini harus ada dan berupa string
-        tidak kosong; field lain dari Midtrans diabaikan.
-      required:
-        - order_id
-        - status_code
-        - gross_amount
-        - signature_key
-        - transaction_id
-        - transaction_status
-      additionalProperties: true
-      properties:
-        order_id:
-          type: string
-          description: UUID order yang dikirim Payment saat membuat transaksi Snap
-          example: 11111111-1111-4111-8111-111111111111
-        status_code:
-          type: string
-          description: Status code transaksi Midtrans, bagian dari perhitungan signature
-          example: '200'
-        gross_amount:
-          type: string
-          description: Nominal sebagai string apa adanya dari Midtrans, bagian dari signature
-          example: '25000.00'
-        signature_key:
-          type: string
-          description: SHA512(order_id + status_code + gross_amount + serverKey), hex 128 karakter
-          pattern: '^[0-9a-fA-F]{128}$'
-        transaction_id:
-          type: string
-          description: ID transaksi Midtrans; dipakai bersama status sebagai kunci deduplikasi
-          example: midtrans-txn-0001
-        transaction_status:
-          type: string
-          description: |
-            Status menurut notifikasi. Nilai ini tidak dipercaya; service memakai hasil
-            konfirmasi Status API. Nilai yang dikenal: capture, settlement, pending, deny,
-            cancel, expire, failure, refund, partial_refund, authorize.
-          example: settlement
-        fraud_status:
-          type: string
-          description: Status antifraud Midtrans, misalnya accept atau challenge
-          example: accept
-        payment_type:
-          type: string
-          example: credit_card
-        transaction_time:
-          type: string
-          example: '2026-11-05 18:00:00'
-        currency:
-          type: string
-          example: IDR
     WebhookAck:
       type: object
       required: [status, orderId, paymentStatus, duplicate]

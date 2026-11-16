@@ -14,7 +14,7 @@ Usulan pembatasan agar empat anggota dapat menyelesaikan satu alur utuh terlebih
 - Dua kategori awal: makanan dengan `expiryDate`, pakaian dengan `size`. Ini usulan jawaban Q-06, belum daftar kategori final.
 - Harga dan total memakai IDR integer rupiah; total dihitung dari snapshot harga Catalog. Klien hanya mengirim produk dan kuantitas.
 - Login memakai satu provider yang disepakati Q-04. Role admin/seller dan akun uji boleh diprovisi operator; role tidak dipilih lewat request login.
-- Midtrans hanya Sandbox; satu transaksi pembayaran per order pada tahap awal. Retry pembuatan harus merujuk identitas transaksi yang sama.
+- Xendit hanya Test Mode; satu transaksi pembayaran per order pada tahap awal. Retry pembuatan harus merujuk identitas transaksi yang sama.
 - Keranjang persisten (`FR-ORD-01`, Should), notifikasi (`FR-NOT-01`, Could), HATEOAS (`FR-ORD-07`, Could), serta demo mTLS (`NFR-SEC-09`, Could) dikerjakan setelah alur utama stabil. Prioritas di SRS tidak diubah.
 - Logistik, refund otomatis, dan aplikasi mobile native di luar lingkup. Frontend web masuk lingkup (FR-UI-01 sampai 06) sebagai klien API yang sama; frontend tidak mengubah kontrak API.
 
