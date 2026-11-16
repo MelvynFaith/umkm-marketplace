@@ -105,7 +105,7 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
   for (const action of ['approve','reject']) app.post(`/admin/reactivation-requests/:requestId/${action}`,
     handler(['admin'], action === 'reject' ? ['reason'] : [], (a,user,c,input) => {
       const id = c.req.param('requestId'); if (!id || !uuid.test(id)) throw bad();
-      return a.reviewReactivation(user,id,action === 'approve',input.reason || null);
+      return a.reviewReactivation(user,id,action === 'approve',input.reason || null,c.get('correlationId'));
     }));
   app.get('/auth/me', handler(['buyer', 'seller', 'admin'], null, (a, user) => a.profile(user), false, 'read:catalog'));
   app.get('/admin/users', handler(['admin'], null, (a, user, c) => {
@@ -150,14 +150,14 @@ export function mountOnboarding(app: Hono<AuthBindings>, database?: Database) {
   for (const action of ['approve', 'reject']) app.post(`/admin/seller-applications/:applicationId/${action}`,
     handler(['admin'], action === 'reject' ? ['reason'] : [], (a, user, c, input) => {
       const id = c.req.param('applicationId'); if (!id || !uuid.test(id)) throw bad();
-      return a.decide(user, id, action === 'approve', input.reason || null);
+      return a.decide(user, id, action === 'approve', input.reason || null, c.get('correlationId'));
     }));
   app.post('/admin/users/:userId/suspend', handler(['admin'], [], (a, user, c) => {
     const id = c.req.param('userId'); if (!id || [...id].length > 200) throw bad();
-    return a.suspend(user, id);
+    return a.suspend(user, id, c.get('correlationId'));
   }));
   app.post('/admin/users/:userId/reactivate', handler(['admin'], [], (a, user, c) => {
     const id = c.req.param('userId'); if (!id || [...id].length > 200) throw bad();
-    return a.reactivate(user, id);
+    return a.reactivate(user, id, c.get('correlationId'));
   }));
 }
