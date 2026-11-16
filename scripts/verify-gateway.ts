@@ -6,7 +6,7 @@ import { getIntrospectionQuery } from 'graphql';
 // no Google login is automated, and no mutations or partner writes are issued.
 const base = process.env.GATEWAY_TEST_URL || 'http://127.0.0.1:3000';
 const checks: { name: string; requirements: string[]; status: number }[] = [];
-async function check(name: string, path: string, expected: number, requirements: string[], init?: RequestInit) {
+async function check(name: string, path: string, expected: number, requirements: string[], init?: RequestInit, expectedCode?: string) {
   const response = await fetch(base + path, { ...init, redirect: 'manual', signal: AbortSignal.timeout(15000) });
   assert.equal(response.status, expected, `${name}: HTTP ${response.status}, diharapkan ${expected}${response.status === 429 ? '; tunggu Retry-After sebelum mengulang' : ''}`);
   const correlationId = response.headers.get('X-Correlation-ID') || '';
@@ -16,7 +16,7 @@ async function check(name: string, path: string, expected: number, requirements:
   const body = await response.json() as any;
   if (expected >= 400) {
     assert.equal(body.error?.correlationId, correlationId);
-    assert.equal(body.error?.code, ({ 401: 'UNAUTHENTICATED', 404: 'NOT_FOUND', 405: 'METHOD_NOT_ALLOWED', 503: 'SERVICE_NOT_CONFIGURED' } as Record<number, string>)[expected]);
+    assert.equal(body.error?.code, expectedCode ?? ({ 401: 'UNAUTHENTICATED', 404: 'NOT_FOUND', 405: 'METHOD_NOT_ALLOWED', 502: 'UPSTREAM_UNAVAILABLE', 503: 'SERVICE_NOT_CONFIGURED' } as Record<number, string>)[expected]);
   }
   checks.push({ name, requirements: [...requirements, 'GW9-10', 'GW9-12'], status: response.status });
   console.log(`PASS ${name} (HTTP ${response.status})`);
@@ -30,7 +30,12 @@ try {
     assert.equal((await check(`${service} health`, path, 200, ['GW9-11', 'NFR-OBS-01'])).service, service);
   }
   await check('Order business routes remain protected', '/orders', 401, ['NFR-SEC-02']);
-  await check('Payment remains unconfigured', '/webhooks/midtrans', 503, ['NFR-API-02'], { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const paymentMode = process.env.PAYMENT_SMOKE_MODE || 'stopped';
+  assert.ok(['enabled', 'stopped', 'unbound'].includes(paymentMode), 'Invalid PAYMENT_SMOKE_MODE');
+  await check(paymentMode === 'enabled' ? 'Payment handler rejects missing server key' : 'Payment unavailable without runtime',
+    '/webhooks/midtrans', paymentMode === 'stopped' ? 502 : 503, ['NFR-API-02'],
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },
+    paymentMode === 'enabled' ? 'MIDTRANS_NOT_CONFIGURED' : paymentMode === 'stopped' ? 'UPSTREAM_UNAVAILABLE' : 'SERVICE_NOT_CONFIGURED');
   phase = 'Katalog publik';
   const catalog = await check('Public catalog through binding', '/graphql', 200, ['GW9-03', 'FR-CAT-04'], query('{ products(first: 2) { nodes { id name } } }'));
   assert.ok(Array.isArray(catalog.data?.products?.nodes));

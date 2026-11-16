@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 type DemoRow = Record<string, unknown> & { name: string; shop_name: string };
 
-test('fictional demo branding migration is repeatable and preserves inventory, ownership and user-edited names', async () => {
+test('FR-CAT-03, NFR-REL-04: fictional demo branding migration is repeatable and preserves inventory, ownership and user-edited names', async () => {
   const db = new PGlite();
   try {
     await db.exec(await readFile('services/catalog/migrations/001_catalog.sql', 'utf8'));
@@ -27,7 +27,7 @@ test('fictional demo branding migration is repeatable and preserves inventory, o
 });
 
 
-test('demo assortment provides ten products per category and preserves existing inventory on replay', async () => {
+test('FR-CAT-03, NFR-REL-04: demo assortment provides ten products per category and preserves existing inventory on replay', async () => {
   const db = new PGlite();
   try {
     for (const file of ['001_catalog.sql', '002_demo_brand_names.sql', '003_demo_catalog_assortment.sql']) {

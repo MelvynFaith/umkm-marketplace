@@ -14,9 +14,18 @@
 | [Implementasi sesi 08](project/sesi-08-implementation.md) | Cara menjalankan Auth/Catalog lokal, pemetaan requirement, dan batas tahap keamanan awal |
 | [Implementasi sesi 09](project/sesi-09-implementation.md) | Gateway, cara menjalankan frontend melalui gateway, hasil uji lokal dan batas deployment |
 | [Postman sesi 08](../postman/README.md) | Koleksi Auth/Catalog, environment contoh, dan pengujian demo otomatis tanpa input token |
+| [Permohonan aktivasi akun](reactivation-flow.md) | Alur pengguna/admin, endpoint, migrasi dan persiapan rilis Auth |
+| [Status Auth + Gateway](project/auth-gateway-handoff.md) | Status implementasi, verifikasi dan ketergantungan integrasi sampai sesi 11 |
+| [Serah-terima Auth + Gateway sesi 12](project/session-12-auth-gateway/README.md) | Panduan akses, Postman baca-saja, template akun privat dan prasyarat integrasi |
+| [Serah-terima Order sesi 12](project/session-12-order/README.md) | Endpoint, aturan, kode error, data uji, skenario dan reset data Order untuk Kelompok E |
+| [Kesiapan code freeze sesi 12](project/session-12-readiness.md) | Hasil pemeriksaan 13–14 November, satu pintu paket akses dan checklist yang masih terbuka |
+| [Kelengkapan frontend](project/frontend-completion.md) | Keranjang, checkout, pagination dan batas pengujian pembayaran simulasi |
+| [Demo Order–Payment lokal](project/order-payment-local-flow.md) | Checkout, event dua arah, webhook simulasi dan batas kesiapan production |
+| [Rencana uji online Order dan Payment](project/order-payment-online-plan.md) | Syarat kontrak Payment Xendit, skenario dari checkout sampai `COMPLETED`, dan hasil tinjauan awal branch Payment |
 | [Rencana kolaborasi](project/collaboration-plan.md) | Paket kerja, penanggung jawab/reviewer, dan milestone integrasi |
 | [Pemeriksaan sebelum publik](project/publication-checklist.md) | Langkah wajib sebelum repository dibuat public |
 | [report/](report/outline.md) | Kerangka laporan gabungan format jurnal |
+| [Desain individual Order](design/order-service.md) | Dokumen desain UAS untuk Order Service: protokol, keamanan dan trade-off |
 | [testing-kelompok-c/](testing-kelompok-c/README.md) | Peran kami sebagai penguji sistem Kelompok C; sistem kami diuji Kelompok E |
 | [assets/](assets/) | Gambar dan dokumen asli (PDF, diagram) |
 

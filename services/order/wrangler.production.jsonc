@@ -1,0 +1,26 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "umkm-order",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "APP_ENV": "production", "JWT_AUDIENCE": "umkm-api" },
+  "services": [
+    { "binding": "AUTH", "service": "umkm-auth" },
+    { "binding": "CATALOG", "service": "umkm-catalog" }
+  ],
+  "queues": {
+    "producers": [{ "queue": "order-events", "binding": "ORDER_EVENTS" }],
+    "consumers": [{
+      "queue": "payment-events",
+      "max_batch_size": 10,
+      "max_batch_timeout": 5,
+      "max_retries": 5,
+      "retry_delay": 30,
+      "dead_letter_queue": "payment-events-dlq"
+    }]
+  },
+  "triggers": { "crons": ["* * * * *"] }
+}

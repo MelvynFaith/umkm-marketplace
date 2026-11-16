@@ -23,15 +23,19 @@ Untuk gateway sesi 09 gunakan `npm run dev:session09` lalu `npm run dev:frontend
 
 ## Halaman dan data
 
-- `#/`: katalog publik, pencarian nama produk/toko, kategori, urutan harga, dan muat lebih banyak.
+- `#/`: katalog publik, pencarian nama produk/toko, kategori, urutan harga, dan pagination sepuluh produk per halaman.
+- `#/keranjang`: keranjang buyer yang tersimpan per akun pada browser yang sama; ubah/hapus jumlah dan checkout per toko.
 - `#/produk/{id}`: detail produk publik dengan atribut kategori.
 - `#/masuk`: login Google melalui popup.
 - `#/profil`: profil pribadi dari `GET /auth/me`, berisi nama, email Google, peran dan ID pengguna; seller juga melihat toko dari produk miliknya. Menu akun menyediakan Profil Saya, navigasi sesuai peran, dan Keluar. Profil dibaca dari Auth dengan JWT, tidak disimpan di browser.
 - `#/seller`: ringkasan dan produk seller; form edit nama, harga, stok fisik, serta kedaluwarsa/ukuran sesuai kategori.
+- Detail produk untuk buyer: jumlah dan tombol **Beli sekarang** (`POST /orders` lewat gateway). `Idempotency-Key` dipertahankan saat retry aman (Catalog tidak tersedia, request masih diproses, koneksi putus), sehingga klik ganda tidak membuat dua order.
+- `#/pesanan`: buyer melihat **Pesanan Saya**, seller melihat **Pesanan Masuk** tokonya (`GET /orders`, muat lebih banyak dengan cursor).
+- `#/pesanan/{id}`: detail, item dan total. Tombol mengikuti `_links` dari Order: **Bayar sekarang** membuka URL Snap dari `GET /payments?orderId=`, **Batalkan pesanan** (dengan konfirmasi), **Tandai sudah dikirim** untuk seller, dan **Pesanan sudah diterima** untuk buyer.
 
 Semua produk, toko, harga, dan stok berasal dari GraphQL. Pencarian dan urutan harga dilakukan di browser setelah seluruh halaman katalog dimuat secara berurutan; sesuai skala katalog tugas saat ini. Untuk katalog besar, perlu pencarian dan sorting pada API. Tidak ada produk fiktif sebagai pengganti respons API gagal.
 
-API saat ini mendukung FOOD dan CLOTHING. Field deskripsi, foto asli, upload foto, CRUD lengkap, kerajinan, keranjang, checkout, serta pembayaran belum tersedia. Gambar pada frontend merupakan ilustrasi; detail tidak mengarang atribut yang tidak dikembalikan API.
+API saat ini mendukung FOOD dan CLOTHING. Field deskripsi, foto asli, upload foto dan kerajinan belum tersedia. Checkout mendukung beli langsung atau beberapa produk dari satu toko melalui keranjang. Order dan Payment dipanggil lewat `VITE_GATEWAY_URL` (atau `VITE_AUTH_URL` dalam mode gateway). Gambar pada frontend merupakan ilustrasi; detail tidak mengarang atribut yang tidak dikembalikan API. Lihat [kelengkapan frontend dan batas verifikasi pembayaran](../docs/project/frontend-completion.md).
 
 ## Login dan otorisasi
 

@@ -12,17 +12,31 @@ Pengguna mengonfirmasi secara manual login Google online, edit harga/stok, akses
 
 Auth memakai database `umkm_auth` dengan role runtime terbatas; ID kedua seller lama dipertahankan. Lokal dan online masih memakai database yang sama, sehingga status penangguhan tetap berlaku setelah deployment. Aktivasi kembali melalui admin mempertahankan role dan ID; JWT lama tidak dicabut seketika. Frontend, Swagger dan Apollo dibahas sebagai klien gateway. Handler reservasi, Order/Payment, queue, benchmark dan pengujian independen Kelompok E belum tersedia. Scope reservasi untuk client Order sudah didukung, tetapi bukan bukti handler reservasi tersedia. Usulan pembagian owner mengikuti dokumen kelompok dan tidak dinyatakan sudah disetujui seluruh anggota.
 
+Pembaruan 15 November 2026 menegaskan enam skenario edge Catalog sebagai usulan untuk test plan independen, bukan hasil uji Kelompok E. PR #72 menyiapkan produk `Toko Uji Order` untuk regresi Order, bukan sebagai produk toko seller Kelompok E. Kelompok E mendaftar/login dengan akun Google mereka dan menguji Auth sendiri; panduan Catalog menjelaskan pembuatan toko/produk setelah role seller aktif. Shop/product ID khusus penguji belum tercatat. Payment dan binding online belum siap; Xendit Test Mode dipilih pada 15 November; kode integrasi terbaru dan bukti alur pembayaran belum tersedia di main. Pada bagian Auth, Catalog dan gateway, uraian bukti lain tetap sesuai tanggal masing-masing. PDF dikompilasi ulang pada 16 November dan sudah memuat perubahan sumber ini.
+
+Pembaruan 16 November 2026 mencatat bahwa ADR-0009 sudah diterima kelompok pada 14 November. PDF dikompilasi ulang dengan Tectonic 0.17.0 (21 halaman) dan kini juga memuat perubahan sumber PR #76.
+
+## Pembaruan 14 November 2026
+
+Laporan memuat rilis Swagger gabungan Auth/Order/Payment, 13 contoh sintetis Auth, frontend yang sudah dipublikasikan, introspection Catalog/Apollo dan inventaris empat Queue. Bagian keterbatasan diperbarui agar tidak lagi menyebut direktori pengguna serta UI administrasi API key sebagai fitur yang belum tersedia. Bukti 257 tes backend dan tiga tes browser dokumentasi dicatat terpisah dari hasil CI serta bukti historis.
+
+Keputusan provider diperbarui 15 November: Xendit Test Mode menggantikan rencana Midtrans/BayarLab. Operator melaporkan autentikasi HTTP 200 dan invoice uji Rp10.000 berstatus PENDING, bukan keberhasilan pembayaran/webhook. Kode terbaru dari Benaya belum dipush saat konfirmasi; kode Payment pada main masih memakai Midtrans. Tidak ada klaim migrasi, deployment Xendit atau checkout pembayaran online selesai. Pembuatan akun dan fixture oleh Kelompok E menunggu jadwal pengujiannya. PDF tetap draf sampai bukti integrasi serta kontribusi penguji tersedia.
+
+Pada malam yang sama, Tabel bukti Order ditambah hasil online dengan akun Google asli: koleksi Postman Order (22 request, 51 assertion), rebutan stok terakhir tiga putaran tanpa oversell, dan expiry order oleh Cron dengan stok kembali. Butir keterbatasan Order dan ringkasan diperbarui. Uji ini dijalankan pengembang, bukan pengujian independen. PDF dikompilasi ulang dengan Tectonic 0.17.0 (20 halaman).
+
 ## Pembagian Isi
 
 | Bagian | Kontributor | Status |
 |---|---|---|
 | Abstrak, pendahuluan, tinjauan pustaka | D dan E | Draf awal oleh D; perlu peninjauan bersama |
 | 4. Metode pengembangan | D | Gateway sesi 09, diagram, tabel tanggung jawab dan risiko SPOF |
-| 5. Metode pengujian | E | Struktur pengisian; belum ada test plan independen |
+| 5. Metode pengujian | E | Struktur pengisian dan usulan edge case Catalog; perlu dilengkapi/disetujui Kelompok E, belum menjadi test plan independen |
 | 6.1 Hasil implementasi | D | Memuat bukti pengembang dan keterbatasannya |
 | 6.2 Deployment backend | D | Gateway, penutupan ingress backend dan bukti otomatis/manual sesi 09 |
-| 6.3 Hasil pengujian | E | Belum ada hasil independen |
-| 6.4 Pembahasan bersama dan kesimpulan | D dan E | Menunggu temuan dan retest independen |
+| 6.3 Order Service | D (Efraim Melvyn) | Alur checkout, siklus status, keandalan, keamanan, deployment 12 November dan bukti pengembang Order |
+| 6.4 Pembaruan kesiapan 14 November | D (Bambang) | Dokumentasi, frontend, Queue dan keputusan provider yang masih terbuka |
+| 6.5 Hasil pengujian | E | Belum ada hasil independen |
+| 6.6 Pembahasan bersama dan kesimpulan | D dan E | Menunggu temuan dan retest independen |
 
 ## Kompilasi
 

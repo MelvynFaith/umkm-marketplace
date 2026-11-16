@@ -1,0 +1,480 @@
+{
+  "info": {
+    "_postman_id": "71d9a09b-2647-4e51-91d1-1b4964ddf67a",
+    "name": "Marketplace UMKM - Catalog Lifecycle",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Catalog CRUD, admin partner-key lifecycle, and internal reservation replay/commit/release scenarios. Uses generated local demo identities and data."
+  },
+  "auth": { "type": "noauth" },
+  "item": [
+    {
+      "name": "07 Catalog Mutations and Reservations",
+      "description": "Run in order after the Sesi 08 collection. Uses a newly generated seller identity, shop, product, order IDs, and partner key.",
+      "item": [
+        {
+          "name": "Seller creates a shop",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{lifecycle_seller_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation { createShop(input:{name:\\\"Postman Shop\\\"}) { id name } }\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Shop creation succeeds',()=>{pm.response.to.have.status(200);const data=pm.response.json();pm.expect(data.errors).to.be.undefined;pm.expect(data.data.createShop.name).to.equal('Postman Shop');pm.environment.set('lifecycle_shop_id',data.data.createShop.id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller cannot create a second shop",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{lifecycle_seller_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation { createShop(input:{name:\\\"Second Shop\\\"}) { id name } }\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('One shop per seller',()=>{const data=pm.response.json();pm.expect(data.errors?.[0]?.extensions?.code).to.equal('CONFLICT');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller creates a product",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{lifecycle_seller_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation { createProduct(input:{shopId:\\\"{{lifecycle_shop_id}}\\\",category:FOOD,name:\\\"Postman Product\\\",price:1000,onHand:3,expiryDate:\\\"2028-01-01\\\"}) { id name onHand shop { id } } }\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product creation succeeds',()=>{const data=pm.response.json();pm.expect(data.errors).to.be.undefined;pm.expect(data.data.createProduct.shop.id).to.equal(pm.environment.get('lifecycle_shop_id'));pm.expect(data.data.createProduct.onHand).to.equal(3);pm.environment.set('lifecycle_product_id',data.data.createProduct.id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin issues a shop-bound partner key",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation { issuePartnerKey(input:{shopId:\\\"{{lifecycle_shop_id}}\\\",scope:\\\"write:stock\\\",expiresAt:\\\"{{partner_key_expires_at}}\\\"}) { id key shopId scope expiresAt } }\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin key is issued for the new shop',()=>{const data=pm.response.json();pm.expect(data.errors).to.be.undefined;pm.expect(data.data.issuePartnerKey.shopId).to.equal(pm.environment.get('lifecycle_shop_id'));pm.expect(data.data.issuePartnerKey.scope).to.equal('write:stock');pm.environment.set('lifecycle_partner_key_id',data.data.issuePartnerKey.id);pm.environment.set('lifecycle_partner_key',data.data.issuePartnerKey.key);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Partner updates own product stock",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{lifecycle_partner_key}}" }
+            ],
+            "url": "{{catalog_base_url}}/partner/products/{{lifecycle_product_id}}/stock",
+            "body": { "mode": "raw", "raw": "{\"onHand\":3}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Partner may update stock only in its shop',()=>{pm.response.to.have.status(200);const data=pm.response.json();pm.expect(data.id).to.equal(pm.environment.get('lifecycle_product_id'));pm.expect(data.available).to.equal(data.onHand-data.reserved);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin rotates partner key",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation { rotatePartnerKey(id:\\\"{{lifecycle_partner_key_id}}\\\",expiresAt:\\\"{{partner_key_expires_at}}\\\") { id key shopId scope } }\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rotation issues a replacement key',()=>{const data=pm.response.json();pm.expect(data.errors).to.be.undefined;pm.expect(data.data.rotatePartnerKey.id).not.to.equal(pm.environment.get('lifecycle_partner_key_id'));pm.environment.set('lifecycle_old_partner_key',pm.environment.get('lifecycle_partner_key'));pm.environment.set('lifecycle_partner_key_id',data.data.rotatePartnerKey.id);pm.environment.set('lifecycle_partner_key',data.data.rotatePartnerKey.key);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rotated key invalidates the old key",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{lifecycle_old_partner_key}}" }
+            ],
+            "url": "{{catalog_base_url}}/partner/products/{{lifecycle_product_id}}/stock",
+            "body": { "mode": "raw", "raw": "{\"onHand\":3}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Old key is rejected immediately',()=>{pm.response.to.have.status(401);pm.expect(pm.response.json().error.code).to.equal('UNAUTHENTICATED');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Issue reservation service token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "url": "{{auth_base_url}}/auth/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "client_credentials", "type": "text" },
+                { "key": "client_id", "value": "{{service_client_id}}", "type": "text" },
+                { "key": "client_secret", "value": "{{service_client_secret}}", "type": "text" },
+                { "key": "scope", "value": "reserve:stock commit:stock release:stock", "type": "text" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Service token has all reservation scopes',()=>{pm.response.to.have.status(200);const data=pm.response.json();pm.expect(data.scope).to.equal('reserve:stock commit:stock release:stock');pm.environment.set('reservation_service_token',data.access_token);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalog reserves stock atomically",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{reservation_service_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/internal/reservations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{release_order_id}}\",\"items\":[{\"productId\":\"{{lifecycle_product_id}}\",\"quantity\":1}]}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('New reservation holds stock and returns its deadline',()=>{pm.expect([200,201]).to.include(pm.response.code);const data=pm.response.json();pm.expect(data.status).to.equal('ACTIVE');pm.expect(data.items[0].unitPrice).to.equal(1000);pm.expect(Date.parse(data.commitDeadline)).to.be.greaterThan(Date.parse(data.expiresAt));pm.environment.set('release_reservation_id',data.reservationId);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same order replays its reservation",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{reservation_service_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/internal/reservations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{release_order_id}}\",\"items\":[{\"productId\":\"{{lifecycle_product_id}}\",\"quantity\":1}]}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Replay returns the existing reservation without a second hold',()=>{pm.response.to.have.status(200);pm.expect(pm.response.json().reservationId).to.equal(pm.environment.get('release_reservation_id'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Changed items conflict for the same order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{reservation_service_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/internal/reservations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{release_order_id}}\",\"items\":[{\"productId\":\"{{lifecycle_product_id}}\",\"quantity\":2}]}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotency mismatch returns 409',()=>{pm.response.to.have.status(409);pm.expect(pm.response.json().error.code).to.equal('RESERVATION_CONFLICT');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order releases its reservation",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{reservation_service_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/internal/reservations/{{release_reservation_id}}/release",
+            "body": { "mode": "raw", "raw": "{\"orderId\":\"{{release_order_id}}\"}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Release frees the held stock',()=>{pm.response.to.have.status(200);pm.expect(pm.response.json().status).to.equal('RELEASED');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Commit cannot win after release",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{reservation_service_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/internal/reservations/{{release_reservation_id}}/commit",
+            "body": { "mode": "raw", "raw": "{\"orderId\":\"{{release_order_id}}\"}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Commit/release are mutually exclusive',()=>{pm.response.to.have.status(409);pm.expect(pm.response.json().error.code).to.equal('RESERVATION_RELEASED');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalog reserves stock for a second order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{reservation_service_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/internal/reservations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{commit_order_id}}\",\"items\":[{\"productId\":\"{{lifecycle_product_id}}\",\"quantity\":1}]}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Second order receives an active reservation',()=>{pm.expect([200,201]).to.include(pm.response.code);const data=pm.response.json();pm.expect(data.status).to.equal('ACTIVE');pm.environment.set('commit_reservation_id',data.reservationId);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment commits the reservation",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{reservation_service_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/internal/reservations/{{commit_reservation_id}}/commit",
+            "body": { "mode": "raw", "raw": "{\"orderId\":\"{{commit_order_id}}\"}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Commit decrements physical and reserved stock',()=>{pm.response.to.have.status(200);pm.expect(pm.response.json().status).to.equal('COMMITTED');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin revokes the rotated partner key",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation { revokePartnerKey(id:\\\"{{lifecycle_partner_key_id}}\\\") }\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin revocation succeeds',()=>{const data=pm.response.json();pm.expect(data.errors).to.be.undefined;pm.expect(data.data.revokePartnerKey).to.equal(true);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoked partner key is rejected",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{lifecycle_partner_key}}" }
+            ],
+            "url": "{{catalog_base_url}}/partner/products/{{lifecycle_product_id}}/stock",
+            "body": { "mode": "raw", "raw": "{\"onHand\":2}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Revoked key is rejected immediately',()=>{pm.response.to.have.status(401);pm.expect(pm.response.json().error.code).to.equal('UNAUTHENTICATED');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller deletes the product after reservations end",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{lifecycle_seller_token}}" }
+            ],
+            "url": "{{catalog_base_url}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation { deleteProduct(id:\\\"{{lifecycle_product_id}}\\\") }\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product soft delete succeeds after reservation completion',()=>{const data=pm.response.json();pm.expect(data.errors).to.be.undefined;pm.expect(data.data.deleteProduct).to.equal(true);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

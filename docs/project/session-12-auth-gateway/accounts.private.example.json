@@ -1,0 +1,62 @@
+{
+  "description": "TEMPLATE ONLY. Copy to .local/session12-accounts.private.json. Kelompok E uses its own Google accounts; Auth creates buyers at first login, admin approves seller applications, and verified sellers create Catalog fixtures. Blank slots are not evidence that tester accounts or fixtures exist. Never add passwords, tokens or API keys.",
+  "accounts": [
+    {
+      "slot": "buyer_a",
+      "googleEmail": "",
+      "userId": "",
+      "role": "buyer",
+      "initialStatus": "ACTIVE",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false
+    },
+    {
+      "slot": "buyer_b",
+      "googleEmail": "",
+      "userId": "",
+      "role": "buyer",
+      "initialStatus": "ACTIVE",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false
+    },
+    {
+      "slot": "seller_active",
+      "googleEmail": "",
+      "userId": "",
+      "role": "seller",
+      "initialStatus": "ACTIVE",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false
+    },
+    {
+      "slot": "seller_suspended",
+      "googleEmail": "",
+      "userId": "",
+      "role": "seller",
+      "initialStatus": "SUSPENDED",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false,
+      "optional": true
+    },
+    {
+      "slot": "admin_tester",
+      "googleEmail": "",
+      "userId": "",
+      "role": "admin",
+      "initialStatus": "ACTIVE",
+      "shopId": "",
+      "productIds": [],
+      "lastDecisionAt": "",
+      "handoffConfirmed": false,
+      "optional": true
+    }
+  ]
+}

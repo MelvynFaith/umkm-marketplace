@@ -2,12 +2,13 @@ import { before, beforeEach, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { exportJWK, generateKeyPair } from 'jose';
+import { EncryptJWT, exportJWK, generateKeyPair } from 'jose';
 import { createAccounts, type Database } from '../services/auth/src/accounts.js';
 import { createAuthApp } from '../services/auth/src/index.js';
 import type { AuthEnv } from '../services/auth/src/types.js';
 import { issueToken } from '../packages/security/src/index.js';
 import { createGatewayApp, type GatewayEnv } from '../gateway/src/index.js';
+import { reactivationTicket } from '../services/auth/src/reactivation-ticket.js';
 
 const pg = new PGlite();
 const database: Database = {
@@ -17,6 +18,7 @@ const database: Database = {
 let env: AuthEnv;
 before(async () => {
   await pg.exec(await readFile(new URL('../services/auth/migrations/001_users_and_seller_applications.sql', import.meta.url), 'utf8'));
+  await pg.exec(await readFile(new URL('../services/auth/migrations/002_reactivation_requests.sql', import.meta.url), 'utf8'));
   const pair = await generateKeyPair('RS256', { extractable: true });
   env = { APP_ENV: 'test', JWT_ISSUER: 'https://auth.test', JWT_AUDIENCE: 'umkm-api',
     JWT_PRIVATE_JWK: JSON.stringify({ ...await exportJWK(pair.privateKey), kid: 'accounts-test' }),
@@ -37,6 +39,176 @@ async function request(path: string, method = 'GET', data?: object, id = 'buyer'
   return app.request(path, { method, headers: { Authorization: `Bearer ${await token(id, role)}`, 'Content-Type': 'application/json' }, ...(data ? { body: JSON.stringify(data) } : {}) }, env);
 }
 const submit = () => request('/seller-applications', 'POST', { shopName: 'Kopi Lokal', shopDescription: 'Kopi dari petani lokal' });
+
+test('Reactivation requires a purpose-bound Google capability, remains suspended and deduplicates pending requests', async () => {
+  await store().suspend('admin', 'buyer');
+  const ticket = await reactivationTicket('buyer', env);
+  const ticketKey = new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(env.SESSION_SECRET)));
+  const expired = await new EncryptJWT({purpose:'reactivation'}).setProtectedHeader({alg:'dir',enc:'A256GCM'}).setSubject('buyer').setJti(crypto.randomUUID()).setIssuedAt(Math.floor(Date.now()/1000)-700).setExpirationTime(Math.floor(Date.now()/1000)-100).setIssuer(env.JWT_ISSUER).setAudience('zenta-reactivation').encrypt(ticketKey);
+  for (const invalid of [expired, 'forged', await token('buyer', 'buyer'), await reactivationTicket('buyer', {...env, JWT_ISSUER:'https://other.test'})]) {
+    assert.equal((await request('/auth/reactivation-requests','POST',{ticket:invalid,reason:'Mohon tinjau akun'})).status,401);
+  }
+  const first = await request('/auth/reactivation-requests','POST',{ticket,reason:'Mohon tinjau akun'});
+  assert.equal(first.status,200); const saved = await first.json() as any;
+  const replay = await request('/auth/reactivation-requests','POST',{ticket:await reactivationTicket('buyer',env),reason:'Pengajuan ulang'});
+  assert.deepEqual(await replay.json(),saved);
+  assert.equal((await pg.query<any>("SELECT status FROM auth_users WHERE id='buyer'")).rows[0].status,'SUSPENDED');
+  assert.equal((await pg.query<any>('SELECT * FROM auth_reactivation_requests')).rows.length,1);
+  assert.equal((await request('/auth/reactivation-requests','POST',{ticket,reason:' ',userId:'other'})).status,400);
+  assert.equal((await request('/auth/reactivation-requests','POST',{ticket:await reactivationTicket('other',env),reason:'Aktif'})).status,409);
+});
+
+test('Reactivation approval requires active database admin and restores the same seller identity', async () => {
+  const user = 'demo:seller-d'; await store().suspend('admin',user);
+  const submitted = await request('/auth/reactivation-requests','POST',{ticket:await reactivationTicket(user,env),reason:'Uji pemulihan seller'});
+  const {id} = await submitted.json() as any;
+  const path = `/admin/reactivation-requests/${id}/approve`;
+  assert.equal((await request(path,'POST',{},'buyer','buyer')).status,403);
+  assert.equal((await request(path,'POST',{},'buyer','admin')).status,403);
+  const list = await request('/admin/reactivation-requests','GET',undefined,'admin','admin');
+  assert.equal((await list.json() as any).items[0].userId,user);
+  await store().suspend('admin2','admin');
+  assert.equal((await request(path,'POST',{},'admin','admin')).status,403);
+  assert.equal((await request(path,'POST',{},'admin2','admin')).status,200);
+  const restored = (await pg.query<any>('SELECT id,role,status FROM auth_users WHERE id=$1',[user])).rows[0];
+  assert.deepEqual(restored,{id:user,role:'seller',status:'ACTIVE'});
+  assert.equal((await request(path,'POST',{},'admin2','admin')).status,409);
+});
+
+test('Reactivation rejection records a required reason, enforces cooldown and direct activation resolves the queue', async () => {
+  await store().suspend('admin','buyer');
+  const ticket=await reactivationTicket('buyer',env);
+  const {id}=await (await request('/auth/reactivation-requests','POST',{ticket,reason:'Mohon ditinjau'})).json() as any;
+  const path=`/admin/reactivation-requests/${id}/reject`;
+  assert.equal((await request(path,'POST',{reason:' '},'admin','admin')).status,400);
+  assert.equal((await request(path,'POST',{reason:'Informasi belum lengkap'},'admin','admin')).status,200);
+  assert.equal((await request('/auth/reactivation-requests','POST',{ticket:await reactivationTicket('buyer',env),reason:'Ulang'})).status,409);
+  await pg.exec("UPDATE auth_reactivation_requests SET reviewed_at=now()-interval '25 hours'");
+  assert.equal((await request('/auth/reactivation-requests','POST',{ticket,reason:'Replay tiket lama'})).status,409);
+  assert.equal((await request('/auth/reactivation-requests','POST',{ticket:await reactivationTicket('buyer',env),reason:'Sudah dilengkapi'})).status,200);
+  await store().reactivate('admin','buyer');
+  assert.equal((await store().reactivations('admin')).items.length,0);
+  assert.equal((await request('/admin/reactivation-requests?cursor=invalid','GET',undefined,'admin','admin')).status,400);
+});
+
+test('Gateway exposes appeal submission without an access token but protects the admin queue', async () => {
+  await store().suspend('admin','buyer');
+  const auth=createAuthApp({database});
+  const gateway=createGatewayApp({consume:async()=>({allowed:true,retryAfter:10}),log:()=>{}});
+  const bindings:GatewayEnv={APP_ENV:'test',AUTH:{fetch:async r=>auth.fetch(r,env)},CATALOG:{fetch:async()=>new Response(null,{status:404})},RATE_LIMITER:{} as DurableObjectNamespace,JWT_ISSUER:env.JWT_ISSUER,JWT_AUDIENCE:env.JWT_AUDIENCE};
+  const response=await gateway.request('/auth/reactivation-requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:await reactivationTicket('buyer',env),reason:'Melalui gateway'})},bindings);
+  assert.equal(response.status,200);
+  assert.equal((await gateway.request('/admin/reactivation-requests',{},bindings)).status,401);
+});
+
+test('Concurrent reactivation submissions create one pending request without replacing the reason', async () => {
+  await store().suspend('admin', 'buyer');
+  const tickets = await Promise.all([reactivationTicket('buyer', env), reactivationTicket('buyer', env)]);
+  const responses = await Promise.all(tickets.map(ticket => request('/auth/reactivation-requests', 'POST', { ticket, reason: 'Tinjau kembali' })));
+  assert.deepEqual(responses.map(response => response.status), [200, 200]);
+  const results = await Promise.all(responses.map(response => response.json())) as Array<{ id: string }>;
+  assert.equal(results[0].id, results[1].id);
+  assert.equal((await pg.query('SELECT id FROM auth_reactivation_requests')).rows.length, 1);
+});
+
+test('Reactivation approval rolls back account activation if recording the decision fails', async () => {
+  await store().suspend('admin', 'buyer');
+  const { id } = await (await request('/auth/reactivation-requests', 'POST', {
+    ticket: await reactivationTicket('buyer', env), reason: 'Tinjau kembali',
+  })).json() as { id: string };
+  const failing: Database = { ...database, transaction: work => database.transaction(tx => work({
+    query: (sql, values) => {
+      if (sql.startsWith('UPDATE auth_reactivation_requests')) throw new Error('private database failure');
+      return tx.query(sql, values);
+    },
+  })) };
+  const failed = await request(`/admin/reactivation-requests/${id}/approve`, 'POST', {}, 'admin', 'admin', failing);
+  assert.equal(failed.status, 503);
+  assert.doesNotMatch(await failed.text(), /private database/);
+  assert.equal((await pg.query<{ status: string }>('SELECT status FROM auth_users WHERE id=$1', ['buyer'])).rows[0].status, 'SUSPENDED');
+  assert.equal((await pg.query<{ status: string }>('SELECT status FROM auth_reactivation_requests WHERE id=$1', [id])).rows[0].status, 'PENDING');
+  assert.equal((await request(`/admin/reactivation-requests/${id}/approve`, 'POST', {}, 'admin', 'admin')).status, 200);
+});
+
+test('Pending reactivation queue paginates without exposing Google identities or losing requests', async () => {
+  for (let i = 0; i < 22; i++) {
+    const id = `queued-${i}`;
+    await pg.query("INSERT INTO auth_users(id,google_sub,email,display_name,status) VALUES($1,$1,$2,$1,'SUSPENDED')", [id, `${id}@example.test`]);
+    await store().requestReactivation(id, crypto.randomUUID(), 'Tinjau akun');
+  }
+  const first = await (await request('/admin/reactivation-requests', 'GET', undefined, 'admin', 'admin')).json() as any;
+  assert.equal(first.items.length, 20);
+  const second = await (await request(`/admin/reactivation-requests?cursor=${first.nextCursor}`, 'GET', undefined, 'admin', 'admin')).json() as any;
+  assert.equal(second.items.length, 2);
+  assert.equal(second.nextCursor, null);
+  assert.equal(new Set([...first.items, ...second.items].map(item => item.id)).size, 22);
+  assert.doesNotMatch(JSON.stringify(first), /google_sub|ticket_id|reactivation_token/);
+});
+
+test('Admin user directory requires active database admin and manage:accounts, with no provider identity leakage', async () => {
+  const app = createAuthApp({ database });
+  assert.equal((await app.request('/admin/users', {}, env)).status, 401);
+  for (const [id, role] of [['buyer', 'buyer'], ['demo:seller-d', 'seller'], ['service:order', 'service'], ['buyer', 'admin']] as const) {
+    assert.equal((await request('/admin/users', 'GET', undefined, id, role)).status, 403);
+  }
+  const missingScope = await app.request('/admin/users', { headers: { Authorization: `Bearer ${await token('admin', 'admin', 'read:catalog')}` } }, env);
+  assert.equal(missingScope.status, 403);
+  const response = await request('/admin/users', 'GET', undefined, 'admin', 'admin');
+  assert.equal(response.status, 200); assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  const page = await response.json() as any;
+  assert.equal(page.items.length, 5); assert.equal(page.nextCursor, null);
+  for (const user of page.items) assert.deepEqual(Object.keys(user).sort(), ['displayName', 'email', 'id', 'role', 'status']);
+  await pg.query("UPDATE auth_users SET status='SUSPENDED' WHERE id='admin'");
+  assert.equal((await request('/admin/users', 'GET', undefined, 'admin', 'admin')).status, 403);
+});
+
+test('Admin user filters use literal case-insensitive name/email search and role/status intersection', async () => {
+  await pg.query("UPDATE auth_users SET display_name='Toko Café 100%_',email='Buyer@Example.test',status='SUSPENDED' WHERE id='buyer'");
+  const get = async (query: string) => (await (await request(`/admin/users?${query}`, 'GET', undefined, 'admin', 'admin')).json() as any).items;
+  assert.deepEqual((await get('q=CAF%C3%89&role=buyer&status=SUSPENDED')).map((u: any) => u.id), ['buyer']);
+  assert.equal((await get('q=BUYER%40EXAMPLE.TEST')).length, 1);
+  assert.equal((await get('q=%25_')).length, 1);
+  assert.equal((await get('q=CAF%C3%89&role=seller')).length, 0);
+  assert.equal((await get('q=%27%20OR%201%3D1--')).length, 0);
+});
+
+test('Admin user pagination preserves filters, bounds inputs and does not repeat IDs', async () => {
+  for (let index = 0; index < 23; index++) {
+    const id = `page-${String(index).padStart(2, '0')}`;
+    await pg.query("INSERT INTO auth_users(id,google_sub,email,display_name,role) VALUES($1,$1,$2,'Pengguna 日本','buyer')", [id, `${id}@example.test`]);
+  }
+  const base = '/admin/users?q=' + encodeURIComponent('日本') + '&role=buyer&status=ACTIVE&limit=7';
+  const ids: string[] = []; let cursor: string | null = null;
+  let firstCursor = '';
+  do {
+    const response = await request(base + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''), 'GET', undefined, 'admin', 'admin');
+    assert.equal(response.status, 200);
+    const result = await response.json() as any;
+    assert.ok(result.items.length <= 7); ids.push(...result.items.map((u: any) => u.id));
+    cursor = result.nextCursor; firstCursor ||= cursor || '';
+  } while (cursor);
+  assert.equal(ids.length, 23); assert.equal(new Set(ids).size, 23);
+  assert.deepEqual(ids, [...ids].sort());
+  const changed = '/admin/users?q=different&cursor=' + encodeURIComponent(firstCursor);
+  assert.equal((await request(changed, 'GET', undefined, 'admin', 'admin')).status, 400);
+  for (const query of ['limit=0', 'limit=51', 'limit=1&limit=2', 'q=a&q=b', 'role=service', 'status=DELETED', 'userId=buyer', 'cursor=garbage', 'cursor=', 'q=%00', 'q=' + 'a'.repeat(121)]) {
+    assert.equal((await request(`/admin/users?${query}`, 'GET', undefined, 'admin', 'admin')).status, 400, query);
+  }
+});
+
+test('Gateway forwards admin directory filters and blocks buyer or malformed access without leaking data', async () => {
+  const auth = createAuthApp({ database });
+  const gateway = createGatewayApp({ consume: async () => ({ allowed: true, retryAfter: 10 }), log: () => {} });
+  const bindings: GatewayEnv = { APP_ENV: 'test', AUTH: { fetch: async r => auth.fetch(r, env) },
+    CATALOG: { fetch: async () => new Response(null, { status: 404 }) }, RATE_LIMITER: {} as DurableObjectNamespace,
+    JWT_ISSUER: env.JWT_ISSUER, JWT_AUDIENCE: env.JWT_AUDIENCE };
+  const call = async (role: 'buyer' | 'admin') => gateway.request('/admin/users?q=buyer&role=buyer&status=ACTIVE&limit=1',
+    { headers: { Authorization: `Bearer ${await token(role, role)}` } }, bindings);
+  assert.equal((await call('buyer')).status, 403);
+  const response = await call('admin'); assert.equal(response.status, 200);
+  assert.deepEqual((await response.json() as any).items.map((u: any) => u.id), ['buyer']);
+  assert.equal((await gateway.request('/admin/users', { method: 'POST' }, bindings)).status, 405);
+});
 
 test('Admin reactivation preserves seller identity, restores login and rejects unauthorized or invalid transitions', async () => {
   const id = 'demo:seller-d', path = `/admin/users/${id}/reactivate`;

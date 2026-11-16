@@ -1,19 +1,19 @@
 # Dokumentasi API Online
 
-Dokumentasi online memakai gateway sesi 09 di depan fondasi Auth/Catalog sesi 08. Auth memakai REST/OpenAPI 3.0.3; Catalog memakai GraphQL SDL. Backend Catalog tetap GraphQL Yoga, sedangkan Apollo Sandbox adalah antarmuka untuk menjelajahi schema dan menjalankan operasi.
+Build dokumentasi menggabungkan kontrak Auth, Order dan Payment dalam satu Swagger UI REST/OpenAPI 3.0.3 melalui gateway; Catalog memakai GraphQL SDL. Kontrak Payment tidak membuktikan deployment atau transaksi Midtrans sudah aktif. Backend Catalog tetap GraphQL Yoga, sedangkan Apollo Sandbox adalah antarmuka untuk menjelajahi schema dan menjalankan operasi.
 
 ## Alamat
 
-- [Panduan API](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/)
-- [Swagger UI Auth](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/swagger/)
-- [Apollo Sandbox Catalog](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/apollo/)
-- [OpenAPI YAML](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/generated/openapi.yaml)
-- [OpenAPI JSON](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/generated/openapi.json)
-- [GraphQL SDL](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev/api-docs/generated/schema.graphql)
+- [Panduan API](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/)
+- [Swagger UI REST](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/swagger/)
+- [Apollo Sandbox Catalog](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/apollo/)
+- [OpenAPI YAML](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/generated/openapi.yaml)
+- [OpenAPI JSON](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/generated/openapi.json)
+- [GraphQL SDL](https://umkm-frontend.bambangh31-umkm-d.workers.dev/api-docs/generated/schema.graphql)
 
 ## Mencoba Swagger
 
-Alamat API online adalah `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev`. Root gateway memberi petunjuk JSON; `GET /graphql` memberi panduan Catalog dan `POST /graphql` menjalankan query/mutation. Health gateway adalah `/health`; health Auth melalui gateway adalah `/auth/health`, dan Catalog `/catalog/health`. URL langsung service lama telah ditutup. Health tidak membuktikan login Google atau koneksi Neon berhasil.
+Alamat API online adalah `https://umkm-gateway.bambangh31-umkm-d.workers.dev`. Root gateway memberi petunjuk JSON; `GET /graphql` memberi panduan Catalog dan `POST /graphql` menjalankan query/mutation. Health gateway adalah `/health`; health Auth melalui gateway adalah `/auth/health`, dan Catalog `/catalog/health`. URL langsung service lama telah ditutup. Health tidak membuktikan login Google atau koneksi Neon berhasil.
 
 1. Buka Swagger UI dan periksa server yang dipilih.
 2. Buka `GET /auth/health` atau `GET /.well-known/jwks.json` pada dokumentasi online. Mode lokal langsung sesi 08 tetap memakai `/health`.
@@ -35,9 +35,9 @@ Sandbox memakai iframe Apollo dan membutuhkan akses jaringan ke layanan Apollo. 
 
 ## Sumber dan Build
 
-Sumber kontrak tetap `services/auth/openapi.yaml` dan `services/catalog/schema.graphql`. Jalankan:
+Sumber kontrak REST adalah `services/auth/openapi.yaml`, `services/order/openapi.yaml` dan `services/payment/openapi.yaml`; Catalog memakai `services/catalog/schema.graphql`. Komponen tiap service diberi awalan agar schema, error dan security scheme tidak saling menimpa. Contoh Auth memakai identitas sintetis dan placeholder credential yang tidak berlaku. Jalankan:
 
-OpenAPI sumber mendeskripsikan service Auth lokal langsung. Build gateway dengan `VITE_GATEWAY_URL` memetakan health ke `/auth/health`, menghapus halaman root service, dan memilih server gateway. Berkas unduhan pada website adalah kontrak gateway hasil build tersebut.
+Tanpa konfigurasi gateway, setiap operasi memakai server lokal service asalnya (Auth 3001, Order 3003, Payment 3004). Build gateway dengan `VITE_GATEWAY_URL` memetakan health ke `/auth/health`, menghapus halaman root service, dan memilih server gateway. Berkas unduhan pada website adalah kontrak gateway hasil build tersebut.
 
 ```powershell
 npm run docs:build

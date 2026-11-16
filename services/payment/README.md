@@ -1,5 +1,7 @@
 # Payment Service (ZENTA)
 
+> **Keputusan provider 15 November 2026:** Xendit Test Mode dipilih untuk menggantikan Midtrans. Kode Xendit terbaru dari Benaya belum dipush saat konfirmasi; isi README dan implementasi Midtrans di bawah masih menjadi referensi kode yang ada. Laporan invoice Xendit PENDING dari operator belum membuktikan pembayaran/callback atau integrasi deployment. Jangan memakai instruksi deployment Midtrans sebagai konfigurasi Xendit.
+
 **Status:** 205 test PASS (`npm test`). `GET /payments` dan `POST /webhooks/midtrans` berjalan
 lokal dengan PGlite untuk tes; migrasi `001_payment_tables.sql` sudah diterapkan ke database
 Payment di Neon. **Owner:** Benaya Nathanael Yeroham.
@@ -10,6 +12,8 @@ transactional outbox. Order dan Payment tidak saling memanggil secara sinkron (A
 hanya melalui event.
 
 ## Kontrak
+
+Integrasi route `/payments` dan `/webhooks/midtrans` melalui service binding gateway dijelaskan di [panduan integrasi Payment/Gateway](../../docs/project/payment-gateway-integration.md), termasuk mode lokal dan batas signature manual dengan dummy key.
 
 - REST: [openapi.yaml](openapi.yaml) (OpenAPI 3.0.3).
 - Event masuk: `order.created`, `order.cancelled` (dari Order, lewat Cloudflare Queue).
@@ -26,7 +30,7 @@ Endpoint internal lain: `GET /health`, `POST /dev/run-provider-worker` dan
 
 ## Alur Event-Driven
 
-```
+```text
 Order --order.created--> Queue --> consumer Payment
                                      |  inbox dedupe (event_id)
                                      |  INSERT payment (PENDING)
@@ -85,7 +89,7 @@ nilai rahasia ke repository, issue, atau chat. Placeholder untuk C-10:
 
 Contoh isi (placeholder, bukan nilai asli):
 
-```
+```dotenv
 PAYMENT_DIRECT_DATABASE_URL=postgresql://USER:PASSWORD@HOST/DB?sslmode=verify-full
 PAYMENT_DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DB?sslmode=verify-full
 MIDTRANS_SERVER_KEY=REPLACE_ME_SERVER_KEY
@@ -111,7 +115,7 @@ APP_ENV=development
 
 Payment memakai database Neon terpisah (database-per-service, NFR-SEC-06).
 
-```
+```powershell
 npm run db:payment:status
 npm run db:payment:migrate -- --apply
 ```
@@ -122,6 +126,18 @@ npm run db:payment:migrate -- --apply
   `MIGRATION_CHECKSUM_CHANGED`.
 - Tabel utama: `payment`, `outbox`, `inbox`, `provider_jobs`, `cancelled_orders`,
   `webhook_events`, `payment_schema_migrations`.
+
+## Deployment Sandbox di Cloudflare
+
+Benaya menyiapkan kode Payment dan konfigurasi Midtrans; Bambang menjalankan deployment serta integrasi Gateway sesuai [pembagian tugas](../../docs/project/collaboration-plan.md).
+
+1. Gunakan mesin operator dengan `.local/cloudflare-production/` yang berisi `state.json`, `auth.secrets.json`, `catalog.secrets.json` dan `order.secrets.json` dari deployment yang berlaku.
+2. Isi `PAYMENT_DATABASE_URL` pooled, `PAYMENT_DATABASE_NAME`, `MIDTRANS_SERVER_KEY` Sandbox asli dan `MIDTRANS_IS_PRODUCTION=false` di `services/payment/.dev.vars`. Simpan konfigurasi ini secara privat.
+3. Pastikan queue `order-events`, `order-events-dlq`, `payment-events` dan `payment-events-dlq` tersedia pada akun Cloudflare yang sama.
+4. Jalankan `npm run deploy:payment:prepare`, `npm run deploy:payment:validate`, kemudian `npm run deploy:payment`.
+5. Ikuti [pemasangan binding PAYMENT](../../docs/project/payment-gateway-integration.md#pemasangan-production), lalu uji transaksi Sandbox, webhook dan perubahan Order menjadi PAID.
+
+Setiap perintah membaca ulang konfigurasi dan memeriksa koneksi database secara read-only sebelum menulis berkas deployment. Pemeriksaan menolak key kosong/placeholder/production, koneksi non-pooled atau TLS yang salah, database bersama Auth/Catalog/Order, role administratif dan grant tabel yang kurang. Konfigurasi memakai public key serta issuer Auth production, `APP_ENV=production`, endpoint Midtrans Sandbox, Queue/Cron dan ingress internal. Perintah tidak mengirim transaksi Midtrans saat validasi; bentuk key yang lolos tetap memerlukan pengujian provider Sandbox.
 
 ## Catatan Keamanan
 

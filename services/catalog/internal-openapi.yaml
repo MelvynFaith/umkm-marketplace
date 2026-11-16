@@ -1,20 +1,75 @@
 openapi: 3.0.3
 info:
-  title: Marketplace UMKM - Catalog Internal Reservation API
+  title: Marketplace UMKM - Catalog API
   version: 0.1.0
   description: >-
-    API internal reservasi stok (FR-CAT-06, NFR-REL-04).
-    Hanya dipanggil Order Service lewat service binding; gateway tidak menerbitkan route ini.
+    Kontrak REST Catalog untuk reservasi internal (FR-CAT-06) dan sinkronisasi stok partner
+    (FR-PTR-01/02). Reservasi hanya dipanggil Order Service lewat service binding; gateway tidak
+    menerbitkan route tersebut. Route partner diterbitkan gateway dan menggunakan X-API-Key.
     Catalog menjadi penentu pemenang antara pembayaran (commit) dan pembatalan (release): untuk satu
     reservasi hanya satu dari keduanya yang berhasil (ADR-0006). Path `/internal` bukan kontrol keamanan;
-    setiap request wajib membawa token layanan dengan scope yang sesuai.
+    setiap request internal wajib membawa token layanan dengan scope yang sesuai.
 servers:
   - url: http://127.0.0.1:3002
     description: Catalog lokal. Di Cloudflare, Order memanggilnya lewat service binding tanpa URL publik.
 tags:
   - name: Reservations
     description: Siklus reservasi stok untuk satu order
+  - name: Partners
+    description: Sinkronisasi stok toko oleh partner terautentikasi
 paths:
+  /health:
+    get:
+      operationId: catalogHealth
+      tags: [System]
+      summary: Memeriksa status proses Catalog
+      description: >-
+        Melaporkan service, status proses, dan mode penyimpanan yang dikonfigurasi.
+        Respons ini tidak memeriksa koneksi database.
+      responses:
+        '200':
+          description: Proses Catalog aktif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+              example: { service: catalog, status: ok, storage: memory }
+  /partner/products/{id}/stock:
+    patch:
+      operationId: syncPartnerStock
+      tags: [Partners]
+      summary: Menyinkronkan stok produk toko yang terikat ke API key
+      description: >-
+        Menerima `onHand` nonnegatif untuk produk di toko yang terikat pada API key. Key harus
+        memiliki scope `write:stock`, belum kedaluwarsa atau dicabut, dan dikirim melalui `X-API-Key`.
+        Stok baru tidak boleh lebih kecil dari jumlah yang sedang direservasi.
+      security:
+        - partnerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PartnerStockUpdateRequest' }
+            example: { onHand: 10 }
+      responses:
+        '200':
+          description: Stok berhasil disinkronkan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PartnerStockUpdateResponse' }
+              example: { id: p-1, onHand: 10, reserved: 2, available: 8 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/PartnerUnauthenticated' }
+        '403': { $ref: '#/components/responses/PartnerForbidden' }
+        '409':
+          description: Stok baru lebih kecil dari stok yang sedang direservasi (`STOCK_CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /internal/reservations:
     post:
       operationId: reserveStock
@@ -159,6 +214,11 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 components:
   securitySchemes:
+    partnerApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Key partner untuk satu toko, scope write:stock, dengan masa berlaku dan pencabutan.
     serviceToken:
       type: oauth2
       description: >-
@@ -172,6 +232,11 @@ components:
             'commit:stock': Menyelesaikan reservasi setelah pembayaran
             'release:stock': Melepas reservasi
   parameters:
+    ProductId:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 100 }
     ReservationId:
       in: path
       name: reservationId
@@ -184,12 +249,34 @@ components:
       description: Diteruskan dari request Order atau event yang memicu operasi ini
       schema: { type: string, format: uuid }
   schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [service, status, storage]
+      properties:
+        service: { type: string, enum: [catalog] }
+        status: { type: string, enum: [ok] }
+        storage: { type: string, enum: [memory, postgres] }
     ReservationStatus:
       type: string
       enum: [ACTIVE, COMMITTED, RELEASED, EXPIRED]
       description: >-
         `EXPIRED` diberikan oleh pekerjaan terjadwal Catalog untuk reservasi `ACTIVE` yang melewati
         `commitDeadline`. Pekerjaan itu adalah jaring pengaman jika Order gagal melepas reservasinya.
+    PartnerStockUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [onHand]
+      properties:
+        onHand: { type: integer, minimum: 0 }
+    PartnerStockUpdateResponse:
+      type: object
+      required: [id, onHand, reserved, available]
+      properties:
+        id: { type: string }
+        onHand: { type: integer, minimum: 0 }
+        reserved: { type: integer, minimum: 0 }
+        available: { type: integer, minimum: 0 }
     ReserveRequest:
       type: object
       additionalProperties: false
@@ -262,6 +349,16 @@ components:
             message: { type: string }
             correlationId: { type: string, format: uuid }
   responses:
+    PartnerUnauthenticated:
+      description: API key tidak valid, kedaluwarsa, atau dicabut (`UNAUTHENTICATED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    PartnerForbidden:
+      description: Produk tidak ada atau bukan milik toko yang terikat ke API key (`FORBIDDEN`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
     BadRequest:
       description: Body tidak valid (`BAD_REQUEST`)
       content:

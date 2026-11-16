@@ -92,7 +92,7 @@ Untuk lokal, jalankan Worker tujuan bersama gateway agar binding tersedia. Untuk
 
 `wrangler.jsonc` memuat binding `AUTH`, `CATALOG`, `RATE_LIMITER`, serta `APP_ENV`, `JWT_ISSUER`, `JWT_AUDIENCE`, `ALLOWED_ORIGINS`, `RATE_LIMIT` dan `UPSTREAM_TIMEOUT_MS`. Gateway tidak memerlukan private RSA key, Google secret, database URL atau registry partner.
 
-Konfigurasi ini untuk lokal. Untuk production, `npm run deploy:gateway:prepare` membuat konfigurasi terisi secara privat dan `npm run deploy:cloudflare` mempublikasikan gateway. Gateway online tersedia di `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev`; frontend tetap memakai alamat sebelumnya. Auth/Catalog memakai service bindings, dengan `workers.dev` dan preview dinonaktifkan. Migrasi dan langkah verifikasi dicatat di [deployment Cloudflare](../docs/project/deployment-cloudflare.md). Service binding saja tidak otomatis menutup URL publik Worker; pemeriksaan ingress tetap wajib.
+Konfigurasi ini untuk lokal. Untuk production, `npm run deploy:gateway:prepare` membuat konfigurasi terisi secara privat dan `npm run deploy:cloudflare` mempublikasikan gateway. Gateway online tersedia di `https://umkm-gateway.bambangh31-umkm-d.workers.dev`; frontend memakai `https://umkm-frontend.bambangh31-umkm-d.workers.dev`. Auth/Catalog memakai service bindings, dengan `workers.dev` dan preview dinonaktifkan. Migrasi dan langkah verifikasi dicatat di [deployment Cloudflare](../docs/project/deployment-cloudflare.md). Service binding saja tidak otomatis menutup URL publik Worker; pemeriksaan ingress tetap wajib.
 
 Referensi: [service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/), [pengembangan beberapa Worker](https://developers.cloudflare.com/workers/local-development/multi-workers/), [Durable Object storage](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
 
@@ -120,3 +120,9 @@ order anonim ditolak 401; webhook Payment tanpa binding menjawab 503; route
 internal ditolak 404 dan metode salah 405. URL publik langsung Order `/health`
 menjawab 404. Sebelas smoke check lulus lokal dan online, ditambah 110 tes
 backend. Uji ini tidak mencakup login Google baru atau transaksi checkout.
+
+## Status sampai sesi 11 (8 November 2026)
+
+Ringkasan terkini ada di [serah-terima Auth/Gateway](../docs/project/auth-gateway-handoff.md). Payment sudah mempunyai runtime di repo dan binding development, dengan tes integrasi handler lokal; keterangan awal bahwa runtime belum dibuat di bagian persiapan di atas adalah konteks implementasi 31 Oktober. Production masih memasang AUTH, CATALOG dan ORDER_HEALTH, belum binding bisnis ORDER/PAYMENT. Worker Payment belum ditemukan pada akun gateway saat pemeriksaan ulang.
+
+Readiness online lulus 12 request/14 assertion setelah skrip mengenali ORDER_HEALTH. Health 200 tidak berarti checkout terhubung. Jangan memasang binding bisnis sebelum konfigurasi service terkait siap. Tidak ada pengiriman event Queue atau transaksi Midtrans online yang dibuktikan oleh pemeriksaan ini.

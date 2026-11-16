@@ -34,12 +34,12 @@ Fondasi [sesi 08](sesi-08-implementation.md) tersedia. Sesi 09 memiliki [kebutuh
 
 ### Code Freeze (Sesi 12)
 
-- [ ] Spesifikasi OpenAPI lengkap untuk semua endpoint REST (NFR-DOC-01)
-- [ ] Skema GraphQL dengan contoh query dan mutation (NFR-DOC-02)
-- [ ] README: cara akses sistem, daftar endpoint, cara autentikasi (NFR-DOC-03)
-- [ ] Daftar environment variable untuk penguji dengan placeholder (NFR-DOC-04)
-- [ ] URL deployment stabil (C-08, NFR-TEST-03)
-- [ ] Akun uji dan data seed untuk setiap role (NFR-TEST-02)
+- [ ] Spesifikasi OpenAPI lengkap untuk semua endpoint REST (NFR-DOC-01): Auth dan Order lengkap; kontrak Payment menunggu Xendit
+- [x] Skema GraphQL dengan contoh query dan mutation (NFR-DOC-02)
+- [x] README: cara akses sistem, daftar endpoint, cara autentikasi (NFR-DOC-03); endpoint Payment diperbarui setelah kontrak Xendit
+- [ ] Daftar environment variable untuk penguji dengan placeholder (NFR-DOC-04): tersedia kecuali variabel Payment Xendit
+- [x] URL deployment stabil (C-08, NFR-TEST-03): URL production tetap sejak 12 November dan dipantau workflow Uptime
+- [ ] Akun uji dan data seed untuk setiap role (NFR-TEST-02): toko uji Order tersedia; slot akun Kelompok E belum disepakati
 
 ### Sesi 13 sampai 14
 

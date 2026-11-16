@@ -40,11 +40,14 @@ const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlatio
 
 function routeFor(path: string): Route | undefined {
   const auth: Record<string, string[]> = {
-    '/auth/me': ['GET'], '/auth/login': ['GET'], '/auth/callback': ['GET'], '/auth/token': ['POST'],
+    '/auth/reactivation-requests': ['POST'], '/auth/me': ['GET'], '/auth/login': ['GET'], '/auth/callback': ['GET'], '/auth/token': ['POST'],
     '/.well-known/jwks.json': ['GET'], '/auth/health': ['GET'],
   };
   if (Object.hasOwn(auth, path)) return { name: path, service: 'AUTH', path: path === '/auth/health' ? '/health' : path, methods: auth[path] };
+  if (path === '/admin/reactivation-requests') return { name: path, service: 'AUTH', path, methods: ['GET'], roles: { GET: ['admin'] } };
+  if (/^\/admin\/reactivation-requests\/[a-f\d-]{36}\/(approve|reject)$/i.test(path)) return { name: '/admin/reactivation-requests/:id/:action', service: 'AUTH', path, methods: ['POST'], roles: { POST: ['admin'] } };
   if (path === '/seller-applications') return { name: path, service: 'AUTH', path, methods: ['POST'] };
+  if (path === '/admin/users') return { name: path, service: 'AUTH', path, methods: ['GET'], roles: { GET: ['admin'] } };
   if (path === '/seller-applications/me' || path === '/admin/seller-applications') return { name: path, service: 'AUTH', path, methods: ['GET'] };
   if (/^\/admin\/seller-applications\/[a-f\d-]{36}\/(approve|reject)$/i.test(path)) return { name: '/admin/seller-applications/:id/:action', service: 'AUTH', path, methods: ['POST'] };
   if (/^\/admin\/users\/[^/]{1,600}\/(suspend|reactivate)$/.test(path)) return { name: path.endsWith('/reactivate') ? '/admin/users/:id/reactivate' : '/admin/users/:id/suspend', service: 'AUTH', path, methods: ['POST'] };

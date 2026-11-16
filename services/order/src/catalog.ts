@@ -8,9 +8,12 @@ export interface Reservation {
 }
 // Rejections Catalog decided on; anything else (network, timeout, 5xx, auth) is CatalogUnavailable.
 export type ReserveResult = { ok: true; reservation: Reservation } | { ok: false; status: 400 | 409; code: string };
+// commit/release: 200 gives the reservation status; 404 or 409 is Catalog's decision (for example RESERVATION_COMMITTED).
+export type ActionResult = { ok: true; status: Reservation['status'] } | { ok: false; code: string };
 export interface Catalog {
   reserve(orderId: string, items: OrderItemInput[], correlationId: string): Promise<ReserveResult>;
-  release(reservationId: string, orderId: string, correlationId: string): Promise<void>;
+  commit(reservationId: string, orderId: string, correlationId: string): Promise<ActionResult>;
+  release(reservationId: string, orderId: string, correlationId: string): Promise<ActionResult>;
 }
 export class CatalogUnavailable extends Error {}
 
@@ -19,7 +22,7 @@ export interface CatalogBindings {
   AUTH?: Fetcher; CATALOG?: Fetcher; ORDER_CLIENT_ID?: string; ORDER_CLIENT_SECRET?: string;
 }
 const timeoutMs = 3000;
-const scopes = 'reserve:stock release:stock';
+const scopes = 'reserve:stock commit:stock release:stock';
 let cachedToken: { value: string; refreshAt: number } | undefined;
 
 async function call(binding: Fetcher, request: Request): Promise<Response> {
@@ -64,6 +67,25 @@ export function bindingCatalog(env: CatalogBindings): Catalog {
     if (response.status === 401 || response.status === 403) cachedToken = undefined;
     return response;
   }
+  async function errorCode(response: Response): Promise<string | undefined> {
+    const body = await response.json().catch(() => undefined) as { error?: { code?: unknown } } | undefined;
+    const code = body?.error?.code;
+    return typeof code === 'string' && /^[A-Z_]{1,50}$/.test(code) ? code : undefined;
+  }
+  async function act(action: 'commit' | 'release', reservationId: string, orderId: string, correlationId: string): Promise<ActionResult> {
+    const response = await post(`/internal/reservations/${encodeURIComponent(reservationId)}/${action}`, { orderId }, correlationId);
+    if (response.status === 200) {
+      const reservation = await response.json().catch(() => undefined) as { status?: unknown } | undefined;
+      const status = reservation?.status;
+      if (status === 'ACTIVE' || status === 'COMMITTED' || status === 'RELEASED' || status === 'EXPIRED') return { ok: true, status };
+      throw new CatalogUnavailable();
+    }
+    if (response.status === 404 || response.status === 409) {
+      const code = await errorCode(response);
+      if (code) return { ok: false, code };
+    }
+    throw new CatalogUnavailable();
+  }
   return {
     async reserve(orderId, items, correlationId) {
       const response = await post('/internal/reservations', { orderId, items }, correlationId);
@@ -73,15 +95,12 @@ export function bindingCatalog(env: CatalogBindings): Catalog {
         return { ok: true, reservation };
       }
       if (response.status === 400 || response.status === 409) {
-        const body = await response.json().catch(() => undefined) as { error?: { code?: unknown } } | undefined;
-        const code = body?.error?.code;
-        if (typeof code === 'string' && /^[A-Z_]{1,50}$/.test(code)) return { ok: false, status: response.status, code };
+        const code = await errorCode(response);
+        if (code) return { ok: false, status: response.status, code };
       }
       throw new CatalogUnavailable();
     },
-    async release(reservationId, orderId, correlationId) {
-      const response = await post(`/internal/reservations/${encodeURIComponent(reservationId)}/release`, { orderId }, correlationId);
-      if (response.status !== 200) throw new CatalogUnavailable();
-    },
+    commit: (reservationId, orderId, correlationId) => act('commit', reservationId, orderId, correlationId),
+    release: (reservationId, orderId, correlationId) => act('release', reservationId, orderId, correlationId),
   };
 }

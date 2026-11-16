@@ -1,3 +1,4 @@
+import { authRuntimeGrants } from './auth-runtime-grants.js';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile, copyFile, rename } from 'node:fs/promises';
@@ -43,9 +44,7 @@ async function verifyAuthDatabase(secrets: Record<string, string>) {
     const ready = (await client.query(`SELECT
       (SELECT count(*)::int FROM auth_users WHERE role='admin' AND status='ACTIVE') AS admins,
       EXISTS(SELECT 1 FROM auth_onboarding_lock WHERE singleton) AS guard`)).rows[0];
-    // has_table_privilege with a comma list means ANY privilege; check each one.
-    for (const [table, permissions] of [['auth_users', ['SELECT', 'INSERT', 'UPDATE']], ['auth_seller_applications', ['SELECT', 'INSERT', 'UPDATE']], ['auth_onboarding_lock', ['SELECT', 'UPDATE']]] as const)
-      for (const permission of permissions) required((await client.query('SELECT has_table_privilege(current_user,$1,$2) AS ok', [table, permission])).rows[0].ok, 'AUTH_RUNTIME_GRANTS_INCOMPLETE');
+    required(await authRuntimeGrants(client), 'AUTH_RUNTIME_GRANTS_INCOMPLETE');
     required(ready.admins > 0 && ready.guard, 'AUTH_MIGRATION_AND_ADMIN_REQUIRED');
     let aliases: Record<string, unknown>, accounts: Record<string, { userId?: unknown; role?: unknown }>;
     try { aliases = JSON.parse(secrets.GOOGLE_SELLERS_JSON || '{}'); accounts = JSON.parse(secrets.ACCOUNTS_JSON || '{}'); }
@@ -99,8 +98,9 @@ async function prepareGateway() {
   const issuer = old.issuer || oldAuth.vars.JWT_ISSUER;
   required(issuer && old.accountId && old.frontendUrl, 'PRODUCTION_METADATA_REQUIRED');
   const frontend = new URL(old.frontendUrl);
-  required(frontend.protocol === 'https:' && frontend.hostname.startsWith('umkm-d-frontend-sesi08.'), 'PRODUCTION_FRONTEND_MISMATCH');
-  const gatewayUrl = `https://${frontend.hostname.replace('umkm-d-frontend-sesi08.', 'umkm-d-gateway-sesi09.')}`;
+  required(frontend.protocol === 'https:' && /^(umkm-frontend|umkm-d-frontend-sesi08)\./.test(frontend.hostname), 'PRODUCTION_FRONTEND_MISMATCH');
+  frontend.hostname = frontend.hostname.replace('umkm-d-frontend-sesi08.', 'umkm-frontend.');
+  const gatewayUrl = `https://${frontend.hostname.replace('umkm-frontend.', 'umkm-gateway.')}`;
   const authSecrets = await json<any>('auth.secrets.json');
   const catalogSecrets = await json<any>('catalog.secrets.json');
   required(authSecrets.JWT_PUBLIC_JWK === catalogSecrets.JWT_PUBLIC_JWK, 'PRODUCTION_KEYS_MISMATCH');
@@ -112,7 +112,7 @@ async function prepareGateway() {
     for (const file of ['state.json', 'auth.wrangler.json', 'catalog.wrangler.json', 'frontend.wrangler.json'])
       await copyFile(resolve(directory, file), resolve(backup, file));
   }
-  const state: State = { ...old, gatewayUrl, issuer, authUrl: gatewayUrl, catalogUrl: gatewayUrl };
+  const state: State = { ...old, frontendUrl: frontend.origin, gatewayUrl, issuer, authUrl: gatewayUrl, catalogUrl: gatewayUrl };
   for (const service of ['auth', 'catalog']) {
     const config = JSON.parse(await readFile(resolve(root, `services/${service}/wrangler.production.jsonc`), 'utf8'));
     config.main = resolve(root, `services/${service}/src/index.ts`);
@@ -125,7 +125,7 @@ async function prepareGateway() {
     await save(`${service}.wrangler.json`, config);
   }
   const gateway = JSON.parse(await readFile(resolve(root, 'gateway/wrangler.jsonc'), 'utf8'));
-  gateway.name = 'umkm-d-gateway-sesi09';
+  gateway.name = 'umkm-gateway';
   gateway.main = resolve(root, 'gateway/src/index.ts');
   gateway.account_id = state.accountId;
   gateway.workers_dev = true;
@@ -133,6 +133,10 @@ async function prepareGateway() {
   gateway.vars = { ...gateway.vars, APP_ENV: 'production', JWT_ISSUER: issuer, ALLOWED_ORIGINS: state.frontendUrl + ',https://studio.apollographql.com' };
   gateway.services = futureBindings;
   await save('gateway.wrangler.json', gateway);
+  const frontendConfig = JSON.parse(await readFile(resolve(root, 'frontend/wrangler.production.jsonc'), 'utf8'));
+  frontendConfig.account_id = state.accountId;
+  frontendConfig.assets.directory = resolve(root, 'frontend/dist');
+  await save('frontend.wrangler.json', frontendConfig);
   await save('state.json', state);
   console.log(JSON.stringify({ prepared: true, gatewayUrl, frontendUrl: state.frontendUrl, googleRedirectUriToAdd: gatewayUrl + '/auth/callback' }));
 }
@@ -154,8 +158,8 @@ async function prepare() {
   const subdomain = await response.json() as { success: boolean; result?: { subdomain?: string } };
   required(response.ok && subdomain.success && subdomain.result?.subdomain, 'WORKERS_SUBDOMAIN_REQUIRED');
   const suffix = subdomain.result.subdomain;
-  const state: State = { accountId: account.id, authUrl: `https://umkm-d-auth-sesi08.${suffix}.workers.dev`,
-    catalogUrl: `https://umkm-d-catalog-sesi08.${suffix}.workers.dev`, frontendUrl: `https://umkm-d-frontend-sesi08.${suffix}.workers.dev` };
+  const state: State = { accountId: account.id, authUrl: `https://umkm-auth.${suffix}.workers.dev`,
+    catalogUrl: `https://umkm-catalog.${suffix}.workers.dev`, frontendUrl: `https://umkm-frontend.${suffix}.workers.dev` };
   await mkdir(directory, { recursive: true });
   if (existsSync(resolve(directory, 'state.json'))) {
     const old = await json<State>('state.json');

@@ -7,7 +7,7 @@ Setiap service punya satu tanggung jawab, di-deploy secara independen, dan menye
 | Service | Folder | Protokol | Kontrak | Tanggung jawab |
 |---|---|---|---|---|
 | Auth | [services/auth/](auth/README.md) | REST | OpenAPI 3.0.3 tersedia | Google OIDC/PKCE, JWT, JWKS, pengguna dan pengajuan seller, administrasi, Client Credentials |
-| Catalog | [services/catalog/](catalog/README.md) | GraphQL + REST internal | SDL tersedia; [kontrak reservasi](catalog/internal-openapi.yaml) belum diimplementasikan | Toko/produk per kategori, query publik, update terproteksi, API partner, reservasi stok |
+| Catalog | [services/catalog/](catalog/README.md) | GraphQL + REST internal/partner | SDL dan [kontrak REST](catalog/internal-openapi.yaml) tersedia; integrasi reservasi Order masih pending | Toko/produk per kategori, query publik, update terproteksi, API partner, reservasi stok |
 | Order | [services/order/](order/README.md) | REST | OpenAPI 3.0.3 tersedia; create, list dan detail diimplementasikan | Pembuatan order, orkestrasi reservasi stok, status order; keranjang tahap berikutnya |
 | Payment | `services/payment/` (belum ada) | REST + webhook | Belum ada; [schema event](../packages/events/README.md) tersedia | Transaksi Midtrans, verifikasi webhook, event pembayaran |
 

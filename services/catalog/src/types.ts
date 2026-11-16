@@ -18,6 +18,10 @@ export interface ProductInput {
   expiryDate?: string; size?: string;
 }
 export type DeleteProductResult = 'deleted' | 'forbidden' | 'active-reservation';
+export interface StoredPartnerKey {
+  id: string; hash: string; shopId: string; scope: string; expiresAt: string; revokedAt: string | null;
+}
+export interface PartnerKeyMetadata { id: string; shopId: string; scope: string; expiresAt: string }
 export interface ProductFilter { category?: Category; shopId?: string; minPrice?: number; maxPrice?: number }
 export interface ProductChanges { name?: string; price?: number; onHand?: number; expiryDate?: string; size?: string }
 export interface RequestedReservationItem { productId: string; quantity: number }
@@ -46,8 +50,14 @@ export type ReservationActionResult =
   | { kind: 'not-found' | 'order-mismatch' | 'released' | 'expired' | 'committed' };
 export interface CatalogStore {
   createShop(id: string, name: string, ownerUserId: string): Promise<Shop | null>;
+  shopByOwner(ownerUserId: string): Promise<Shop | null>;
+  updateShopByOwner(ownerUserId: string, name: string): Promise<Shop | null>;
   createProduct(id: string, ownerUserId: string, input: ProductInput): Promise<Product | null>;
   deleteProduct(id: string, ownerUserId: string): Promise<DeleteProductResult>;
+  findPartnerKeyByHash(hash: string): Promise<StoredPartnerKey | null>;
+  issuePartnerKey(key: StoredPartnerKey): Promise<PartnerKeyMetadata | null>;
+  rotatePartnerKey(id: string, keyId: string, hash: string, expiresAt: string): Promise<PartnerKeyMetadata | null>;
+  revokePartnerKey(id: string): Promise<boolean>;
   list(filter: ProductFilter, limit: number, after: string, ownerUserId?: string): Promise<Product[]>;
   get(id: string): Promise<Product | null>;
   shops(ids: readonly string[]): Promise<Shop[]>;

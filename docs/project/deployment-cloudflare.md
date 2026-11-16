@@ -8,12 +8,12 @@ Status: fondasi sesi 08 yang dipublikasikan pada 26 Oktober 2026 dimigrasikan ke
 
 | Komponen | URL |
 |---|---|
-| Website | [Pasar UMKM](https://umkm-d-frontend-sesi08.bambangh31-umkm-d.workers.dev) |
-| Gateway | [Health gateway](https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/health) |
-| Auth melalui gateway | [Health Auth](https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/auth/health) |
-| Catalog melalui gateway | [Health Catalog](https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/catalog/health) |
+| Website | [Pasar UMKM](https://umkm-frontend.bambangh31-umkm-d.workers.dev) |
+| Gateway | [Health gateway](https://umkm-gateway.bambangh31-umkm-d.workers.dev/health) |
+| Auth melalui gateway | [Health Auth](https://umkm-gateway.bambangh31-umkm-d.workers.dev/auth/health) |
+| Catalog melalui gateway | [Health Catalog](https://umkm-gateway.bambangh31-umkm-d.workers.dev/catalog/health) |
 
-Endpoint GraphQL adalah `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/graphql`, memakai POST. Frontend, Swagger dan Apollo memakai gateway yang sama. URL publik langsung Auth/Catalog sesi 08 sudah ditutup dan menghasilkan `404`; ini bukan tanda service internal mati. Metadata deployment disimpan di `.local/cloudflare-production/`. Hasil 17 pemeriksaan sebelumnya adalah verifikasi sesi 08; hasil gateway dicatat terpisah dan tidak dinyatakan sebagai login Google atau uji tulis yang belum dilakukan.
+Endpoint GraphQL adalah `https://umkm-gateway.bambangh31-umkm-d.workers.dev/graphql`, memakai POST. Frontend, Swagger dan Apollo memakai gateway yang sama. URL publik langsung Auth/Catalog sesi 08 sudah ditutup dan menghasilkan `404`; ini bukan tanda service internal mati. Metadata deployment disimpan di `.local/cloudflare-production/`. Hasil 17 pemeriksaan sebelumnya adalah verifikasi sesi 08; hasil gateway dicatat terpisah dan tidak dinyatakan sebagai login Google atau uji tulis yang belum dilakukan.
 
 ## Login dan Persiapan
 
@@ -71,12 +71,14 @@ Nama Worker:
 
 | Komponen | Nama |
 |---|---|
-| Gateway publik | `umkm-d-gateway-sesi09` |
-| Auth | `umkm-d-auth-sesi08` |
-| Catalog | `umkm-d-catalog-sesi08` |
-| Frontend static assets | `umkm-d-frontend-sesi08` |
+| Gateway publik | `umkm-gateway` |
+| Auth | `umkm-auth` |
+| Catalog | `umkm-catalog` |
+| Frontend static assets | `umkm-frontend` |
 
-Callback production adalah `https://umkm-d-gateway-sesi09.bambangh31-umkm-d.workers.dev/auth/callback`; gateway meneruskannya ke Auth. Pengguna telah mengonfirmasi URI ini ditambahkan dan disimpan. Issuer JWT tetap memakai identifier Auth sesi 08 agar identitas token konsisten; identifier issuer tidak berarti URL tersebut masih merupakan ingress publik. JWKS diakses melalui gateway/binding. `FRONTEND_ORIGIN` tetap website yang sama; CORS gateway mengizinkan website dan Apollo Sandbox.
+Callback production adalah `https://umkm-gateway.bambangh31-umkm-d.workers.dev/auth/callback`; gateway meneruskannya ke Auth. URI ini harus disimpan pada Google OAuth sebelum perpindahan URL. Issuer JWT tetap memakai identifier Auth sesi 08 agar identitas token konsisten; identifier issuer tidak berarti URL tersebut masih merupakan ingress publik. JWKS diakses melalui gateway/binding. `FRONTEND_ORIGIN` memakai `https://umkm-frontend.bambangh31-umkm-d.workers.dev`; CORS gateway mengizinkan website tersebut dan Apollo Sandbox.
+
+Nama Frontend, Gateway, Auth, dan Catalog telah diseragamkan tanpa akhiran sesi. Worker diganti nama langsung melalui ID yang sama, lalu callback, origin frontend, CORS, bundle frontend, konfigurasi deployment, dan environment Postman mengikuti URL baru. Nama issuer JWT yang tersimpan dipertahankan saat regenerasi konfigurasi.
 
 Setelah deploy, periksa halaman katalog, health Auth/Catalog, public JWKS, GraphQL publik, penolakan token invalid, dan login Google melalui frontend. Health saja bukan bukti koneksi database atau alur login sudah berhasil. Pengujian akses seller tetap memerlukan login baru dengan akun yang diprovisi server.
 

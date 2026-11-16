@@ -1,0 +1,807 @@
+{
+  "info": {
+    "name": "Reservasi Klinik | Paket Penguji Minggu 11",
+    "description": "Rancangan uji berdasarkan wawancara kelompok pembangun. Konfirmasikan kontrak API saat serah terima sebelum menjalankan folder terpilih. Login menulis refresh token, dan folder lifecycle membuat serta membatalkan reservasi uji. Lihat README.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base = pm.environment.get('baseUrl') || '';",
+          "if (pm.environment.get('runAuthorized') !== 'true' || !/^(?:https:\\/\\/[^\\s/?#@]+|http:\\/\\/(?:localhost|127\\.0\\.0\\.1)(?::\\d+)?)$/.test(base)) {",
+          "    console.warn('Target belum disetujui atau baseUrl tidak valid.');",
+          "    pm.execution.skipRequest();",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Smoke API dan kontrak",
+      "item": [
+        {
+          "name": "GW-01 Gateway health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.service).to.equal('gateway'); pm.expect(data.status).to.equal('ok'); pm.expect(pm.response.headers.get('x-request-id')).to.be.a('string').and.not.empty; });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GW-02 Status discovery",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/status"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.discovery).to.be.oneOf(['registry','static']); pm.expect(data.services).to.have.all.keys('auth','clinic','notification'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AU-05 Tanpa token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "if (pm.response.code === 401) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.error).to.equal('unauthorized'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AU-05 Token rusak",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid-test-token"
+              }
+            ],
+            "url": "{{baseUrl}}/api/doctors"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "if (pm.response.code === 401) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.error).to.equal('unauthorized'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AU-03 Login pasien A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/oauth/token",
+            "body": {
+              "mode": "raw",
+              "raw": "{{qaAuthBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset('patientToken');",
+                  "if (!pm.environment.get('patientEmail') || !pm.environment.get('patientPassword')) { console.warn('Isi kredensial akun uji.'); pm.execution.skipRequest(); }",
+                  "pm.variables.set('qaAuthBody', JSON.stringify({grant_type:'password',client_id:'web',username:pm.environment.get('patientEmail'),password:pm.environment.get('patientPassword')}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.access_token).to.be.a('string').and.not.empty; pm.expect(data.token_type).to.equal('Bearer'); pm.expect(data.scope.split(' ')).to.include('reservations:write'); pm.environment.set('patientToken', data.access_token); });",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AU-03 Identitas pasien A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/oauth/userinfo"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.role).to.equal('patient'); pm.expect(data.id).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CL-01 Daftar dokter",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/doctors"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }",
+                  "pm.collectionVariables.unset('restDoctorIds');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data).to.be.an('array').that.is.not.empty; pm.expect(data[0]).to.include.keys('id','name'); pm.collectionVariables.set('restDoctorIds', JSON.stringify(data.map(d=>d.id).sort())); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GQ-01 Daftar dokter GraphQL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"query QA { doctors { id name } }\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data).to.not.have.property('errors'); pm.expect(data.data.doctors).to.be.an('array').that.is.not.empty; const ids=pm.collectionVariables.get('restDoctorIds'); pm.expect(ids, 'Jalankan daftar dokter REST dahulu').to.be.a('string'); pm.expect(data.data.doctors.map(d=>d.id).sort()).to.deep.equal(JSON.parse(ids)); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Lifecycle pada staging",
+      "item": [
+        {
+          "name": "AU-03 Login pasien A untuk lifecycle",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/oauth/token",
+            "body": {
+              "mode": "raw",
+              "raw": "{{qaAuthBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "pm.environment.unset('patientToken');",
+                  "if (!pm.environment.get('patientEmail') || !pm.environment.get('patientPassword')) { console.warn('Isi kredensial akun uji.'); pm.execution.skipRequest(); }",
+                  "pm.variables.set('qaAuthBody', JSON.stringify({grant_type:'password',client_id:'web',username:pm.environment.get('patientEmail'),password:pm.environment.get('patientPassword')}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.access_token).to.be.a('string').and.not.empty; pm.expect(data.token_type).to.equal('Bearer'); pm.expect(data.scope.split(' ')).to.include('reservations:write'); pm.environment.set('patientToken', data.access_token); });",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SC-01 Login pasien B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/oauth/token",
+            "body": {
+              "mode": "raw",
+              "raw": "{{qaAuthBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "pm.environment.unset('patientBToken');",
+                  "if (!pm.environment.get('patientBEmail') || !pm.environment.get('patientBPassword')) { console.warn('Isi kredensial akun uji.'); pm.execution.skipRequest(); }",
+                  "pm.variables.set('qaAuthBody', JSON.stringify({grant_type:'password',client_id:'web',username:pm.environment.get('patientBEmail'),password:pm.environment.get('patientBPassword')}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.access_token).to.be.a('string').and.not.empty; pm.expect(data.token_type).to.equal('Bearer'); pm.expect(data.scope.split(' ')).to.include('reservations:write'); pm.environment.set('patientBToken', data.access_token); });",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EC-CL-11 Login dokter",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/oauth/token",
+            "body": {
+              "mode": "raw",
+              "raw": "{{qaAuthBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "pm.environment.unset('doctorToken');",
+                  "if (!pm.environment.get('doctorEmail') || !pm.environment.get('doctorPassword')) { console.warn('Isi kredensial akun uji.'); pm.execution.skipRequest(); }",
+                  "pm.variables.set('qaAuthBody', JSON.stringify({grant_type:'password',client_id:'web',username:pm.environment.get('doctorEmail'),password:pm.environment.get('doctorPassword')}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.access_token).to.be.a('string').and.not.empty; pm.expect(data.token_type).to.equal('Bearer'); pm.expect(data.scope.split(' ')).to.include('records:write'); pm.environment.set('doctorToken', data.access_token); });",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CL-01 Cari slot kosong",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/doctors/{{doctorId}}/slots?date={{bookingDate}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }",
+                  "pm.environment.unset('appointmentId');",
+                  "pm.collectionVariables.unset('verifiedSlot');",
+                  "if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(pm.environment.get('bookingDate') || '')) { console.warn('Isi tanggal reservasi uji.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.slots.some(s => s.time===pm.environment.get('bookingSlot') && s.available)).to.equal(true); pm.collectionVariables.set('verifiedSlot', pm.environment.get('doctorId') + '/' + pm.environment.get('bookingDate') + '/' + pm.environment.get('bookingSlot')); });",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EC-CL-11 Dokter ditolak ketika booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{doctorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"doctorId\": \"{{doctorId}}\",\n  \"date\": \"{{bookingDate}}\",\n  \"slot\": \"{{bookingSlot}}\",\n  \"complaint\": \"QA sintetis minggu 13\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('doctorToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "if (pm.response.code === 403) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.error).to.equal('insufficient_scope'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CL-02 Buat reservasi pasien A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"doctorId\": \"{{doctorId}}\",\n  \"date\": \"{{bookingDate}}\",\n  \"slot\": \"{{bookingSlot}}\",\n  \"complaint\": \"QA sintetis minggu 13\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }",
+                  "pm.environment.unset('appointmentId');",
+                  "const a=pm.environment.get('patientEmail'), b=pm.environment.get('patientBEmail');",
+                  "const slot=pm.environment.get('doctorId') + '/' + pm.environment.get('bookingDate') + '/' + pm.environment.get('bookingSlot');",
+                  "if (slot !== pm.collectionVariables.get('verifiedSlot')) { console.warn('Jalankan pemeriksaan slot kosong dulu.'); pm.execution.skipRequest(); }",
+                  "pm.collectionVariables.unset('verifiedSlot');",
+                  "if (!a || !b || a.trim().toLowerCase()===b.trim().toLowerCase() || !pm.environment.get('patientBToken') || !/^\\d{4}-\\d{2}-\\d{2}$/.test(pm.environment.get('bookingDate')||'')) { console.warn('Perlu dua pasien berbeda dengan login A dan B serta tanggal valid.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.id).to.be.a('string').and.not.empty; pm.expect(data.status).to.equal('BOOKED'); pm.environment.set('appointmentId',data.id); });",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CL-02 Baca detail pemilik A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{appointmentId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('appointmentId')) { console.warn('Jalankan booking uji terlebih dahulu.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.id).to.equal(pm.environment.get('appointmentId')); pm.expect(data.status).to.equal('BOOKED'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SC-01 Tolak akses pasien B",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientBToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{appointmentId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('patientBToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('appointmentId')) { console.warn('Jalankan booking uji terlebih dahulu.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "if (pm.response.code === 404) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.error).to.equal('appointment_not_found'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NT-01 Cek konfirmasi setelah event",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('appointmentId')) { console.warn('Jalankan booking uji terlebih dahulu.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.items.filter(n=>n.appointmentId===pm.environment.get('appointmentId') && n.kind==='CONFIRMATION')).to.have.lengthOf(1); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CL-11 Batalkan reservasi uji",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{appointmentId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('appointmentId')) { console.warn('Jalankan booking uji terlebih dahulu.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.status).to.equal('CANCELLED'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CL-15 Pembatalan ulang ditolak",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{patientToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{appointmentId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('patientToken')) { console.warn('Token prasyarat belum tersedia.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('appointmentId')) { console.warn('Jalankan booking uji terlebih dahulu.'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "if (pm.response.code === 422) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.error).to.equal('invalid_state'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Login negatif terisolasi",
+      "item": [
+        {
+          "name": "AU-04 Login salah satu kali",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/oauth/token",
+            "body": {
+              "mode": "raw",
+              "raw": "{{qaAuthBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowWrites') !== 'true') { console.warn('Folder mutasi dikunci.'); pm.execution.skipRequest(); }",
+                  "if (!pm.environment.get('negativeEmail') || !pm.environment.get('wrongPassword')) { console.warn('Isi akun negatif khusus dan kata sandi salah.'); pm.execution.skipRequest(); } pm.variables.set('qaAuthBody', JSON.stringify({grant_type:'password',client_id:'web',username:pm.environment.get('negativeEmail'),password:pm.environment.get('wrongPassword')}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "if (pm.response.code === 401) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Respons sesuai kontrak', () => { pm.expect(data.error).to.equal('invalid_grant'); pm.expect(data).to.not.have.property('access_token'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
