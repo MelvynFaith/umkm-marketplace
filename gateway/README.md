@@ -52,13 +52,13 @@ Kode gateway menyediakan route berikut berdasarkan [OpenAPI Order](../services/o
 | POST | `/orders/{id}/cancel`, `/orders/{id}/complete` | `ORDER` | JWT buyer |
 | POST | `/orders/{id}/ship` | `ORDER` | JWT seller |
 | GET | `/payments?orderId=...` | `PAYMENT` | JWT buyer |
-| POST | `/webhooks/midtrans` | `PAYMENT` | Tanpa JWT pengguna; autentikasi provider dimiliki Payment |
+| POST | `/webhooks/xendit` | `PAYMENT` | Tanpa JWT pengguna; header `X-CALLBACK-TOKEN` diteruskan dan diverifikasi oleh Payment |
 
 Binding `ORDER` dan `PAYMENT` bersifat opsional pada tipe `GatewayEnv`. Konfigurasi aktif sengaja belum menunjuk Worker yang belum dibuat. Tanpa binding, request yang lolos pemeriksaan akses mendapat `503 SERVICE_NOT_CONFIGURED`; request bisnis tanpa JWT tetap mendapat `401`, dan role salah `403`. Route yang tidak dikenal tetap `404`. Tidak ada fallback URL publik dan tidak ada layanan simulasi yang dikirim sebagai implementasi produksi.
 
 Gateway memeriksa signature/issuer/audience/expiry serta role sesuai kontrak. Kontrak Order belum menetapkan scope operasi Order baru, sehingga gateway tidak mengarang scope `write:orders`. Scope reservasi pada client `order-service` adalah izin untuk pemanggilan internal ke Catalog, bukan izin pengguna membuat order. Order/Payment wajib memverifikasi JWT dan menentukan ownership, status, serta aturan bisnis sendiri. Order memvalidasi ID UUID, body dan kewajiban `Idempotency-Key`; gateway hanya membatasi bentuk segmen path, meneruskan key, query dan byte body tanpa parsing bisnis atau retry mutation.
 
-`Idempotency-Key` diizinkan pada CORS preflight dan diteruskan hanya untuk `POST /orders`. Header respons `Location` serta `Idempotent-Replayed` diekspos untuk browser. Cookie, header role/user/shop dan API key partner tidak diteruskan ke Order/Payment. Webhook meneruskan byte payload ke Payment tanpa Authorization pengguna; Payment harus memvalidasi notifikasi Midtrans dan menyimpan hasil secara aman sebelum merespons sukses. Gateway tidak menganggap payload yang lolos proxy sebagai pembayaran sah.
+`Idempotency-Key` diizinkan pada CORS preflight dan diteruskan hanya untuk `POST /orders`. Header respons `Location` serta `Idempotent-Replayed` diekspos untuk browser. Cookie, header role/user/shop dan API key partner tidak diteruskan ke Order/Payment. Webhook meneruskan byte payload ke Payment tanpa Authorization pengguna; Payment harus memvalidasi callback Xendit dan menyimpan hasil secara aman sebelum merespons sukses. Gateway tidak menganggap payload yang lolos proxy sebagai pembayaran sah.
 
 Setelah pemilik service menyediakan Worker asli, tambahkan binding pada konfigurasi Wrangler gateway yang digunakan. Contoh berikut memakai nama development yang harus dicocokkan dengan Worker milik kelompok:
 
@@ -126,4 +126,4 @@ backend. Uji ini tidak mencakup login Google baru atau transaksi checkout.
 
 Ringkasan terkini ada di [serah-terima Auth/Gateway](../docs/project/auth-gateway-handoff.md). Payment sudah mempunyai runtime di repo dan binding development, dengan tes integrasi handler lokal; keterangan awal bahwa runtime belum dibuat di bagian persiapan di atas adalah konteks implementasi 31 Oktober. Production masih memasang AUTH, CATALOG dan ORDER_HEALTH, belum binding bisnis ORDER/PAYMENT. Worker Payment belum ditemukan pada akun gateway saat pemeriksaan ulang.
 
-Readiness online lulus 12 request/14 assertion setelah skrip mengenali ORDER_HEALTH. Health 200 tidak berarti checkout terhubung. Jangan memasang binding bisnis sebelum konfigurasi service terkait siap. Tidak ada pengiriman event Queue atau transaksi Midtrans online yang dibuktikan oleh pemeriksaan ini.
+Readiness online lulus 12 request/14 assertion setelah skrip mengenali ORDER_HEALTH. Health 200 tidak berarti checkout terhubung. Jangan memasang binding bisnis sebelum konfigurasi service terkait siap. Tidak ada pengiriman event Queue atau transaksi Xendit online yang dibuktikan oleh pemeriksaan ini.

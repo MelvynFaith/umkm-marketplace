@@ -11,7 +11,7 @@ Gateway sudah menyediakan kedua route berikut. Binding lokal `PAYMENT -> umkm-pa
 | Route publik | Target binding | Pemeriksaan |
 |---|---|---|
 | `GET /payments?orderId={uuid}` | `PAYMENT`, path/query tetap | Gateway memverifikasi JWT buyer; Payment memverifikasi JWT lagi dan kepemilikan order |
-| `POST /webhooks/midtrans` | `PAYMENT`, body tetap | Tanpa JWT pengguna; Payment memverifikasi signature dan mengonfirmasi Status API Midtrans |
+| `POST /webhooks/xendit` | `PAYMENT`, body tetap | Tanpa JWT pengguna; Payment memeriksa header `X-CALLBACK-TOKEN`, lalu mengonfirmasi status dan jumlah invoice ke API Xendit |
 
 Header credential pengguna tidak diteruskan ke webhook. Endpoint `/dev/*` dan route internal Payment tidak dibuka melalui gateway. Tidak ada panggilan sinkron Order ke Payment; binding ini hanya untuk request klien dan notifikasi provider.
 
@@ -27,13 +27,13 @@ Dari root repository jalankan:
 npm run demo:payment:local
 ```
 
-Tidak perlu menjalankan Worker, mengisi `.dev.vars`, menyiapkan key Midtrans atau menyalakan Neon. Script membuat database PGlite sementara dan key JWT baru, lalu membuang database setelah selesai. Script tidak membaca konfigurasi privat.
+Tidak perlu menjalankan Worker, mengisi `.dev.vars`, menyiapkan key Xendit atau menyalakan Neon. Script membuat database PGlite sementara dan key JWT baru, lalu membuang database setelah selesai. Script tidak membaca konfigurasi privat.
 
-Urutan demo: event fixture `order.created` diterima consumer Payment → provider job memanggil mock Snap → status READY dan URL mock dibaca buyer lewat Gateway → signature salah ditolak → signature valid dengan konfirmasi Status API simulasi menghasilkan SUCCEEDED → outbox diterbitkan ke mock Queue. Alur juga memeriksa buyer lain ditolak serta pengulangan event order, webhook, dan relay tanpa duplikasi.
+Urutan demo: event fixture `order.created` diterima consumer Payment → provider job membuat invoice pada mock Xendit → status READY dan URL mock dibaca buyer lewat Gateway → callback token salah ditolak → callback token benar dengan konfirmasi Invoice API simulasi menghasilkan SUCCEEDED → outbox diterbitkan ke mock Queue. Alur juga memeriksa buyer lain ditolak serta pengulangan event order, callback, dan relay tanpa duplikasi.
 
-Hasil aktual setiap run disimpan di `.local/payment-demo/report.md` dan `.local/payment-demo/report.json`, berisi event fixture, respons handler, correlation ID, statistik relay dan event keluaran. Bukti tidak memuat JWT, key, atau signature. Kegagalan membuat exit code nonzero; hasil PASS mensyaratkan seluruh 11 langkah selesai.
+Hasil aktual setiap run disimpan di `.local/payment-demo/report.md` dan `.local/payment-demo/report.json`, berisi event fixture, respons handler, correlation ID, statistik relay dan event keluaran. Bukti tidak memuat JWT, key, atau callback token. Kegagalan membuat exit code nonzero; hasil PASS mensyaratkan seluruh 11 langkah selesai.
 
-Demo memakai Web Request/Response secara in-process melalui handler Gateway/Payment asli. Service binding, keputusan rate limit dan konfirmasi Status API diinjeksi untuk pengujian; Snap serta Queue memakai mock. Ini bukan socket HTTP, checkout dari frontend/Order API, Google login, transaksi Midtrans asli, atau delivery Cloudflare Queues. URL `mock.midtrans` hanya nilai fixture dan tidak perlu dibuka. Order consumer penerima `payment.succeeded` belum dijalankan dalam demo ini.
+Demo memakai Web Request/Response secara in-process melalui handler Gateway/Payment asli. Service binding, keputusan rate limit dan konfirmasi Invoice API diinjeksi untuk pengujian; invoice Xendit serta Queue memakai mock. Ini bukan socket HTTP, checkout dari frontend/Order API, Google login, transaksi Xendit asli, atau delivery Cloudflare Queues. URL `mock.xendit.co` hanya nilai fixture dan tidak perlu dibuka. Order consumer penerima `payment.succeeded` belum dijalankan dalam demo ini.
 
 ### Worker lokal
 
@@ -43,18 +43,18 @@ Siapkan konfigurasi privat Payment sesuai `services/payment/.dev.vars.example`, 
 npm run dev:session09 -- --payment
 ```
 
-Auth, Catalog, Order health, Gateway dan Payment dijalankan bersama. Payment diberi `APP_ENV=development` lewat CLI untuk mode lokal; konfigurasi Worker production tidak diubah menjadi mock. Mode `development` sendiri tidak menjamin Midtrans mock: lihat konfigurasi client Payment. Jangan memakai database production untuk percobaan status pembayaran.
+Auth, Catalog, Order health, Gateway dan Payment dijalankan bersama. Payment diberi `APP_ENV=development` lewat CLI untuk mode lokal; konfigurasi Worker production tidak diubah menjadi mock. Hanya `APP_ENV=test` yang membuat Payment memakai client Xendit tiruan; mode `development` tetap memerlukan `XENDIT_SECRET_KEY`. Jangan memakai database production untuk percobaan status pembayaran.
 
-Uji integrasi terisolasi tanpa Neon atau Midtrans:
+Uji integrasi terisolasi tanpa Neon atau Xendit:
 
 ```powershell
-node --import tsx --test tests/gateway-payment.test.ts tests/gateway.test.ts tests/payment-webhook.test.ts tests/payment-get-endpoint.test.ts tests/gateway-deployment-config.test.ts
+node --import tsx --test tests/gateway-payment.test.ts tests/gateway.test.ts tests/payment-xendit.test.ts tests/payment-get-endpoint.test.ts tests/gateway-deployment-config.test.ts
 npm run typecheck
 ```
 
-Tes integrasi memakai handler Gateway/Payment asli, JWT sementara, PGlite, dan mock konfirmasi Status API. Memeriksa akses buyer, kepemilikan order, signature invalid, signature valid, perubahan status dan satu outbox meski webhook diulang. Ini bukan bukti transaksi Midtrans online.
+Tes integrasi memakai handler Gateway/Payment asli, JWT sementara, PGlite, dan mock konfirmasi Invoice API. Memeriksa akses buyer, kepemilikan order, callback token salah, callback token benar, perubahan status dan satu outbox meski callback diulang. Ini bukan bukti transaksi Xendit online.
 
-CI juga menjalankan `dev:session09 -- --payment` tanpa konfigurasi privat Payment dan memakai `PAYMENT_SMOKE_MODE=enabled` untuk smoke check. Respons yang diharapkan adalah `503 MIDTRANS_NOT_CONFIGURED` dari handler Payment asli, bukan `SERVICE_NOT_CONFIGURED` dari gateway. Mode ini khusus runtime tanpa server key; jangan menjalankannya terhadap konfigurasi privat yang sudah berisi key. Smoke check default (`stopped`) mengharapkan `502 UPSTREAM_UNAVAILABLE` karena binding ada tetapi runtime Payment tidak dijalankan; `unbound` hanya untuk gateway yang belum mempunyai binding Payment.
+CI juga menjalankan `dev:session09 -- --payment` tanpa konfigurasi privat Payment dan memakai `PAYMENT_SMOKE_MODE=enabled` untuk smoke check. Respons yang diharapkan adalah `503 XENDIT_NOT_CONFIGURED` dari handler Payment asli, bukan `SERVICE_NOT_CONFIGURED` dari gateway. Mode ini khusus runtime tanpa callback token; jangan menjalankannya terhadap konfigurasi privat yang sudah berisi key. Smoke check default (`stopped`) mengharapkan `502 UPSTREAM_UNAVAILABLE` karena binding ada tetapi runtime Payment tidak dijalankan; `unbound` hanya untuk gateway yang belum mempunyai binding Payment.
 
 ## Keputusan provider pembayaran, 15 November 2026
 
@@ -90,10 +90,10 @@ Periksa isi binding privat sebelum deploy. Generator mempertahankan binding Orde
 
 Demo marketplace lokal dijalankan ulang pada 12 November dan lulus **16/16 langkah**: checkout, idempotensi, event berulang, URL pembayaran simulasi, signature salah/benar, Order PAID, pengiriman, penyelesaian, dan pembatalan dengan pemulihan stok. Batas simulasi dijelaskan di [alur Order/Payment lokal](order-payment-local-flow.md).
 
-Code freeze masih menunggu deployment Payment lengkap dan verifikasi Sandbox online. Setelah deployment, catat transaksi Sandbox dan callback `/webhooks/midtrans`, delivery event Queue dua arah, Order PAID, serta skenario gagal, kedaluwarsa, duplikasi dan retry. Hasil demo lokal tetap dipisahkan dari hasil online dan penerimaan akses Kelompok E.
+Code freeze masih menunggu deployment Payment lengkap dan verifikasi Sandbox online. Setelah deployment, catat transaksi Sandbox dan callback `/webhooks/xendit`, delivery event Queue dua arah, Order PAID, serta skenario gagal, kedaluwarsa, duplikasi dan retry. Hasil demo lokal tetap dipisahkan dari hasil online dan penerimaan akses Kelompok E.
 
-## Signature manual dan batas dummy key
+## Callback token manual dan batas dummy key
 
-Rumus sesuai implementasi Payment: `SHA512(order_id + status_code + gross_amount + serverKey)`, tanpa pemisah. Nilai `gross_amount` harus sama persis sebagai string, misalnya `25000.00`. Gunakan fungsi `computeSignature` yang tersedia di `services/payment/src/lib/midtrans-signature.ts` pada lingkungan uji privat.
+Xendit mengirim callback ke `POST /webhooks/xendit` dengan header `X-CALLBACK-TOKEN` yang harus sama dengan `XENDIT_CALLBACK_TOKEN` pada Payment. Payment membandingkannya dengan pembanding waktu-konstan. Body callback tidak dipercaya: Payment membaca ulang invoice lewat API Xendit, lalu mencocokkan ID invoice, `external_id` (ID order) dan jumlahnya dengan record Payment sebelum mengubah status.
 
-Signature manual hanya membuktikan signature cocok dengan key tersebut. Sesudah verifikasi, handler tetap memanggil Status API Midtrans. Dummy key atau transaksi yang tidak dikenali dapat menghasilkan `503 STATUS_CHECK_FAILED`, bukan keberhasilan webhook. Dengan signature salah, hasil yang diharapkan `401 INVALID_SIGNATURE`. Checkout nyata memerlukan key Sandbox yang valid, transaksi provider, serta event Order/Payment yang terhubung. Jangan membagikan server key atau signature pada bukti publik.
+Token yang benar hanya membuktikan pengirim mengenal token tersebut. Sesudah itu handler tetap memanggil API Xendit. Dummy key atau invoice yang tidak dikenali menghasilkan `503 XENDIT_STATUS_CHECK_FAILED`, bukan keberhasilan webhook. Tanpa token atau dengan token salah hasilnya `401 INVALID_CALLBACK_TOKEN`; tanpa konfigurasi token Payment menjawab `503 XENDIT_NOT_CONFIGURED`. Checkout nyata memerlukan key Test Mode yang valid, invoice Xendit, serta event Order/Payment yang terhubung. Jangan membagikan secret key atau callback token pada bukti publik.

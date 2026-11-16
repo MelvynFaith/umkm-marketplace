@@ -16,7 +16,6 @@ Tes lokal tidak membuktikan Payment sudah dideploy atau pembayaran online berhas
 | GET /payments/health | Publik | Liveness; dipetakan ke /health Worker, bukan pemeriksaan database/provider |
 | GET /payments?orderId={uuid} | JWT buyer pemilik order | Status dan URL invoice saat READY; order orang lain 404 |
 | POST /webhooks/xendit | x-callback-token | Konfirmasi status/jumlah lewat API Xendit sebelum transaksi SQL dan outbox |
-| POST /webhooks/midtrans | Signature legacy | Dipertahankan untuk regresi lama; deployment Xendit tidak memasang secret Midtrans |
 
 Endpoint development /dev/run-provider-worker dan /dev/run-outbox-relay hanya
 aktif dengan APP_ENV=development. Ingress langsung Worker production ditutup.

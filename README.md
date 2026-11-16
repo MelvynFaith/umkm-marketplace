@@ -19,7 +19,7 @@ Arsitektur ada di [docs/architecture/overview.md](docs/architecture/overview.md)
 | Auth Service | REST + Google OIDC/PKCE | Online: login Google, JWT RS256, database pengguna, pengajuan seller, approve/reject/suspend/reactivate oleh admin, Client Credentials |
 | Catalog Service | GraphQL Yoga | Online: query publik dan introspection, toko dan produk seller, API stok partner, reservasi stok internal untuk Order |
 | Order Service | REST | Online sejak 12 November: checkout idempoten, baca, cancel, ship, complete, event lewat Cloudflare Queues dan Cron expiry |
-| Payment Service | REST + callback provider | Xendit Test Mode dipilih; kode di `main` masih Midtrans dan belum dideploy |
+| Payment Service | REST + callback provider | Xendit Test Mode; online, alur order, invoice, bayar simulasi dan callback terbukti 2026-11-16 |
 | Frontend | React + Vite | Online: katalog, login, akun, toko dan produk seller, keranjang, checkout per toko, pesanan, admin, halaman dokumentasi API |
 | Message broker | Cloudflare Queues | Queue `order-events`, `payment-events` dan DLQ tersedia; dipakai Order sejak 12 November |
 | Database | PostgreSQL (Neon) | Database terpisah untuk Auth, Catalog dan Order; database Payment disiapkan |

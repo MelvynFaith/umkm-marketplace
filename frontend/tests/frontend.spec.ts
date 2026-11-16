@@ -298,7 +298,7 @@ test('API docs publish actual local-service OpenAPI and SDL contracts', async ({
   expect(Object.keys(contract.paths).filter(path => !path.startsWith('/orders') && !path.startsWith('/payments') && !path.startsWith('/webhooks/')).sort()).toEqual(['/auth/reactivation-requests', '/admin/reactivation-requests', '/admin/reactivation-requests/{requestId}/approve', '/admin/reactivation-requests/{requestId}/reject', '/', '/.well-known/jwks.json', '/auth/callback', '/auth/login', '/auth/me', '/auth/token', '/health', '/seller-applications', '/seller-applications/me', '/admin/seller-applications', '/admin/seller-applications/{applicationId}/approve', '/admin/seller-applications/{applicationId}/reject', '/admin/users', '/admin/users/{userId}/suspend', '/admin/users/{userId}/reactivate', '/auth/refresh', '/auth/logout'].sort());
   expect(contract.paths['/orders'].post).toBeDefined();
   expect(contract.paths['/payments'].get).toBeDefined();
-  expect(contract.paths['/webhooks/midtrans'].post.security).toEqual([]);
+  expect(contract.paths['/webhooks/xendit'].post.security).toEqual([{ Payment_xenditCallbackToken: [] }]);
   expect(contract.servers).toHaveLength(1);
   expect(contract.servers[0].url).toBe('http://127.0.0.1:3001');
   const sdl = await page.request.get('/api-docs/generated/schema.graphql');

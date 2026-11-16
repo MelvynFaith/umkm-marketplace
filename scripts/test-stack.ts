@@ -10,7 +10,7 @@
 //   GET  /health                      readiness
 //   GET  /tokens                      fresh JWTs for the demo identities
 //   POST /login-as {"identity":"..."} identity returned by the stubbed browser login
-//   POST /pay {"orderId","outcome"}   sends a signed provider notification through the gateway
+//   POST /pay {"orderId","outcome"}   sends a provider callback with the callback token through the gateway
 //                                     (outcome: settlement, deny, cancel or expire)
 //   GET  /stock/{productId}           Catalog onHand, reserved and available
 // Google login cannot run in CI, so GET /auth/login?ui=1 answers like the real popup with a token for the
@@ -33,13 +33,13 @@ import type { CatalogEnv } from '../services/catalog/src/types.js';
 import { consumePaymentEvents, createOrderApp, type OrderEnv } from '../services/order/src/index.js';
 import type { Database as OrderDatabase } from '../services/order/src/database.js';
 import { handleOrderCancelled, handleOrderCreated } from '../services/payment/src/consumers/order-events.js';
-import type { MidtransClient } from '../services/payment/src/lib/midtrans-client.js';
+import type { XenditClient } from '../services/payment/src/lib/xendit-client.js';
 import { MockQueue } from '../services/payment/src/lib/queue-adapter.js';
 import { runProviderWorker } from '../services/payment/src/jobs/provider-worker.js';
+import { buildPaymentEvent, writeOutboxEvent } from '../services/payment/src/lib/outbox.js';
 import { runOutboxRelay } from '../services/payment/src/relay/outbox-relay.js';
 import { registerPaymentsRoute } from '../services/payment/src/routes/payments.js';
 import { registerWebhooksRoute } from '../services/payment/src/routes/webhooks.js';
-import { computeSignature } from '../services/payment/src/lib/midtrans-signature.js';
 import type { Env as PaymentEnv } from '../services/payment/src/lib/db.js';
 
 const gatewayPort = Number(process.env.STACK_GATEWAY_PORT ?? 3000);
@@ -121,24 +121,26 @@ const context = { waitUntil: (work: Promise<unknown>) => { pending.push(work); }
 const order = createOrderApp({ database: orderDatabase });
 
 // Provider double: returns a checkout URL on the Xendit Test Mode host and reports the status chosen through /pay.
-const provider: MidtransClient = {
-  async createSnapTransaction(params) {
+const notified = new Map<string, { status: string; amount: number }>();
+const provider: XenditClient = {
+  async createInvoice(params) {
     const ref = `stack-${params.orderId}`;
-    return { ok: true, token: ref, redirectUrl: `https://checkout-staging.xendit.co/web/${ref}`, providerRef: ref };
+    return { ok: true, invoiceId: ref, invoiceUrl: `https://checkout-staging.xendit.co/web/${ref}`, providerRef: ref };
   },
+  // The webhook route confirms a callback against the provider; here the provider is whatever /pay last announced.
+  async getInvoiceStatus(invoiceId) {
+    const orderId = invoiceId.replace(/^stack-/, '');
+    const known = notified.get(orderId);
+    if (!known) return { ok: false, permanent: true, error: 'unknown invoice' };
+    return { ok: true, status: known.status, externalId: orderId, snapshot: { id: invoiceId, externalId: orderId, status: known.status, amount: known.amount, paidAmount: known.status === 'PAID' ? known.amount : undefined, currency: 'IDR' } };
+  },
+  async expireInvoice() { return { ok: true }; },
 };
-const notified = new Map<string, { statusCode: string; status: string; amount: string }>();
-const paymentEnv: PaymentEnv = { ...authEnv, MIDTRANS_SERVER_KEY: `stack-${crypto.randomUUID()}`, MIDTRANS_IS_PRODUCTION: 'false' } as PaymentEnv;
+const callbackToken = `stack-${crypto.randomUUID()}`;
+const paymentEnv: PaymentEnv = { ...authEnv, XENDIT_SECRET_KEY: `stack-${crypto.randomUUID()}`, XENDIT_CALLBACK_TOKEN: callbackToken } as PaymentEnv;
 const payment = new Hono<{ Bindings: PaymentEnv }>();
 registerPaymentsRoute(payment, () => ({ database: paymentDb as any }));
-registerWebhooksRoute(payment, () => ({ database: paymentDb as any }), {
-  statusConfirmer: async orderId => {
-    const status = notified.get(orderId);
-    if (!status) return { ok: false, permanent: true, error: 'unknown order' } as any;
-    return { ok: true, snapshot: { orderId, transactionId: `stack-${orderId}`, statusCode: status.statusCode, grossAmount: status.amount,
-      transactionStatus: status.status, fraudStatus: 'accept' } };
-  },
-});
+registerWebhooksRoute(payment, () => ({ database: paymentDb as any }), { xenditClient: provider });
 
 const counters = new Map<string, Counter>();
 const gatewayEnv: GatewayEnv = {
@@ -207,7 +209,10 @@ createServer(async (req, res) => {
   }
 }).listen(gatewayPort, '127.0.0.1');
 
-const outcomes: Record<string, string> = { settlement: '200', deny: '202', cancel: '202', expire: '407' };
+// A Xendit invoice ends as PAID or EXPIRED. The older outcome names of the control API map onto those; deny and cancel have no
+// Xendit invoice status, so they publish the payment.failed event directly and test how Order reacts to it.
+const outcomes: Record<string, string> = { settlement: 'PAID', expire: 'EXPIRED' };
+const failures: Record<string, 'DENIED' | 'CANCELLED'> = { deny: 'DENIED', cancel: 'CANCELLED' };
 createServer(async (req, res) => {
   const send = (status: number, data: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
   try {
@@ -229,16 +234,24 @@ createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/pay') {
       const outcome = input.outcome ?? 'settlement';
-      if (!outcomes[outcome]) return send(400, { error: 'unknown outcome' });
+      if (!outcomes[outcome] && !failures[outcome]) return send(400, { error: 'unknown outcome' });
       await pump();
       const row = (await orderDb.query<{ total_amount: number }>('SELECT total_amount FROM order_orders WHERE id = $1', [input.orderId])).rows[0];
       if (!row) return send(404, { error: 'unknown order' });
-      const amount = Number(row.total_amount).toFixed(2), statusCode = outcomes[outcome];
-      notified.set(input.orderId, { statusCode, status: outcome, amount });
-      const notification = { order_id: input.orderId, status_code: statusCode, gross_amount: amount, transaction_id: `stack-${input.orderId}`,
-        transaction_status: outcome, signature_key: await computeSignature({ orderId: input.orderId, statusCode, grossAmount: amount, serverKey: paymentEnv.MIDTRANS_SERVER_KEY! }) };
-      const response = await gateway.fetch(new Request(`${gatewayUrl}/webhooks/midtrans`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(notification) }), gatewayEnv);
+      if (failures[outcome]) {
+        const record = (await paymentDb.query<{ id: string; order_id: string; amount: number; currency: string }>(
+          'SELECT id, order_id, amount, currency FROM payment WHERE order_id = $1', [input.orderId])).rows[0];
+        if (!record) return send(404, { error: 'no payment for this order' });
+        await paymentDb.query("UPDATE payment SET status = 'FAILED', updated_at = NOW() WHERE id = $1", [record.id]);
+        await writeOutboxEvent(paymentDb as any, buildPaymentEvent(record, 'payment.failed', failures[outcome]));
+        await pump(); await pump();
+        return send(200, { status: 'OK', paymentStatus: 'FAILED', duplicate: false });
+      }
+      const amount = Number(row.total_amount), status = outcomes[outcome], invoiceId = `stack-${input.orderId}`;
+      notified.set(input.orderId, { status, amount });
+      const notification = { id: invoiceId, external_id: input.orderId, status, amount };
+      const response = await gateway.fetch(new Request(`${gatewayUrl}/webhooks/xendit`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-callback-token': callbackToken }, body: JSON.stringify(notification) }), gatewayEnv);
       await pump(); await pump();
       return send(response.status, await response.json());
     }

@@ -15,13 +15,12 @@ import type { CatalogEnv } from '../services/catalog/src/types.js';
 import { consumePaymentEvents, createOrderApp, type OrderEnv } from '../services/order/src/index.js';
 import type { Database } from '../services/order/src/database.js';
 import { handleOrderCancelled, handleOrderCreated } from '../services/payment/src/consumers/order-events.js';
-import { MockMidtransClient } from '../services/payment/src/lib/midtrans-client.js';
+import { MockXenditClient } from '../services/payment/src/lib/xendit-client.js';
 import { MockQueue } from '../services/payment/src/lib/queue-adapter.js';
 import { runProviderWorker } from '../services/payment/src/jobs/provider-worker.js';
 import { runOutboxRelay } from '../services/payment/src/relay/outbox-relay.js';
 import { registerPaymentsRoute } from '../services/payment/src/routes/payments.js';
 import { registerWebhooksRoute } from '../services/payment/src/routes/webhooks.js';
-import { computeSignature } from '../services/payment/src/lib/midtrans-signature.js';
 import type { Env } from '../services/payment/src/lib/db.js';
 
 // No .dev.vars, cloud database, provider credential or real Queue is read.
@@ -62,16 +61,17 @@ try {
   const context = { waitUntil: (work: Promise<unknown>) => { pending.push(work); }, passThroughOnException() {}, props: {} } as ExecutionContext;
   const settle = async () => { while (pending.length) await Promise.all(pending.splice(0)); };
   const order = createOrderApp({ database });
-  const paymentEnv: Env = { ...authEnv, MIDTRANS_SERVER_KEY: 'isolated-demo-signature-key', MIDTRANS_IS_PRODUCTION: 'false' };
+  const paymentEnv: Env = { ...authEnv, XENDIT_SECRET_KEY: 'isolated-demo-secret-key', XENDIT_CALLBACK_TOKEN: 'isolated-demo-callback-token' };
   const payment = new Hono<{ Bindings: Env }>();
   registerPaymentsRoute(payment, () => ({ database: paymentDb }));
   let paidOrder: { id: string; totalAmount: number };
   let confirmations = 0;
-  registerWebhooksRoute(payment, () => ({ database: paymentDb }), { statusConfirmer: async id => {
-    assert.equal(id, paidOrder.id); confirmations++;
-    return { ok: true, snapshot: { orderId: id, transactionId: 'isolated-demo-transaction', statusCode: '200',
-      grossAmount: paidOrder.totalAmount.toFixed(2), transactionStatus: 'settlement', fraudStatus: 'accept' } };
-  } });
+  const xendit = new MockXenditClient('success');
+  xendit.getInvoiceStatus = async invoiceId => {
+    assert.equal(invoiceId, `mock-inv-${paidOrder.id}`); confirmations++;
+    return { ok: true, status: 'PAID', externalId: paidOrder.id, snapshot: { id: invoiceId, externalId: paidOrder.id, status: 'PAID', amount: paidOrder.totalAmount, paidAmount: paidOrder.totalAmount, currency: 'IDR' } };
+  };
+  registerWebhooksRoute(payment, () => ({ database: paymentDb }), { xenditClient: xendit });
   const env: GatewayEnv = {
     APP_ENV: 'test', JWT_ISSUER: authEnv.JWT_ISSUER, JWT_AUDIENCE: authEnv.JWT_AUDIENCE,
     AUTH: orderEnv.AUTH!, CATALOG: orderEnv.CATALOG!,
@@ -82,9 +82,9 @@ try {
   const buyer = await issueToken({ sub: 'demo:flow-buyer', role: 'buyer', scope: 'read:catalog' }, authEnv);
   const other = await issueToken({ sub: 'demo:flow-other', role: 'buyer', scope: 'read:catalog' }, authEnv);
   const seller = await issueToken({ sub: 'demo:seller-d', role: 'seller', scope: 'read:catalog write:catalog' }, authEnv);
-  async function call(name: string, path: string, expected: number, token?: string, body?: object, method = body ? 'POST' : 'GET', key?: string) {
+  async function call(name: string, path: string, expected: number, token?: string, body?: object, method = body ? 'POST' : 'GET', key?: string, callbackToken?: string) {
     const response = await gateway.request('https://isolated-gateway.example.test' + path, {
-      method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { 'Idempotency-Key': key } : {}) },
+      method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { 'Idempotency-Key': key } : {}), ...(callbackToken ? { 'X-Callback-Token': callbackToken } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     }, env);
     const result = await response.json() as any;
@@ -106,18 +106,17 @@ try {
   assert.equal((await paymentDb.query('SELECT id FROM payment')).rows.length, 1);
   assert.equal((await paymentDb.query('SELECT id FROM provider_jobs')).rows.length, 1);
   record('04 Actual order.created delivered twice to Payment consumer', { payments: 1, providerJobs: 1 });
-  const provider = await runProviderWorker(paymentDb, new MockMidtransClient('success'));
+  const provider = await runProviderWorker(paymentDb, xendit);
   assert.equal(provider.succeeded, 1);
   const ready = await call('05 Buyer reads mock payment URL through Gateway', '/payments?orderId=' + paidOrder.id, 200, buyer);
-  assert.equal(ready.body.status, 'READY'); assert.match(ready.body.paymentUrl, /^https:\/\/mock\.midtrans\//);
+  assert.equal(ready.body.status, 'READY'); assert.match(ready.body.paymentUrl, /^https:\/\/mock\.xendit\.co\//);
   await call('06 Another buyer cannot read the payment', '/payments?orderId=' + paidOrder.id, 404, other);
-  const payload = { order_id: paidOrder.id, status_code: '200', gross_amount: paidOrder.totalAmount.toFixed(2), transaction_id: 'isolated-demo-transaction', transaction_status: 'settlement',
-    signature_key: await computeSignature({ orderId: paidOrder.id, statusCode: '200', grossAmount: paidOrder.totalAmount.toFixed(2), serverKey: paymentEnv.MIDTRANS_SERVER_KEY! }) };
-  await call('07 Invalid webhook signature rejected', '/webhooks/midtrans', 401, undefined, { ...payload, signature_key: '0'.repeat(128) });
+  const payload = { id: `mock-inv-${paidOrder.id}`, external_id: paidOrder.id, status: 'PAID', amount: paidOrder.totalAmount };
+  await call('07 Invalid callback token rejected', '/webhooks/xendit', 401, undefined, payload, 'POST', undefined, 'wrong-token');
   assert.equal(confirmations, 0);
-  const success = await call('08 Valid signature and mocked Status API settle payment', '/webhooks/midtrans', 200, undefined, payload);
+  const success = await call('08 Valid callback token and mocked Invoice API settle payment', '/webhooks/xendit', 200, undefined, payload, 'POST', undefined, paymentEnv.XENDIT_CALLBACK_TOKEN);
   assert.equal(success.body.paymentStatus, 'SUCCEEDED');
-  const duplicate = await call('09 Duplicate webhook creates no extra payment event', '/webhooks/midtrans', 200, undefined, payload);
+  const duplicate = await call('09 Duplicate callback creates no extra payment event', '/webhooks/xendit', 200, undefined, payload, 'POST', undefined, paymentEnv.XENDIT_CALLBACK_TOKEN);
   assert.equal(duplicate.body.duplicate, true);
   const queue = new MockQueue();
   assert.equal((await runOutboxRelay(paymentDb, queue)).published, 1);
@@ -153,7 +152,7 @@ try {
   process.exitCode = 1;
 } finally {
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-  const scope = 'Actual Gateway, Auth token/JWKS, Catalog reservation, Order API/consumer and Payment handlers in-process. Separate PGlite Order/Payment databases, memory Catalog, generated JWT, mocked service-binding transport, in-memory Queue delivery, mock Snap and mock Status API. No Neon, Google login, socket HTTP, Cloudflare Queue delivery or real Midtrans transaction.';
+  const scope = 'Actual Gateway, Auth token/JWKS, Catalog reservation, Order API/consumer and Payment handlers in-process. Separate PGlite Order/Payment databases, memory Catalog, generated JWT, mocked service-binding transport, in-memory Queue delivery, mock Snap and mock Status API. No Neon, Google login, socket HTTP, Cloudflare Queue delivery or real Xendit transaction.';
   const report = { checkedAt, revision, passed, scope, productionDataMutated: false, completedSteps: steps.length, steps };
   await mkdir(output, { recursive: true });
   await writeFile(new URL('report.json', output), JSON.stringify(report, null, 2) + '\n');

@@ -5,8 +5,6 @@ export interface Env {
   JWT_PUBLIC_JWK: string;
   JWT_ISSUER: string;
   JWT_AUDIENCE: string;
-  MIDTRANS_SERVER_KEY?: string;
-  MIDTRANS_IS_PRODUCTION?: string;
   PAYMENT_PROVIDER?: string;
   XENDIT_TEST_MODE?: string;
   XENDIT_RECOVERY_PROBE_ORDER_ID?: string;

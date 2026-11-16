@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://umkm-marketplace.local/events/payment.expired.schema.json",
   "title": "payment.expired v1",
-  "description": "Published by Payment when Midtrans marks the Snap transaction expired. Order transitions PENDING_PAYMENT to EXPIRED (FR-PAY-04).",
+  "description": "Published by Payment when Xendit marks the invoice expired. Order transitions PENDING_PAYMENT to EXPIRED (FR-PAY-04).",
   "type": "object",
   "allOf": [{ "$ref": "envelope.schema.json" }],
   "properties": {

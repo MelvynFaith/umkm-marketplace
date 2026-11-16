@@ -49,7 +49,7 @@ async function insertPayment(
       orderId,
       options.buyer ?? buyerId,
       status,
-      status === 'READY' ? 'https://mock.midtrans.test/redirect' : null,
+      status === 'READY' ? 'https://mock.xendit.test/redirect' : null,
       new Date(Date.now() + 15 * 60_000).toISOString(),
       options.reconciliation ?? false,
     ]
@@ -230,7 +230,7 @@ test('returns READY with paymentUrl after provider transaction is ready', async 
   assert.equal(response.status, 200);
   assert.equal(body.status, 'READY');
   assert.ok(body.expiresAt);
-  assert.equal(body.paymentUrl, 'https://mock.midtrans.test/redirect');
+  assert.equal(body.paymentUrl, 'https://mock.xendit.test/redirect');
   assert.ok(body.correlationId);
 });
 

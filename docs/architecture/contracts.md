@@ -45,7 +45,7 @@ Path berikut relatif terhadap URL gateway. Tidak ada route publik menuju `/inter
 | Gateway `/`, `/health` | Petunjuk/liveness gateway, bukan health Auth atau database |
 | `/auth/health`, `/catalog/health` | Gateway memetakan ke `/health` service terkait |
 | `/auth/*`, `/.well-known/jwks.json`, `/graphql`, `/partner/products/{id}/stock` | Kandidat integrasi awal; hanya pasangan method/path persis pada tabel yang diizinkan, bukan wildcard seluruh service |
-| `/orders*`, `/payments`, `/webhooks/midtrans`, `/seller-applications`, `/admin/*` | Target berikutnya setelah service dan kontraknya tersedia/direview; pada kandidat awal route ini mendapat `404` |
+| `/orders*`, `/payments`, `/webhooks/xendit`, `/seller-applications`, `/admin/*` | Target berikutnya setelah service dan kontraknya tersedia/direview; pada kandidat awal route ini mendapat `404` |
 | `/internal/*`, antrean/consumer | Tidak diterbitkan sebagai API publik gateway |
 
 | Method dan path | Tujuan | Kebijakan akses | Hasil utama |
@@ -71,7 +71,7 @@ Path berikut relatif terhadap URL gateway. Tidak ada route publik menuju `/inter
 | `POST /admin/seller-applications/{id}/approve` atau `/reject` | Auth | Admin JWT; hanya dari `PENDING` | `200`; role berubah pada token berikutnya |
 | `POST /admin/users/{id}/suspend` | Auth | Admin JWT | `200`; pengguna tidak mendapat token baru |
 | `GET /payments?orderId=...` | Payment | Buyer JWT pemilik berdasarkan proyeksi buyerId | `200` status/aksi bayar atau `404` |
-| `POST /webhooks/midtrans` | Payment | Tanpa JWT pengguna; verifikasi notifikasi dilakukan Payment | `2xx` setelah penyimpanan aman; payload invalid ditolak |
+| `POST /webhooks/xendit` | Payment | Tanpa JWT pengguna; verifikasi notifikasi dilakukan Payment | `2xx` setelah penyimpanan aman; payload invalid ditolak |
 | `PATCH /partner/products/{id}/stock` | Catalog | API key valid, belum kedaluwarsa, scope write:stock, toko sesuai | `200` stok baru |
 
 Gateway memvalidasi JWT yang disertakan, termasuk pada route GraphQL publik. Token yang disertakan tetapi invalid menghasilkan `401`; jangan menurunkannya menjadi akses anonim. Callback login dan webhook mengikuti mekanisme autentikasinya sendiri, bukan dipaksa memakai JWT pengguna.
@@ -125,7 +125,7 @@ Klien tidak mengirim `buyerId`, `shopId`, harga, total, role, atau status sebaga
 1. Buyer mengirim UUID `Idempotency-Key`; Order mengklaim key secara atomik dengan unique constraint per buyer, hash body yang telah dinormalisasi, dan satu orderId stabil sebelum memanggil Catalog. Retry/proses yang pulih memakai orderId tersebut; tidak membuat identitas reservasi baru untuk key sama.
 2. Order meminta Catalog melakukan cek harga dan reservasi secara atomik. Catalog mengembalikan reservationId, shopId, shopOwnerId (pemilik toko, untuk akses seller), snapshot harga, total IDR dan expiresAt.
 3. Order menyimpan snapshot item, status `PENDING_PAYMENT`, reservationId dan event outbox dalam transaksi lokal.
-4. Order menjawab `201` dengan ID, status dan expiresAt; respons tidak menunggu transaksi Midtrans tersedia.
+4. Order menjawab `201` dengan ID, status dan expiresAt; respons tidak menunggu invoice Xendit tersedia.
 5. Relay mengirim `order.created` dari outbox; Payment membuat atau melanjutkan transaksi secara idempoten.
 
 Buyer yang mengulang key dan body sama mendapat order dan hasil checkout yang sama, tanpa reservasi/event/transaksi kedua. Key sama dengan body berbeda menghasilkan `409 IDEMPOTENCY_CONFLICT`. Key milik buyer berbeda tidak menjadi akses ke order buyer pertama. Request bersamaan yang masih diproses memberi `409 REQUEST_IN_PROGRESS` dan boleh diulang; kebijakan retensi key akan ditetapkan pada kontrak final.
@@ -142,7 +142,7 @@ Kebutuhan terkait: AR-02, FR-PAY-01 sampai FR-PAY-04.
 - Klien dapat retry dengan backoff terbatas sambil mempertahankan orderId yang diterima dari checkout. `404` bukan alasan membuat order baru.
 - Jika proyeksi sudah ada tetapi transaksi provider belum siap, respons `200` berisi status `PENDING`, tanpa paymentUrl. Ketika siap, status dan paymentUrl/token yang memang dibutuhkan buyer dikembalikan.
 - Error permanen provider menghasilkan status aplikasi yang terdokumentasi; sistem tidak mengarang URL pembayaran. Skema status Payment dan bentuk respons final dibuat di OpenAPI berikutnya.
-- Midtrans hanya mengakses webhook melalui gateway. Payment memverifikasi signature dan mengonfirmasi status ke API Midtrans sebelum menerbitkan hasil pembayaran.
+- Xendit hanya mengakses webhook melalui gateway. Payment memverifikasi `X-CALLBACK-TOKEN` dan mengonfirmasi status ke API Xendit sebelum menerbitkan hasil pembayaran.
 - Webhook ganda menghasilkan efek bisnis satu kali. `2xx` diberikan setelah hasil atau pekerjaan lanjutan tersimpan secara tahan gagal, bukan sebelum ada penyimpanan.
 - Payment dan Order tidak saling memanggil sinkron, termasuk untuk membaca status pembayaran, memvalidasi pemilik, atau mengambil token bayar.
 
