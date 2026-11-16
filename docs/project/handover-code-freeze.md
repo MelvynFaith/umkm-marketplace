@@ -205,7 +205,7 @@ Daftar ini jujur terhadap kondisi saat ditulis. Perbarui saat freeze.
 
 | Keterbatasan | Dampak bagi penguji |
 |---|---|
-| **Payment online, tetapi alur invoice belum terbukti** (per 2026-11-16 `/payments/health` menjawab 200 dan webhook tanpa callback token ditolak `401`; pembuatan invoice Xendit masih diperbaiki) | Sampai invoice terbentuk, order berhenti di `PENDING_PAYMENT` lalu `EXPIRED`. Status `PAID`, `SHIPPED`, `COMPLETED` baru terbukti lokal. Skenario [OP-01 sampai OP-09](order-payment-online-plan.md) belum dijalankan online |
+| **Payment online; alur bayar terbukti sampai `PAID`** (2026-11-16: order, invoice Xendit Test Mode, pembayaran simulasi, callback `200`, status `PAID`). Invoice dibuat oleh cron setiap menit, jadi tautan bayar muncul sampai satu menit setelah checkout | Status `SHIPPED` dan `COMPLETED` serta skenario gagal, kedaluwarsa, callback duplikat dan pembayaran terlambat ([OP-01 sampai OP-09](order-payment-online-plan.md)) baru teruji lokal. Callback hanya dikirim ke invoice yang dibuat dengan key akun Xendit yang menyimpan URL webhook |
 | Provider pembayaran: Xendit **Test Mode** | Tidak ada uang sungguhan. Halaman bayar memakai host `checkout-staging.xendit.co` |
 | Satu lingkungan production. Tidak ada staging terpisah dan data demo bersama dengan data uji | Uji yang mengubah data memerlukan fixture milik penguji dan koordinasi operator. Jangan menghapus data demo |
 | Rate limit gateway 20 request per 10 detik per bucket IP serta identitas | Pengguna satu jaringan berbagi kuota. Lihat bagian 11 |

@@ -2,7 +2,7 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.18 (usulan penerimaan kelompok)
+**Versi dokumen:** 0.19 (usulan penerimaan kelompok)
 **Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
@@ -207,7 +207,7 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 | FR-ORD-01 | Pembeli mengelola keranjang belanja | S | Accepted | Ada (frontend: penyimpanan per akun pada browser yang sama, ubah/hapus jumlah, checkout per toko dengan idempotency key) |
 | FR-ORD-02 | Pembeli membuat order; harga diambil dari Catalog, bukan dari input klien | M | Accepted | Ada (deploy production 2026-11-12; koleksi Postman Order lulus online dengan akun Google asli pada 2026-11-14) |
 | FR-ORD-03 | Saat order dibuat, stok direservasi; order gagal jika stok tidak cukup | M | Accepted | Ada (reservasi di Catalog production; online 2026-11-14: dua buyer berebut unit terakhir tiga kali, selalu tepat satu order dan satu `409 STOCK_CONFLICT`; stok kembali setelah cancel) |
-| FR-ORD-04 | Order memiliki siklus status: `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `EXPIRED` | M | Changed | Sebagian (seluruh transisi teruji lokal; di production baru `PENDING_PAYMENT`, `CANCELLED` dan `EXPIRED` terbukti, `PAID` dan seterusnya menunggu Payment) |
+| FR-ORD-04 | Order memiliki siklus status: `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `EXPIRED` | M | Changed | Sebagian (seluruh transisi teruji lokal. Di production terbukti `PENDING_PAYMENT`, `PAID`, `CANCELLED` dan `EXPIRED`; `PAID` terbukti 2026-11-16 setelah callback Xendit Test Mode. `SHIPPED` dan `COMPLETED` belum diuji online) |
 | FR-ORD-05 | Pembeli melihat daftar dan detail ordernya sendiri; seller melihat order untuk tokonya | M | Accepted | Ada (`GET /orders` dan detail; diuji online) |
 | FR-ORD-06 | Order yang dibatalkan atau kedaluwarsa melepas reservasi stok | M | Accepted | Ada (cancel buyer dan expiry oleh Cron di `commitDeadline` terbukti online pada 2026-11-14; payment.failed/expired teruji lokal) |
 | FR-ORD-07 | Respons detail order menyertakan tautan aksi berikutnya (`_links`: `pay`, `cancel`, `ship`, `complete`) | C | Accepted | Ada (`self`, `pay`, `cancel`, `ship`, `complete` sesuai status dan peran; `pay` belum berfungsi sebelum Payment online) |
@@ -219,10 +219,10 @@ Alasan desain FR-AUTH-06 sampai 09 ada di [ADR-0009](../architecture/adr/0009-se
 
 | ID | Kebutuhan | Prioritas | Status | Implementasi |
 |---|---|---|---|---|
-| FR-PAY-01 | Payment Service membuat transaksi di provider pembayaran (Xendit Test Mode) saat menerima event `order.created` | M | Changed | Prototipe (consumer `order.created` dan pembuatan transaksi Snap teruji lokal dengan mock Midtrans; belum dideploy) |
-| FR-PAY-02 | Pembeli memperoleh token atau URL pembayaran untuk ordernya | M | Accepted | Prototipe (`GET /payments` mengembalikan `paymentUrl`; belum dideploy) |
-| FR-PAY-03 | Payment Service menerima callback provider, memverifikasi keasliannya (token callback Xendit), lalu mengonfirmasi status dan jumlah ke API provider | M | Changed | Prototipe (verifikasi `signature_key` dan konfirmasi Status API teruji lokal; belum dideploy) |
-| FR-PAY-04 | Payment Service menerbitkan event `payment.succeeded`, `payment.failed`, atau `payment.expired` | M | Accepted | Prototipe (event lewat transactional outbox teruji lokal; belum dideploy) |
+| FR-PAY-01 | Payment Service membuat transaksi di provider pembayaran (Xendit Test Mode) saat menerima event `order.created` | M | Changed | Ada (terbukti online 2026-11-16: consumer `order.created` menyimpan payment dan job, lalu provider worker membuat invoice di Xendit Test Mode; invoice terbaca di `checkout-staging.xendit.co`) |
+| FR-PAY-02 | Pembeli memperoleh token atau URL pembayaran untuk ordernya | M | Accepted | Ada (terbukti online 2026-11-16: `GET /payments?orderId=` mengembalikan `paymentUrl` ke halaman invoice Xendit milik buyer pemilik order; buyer lain mendapat `404`) |
+| FR-PAY-03 | Payment Service menerima callback provider, memverifikasi keasliannya (token callback Xendit), lalu mengonfirmasi status dan jumlah ke API provider | M | Changed | Ada (terbukti online 2026-11-16: callback dengan token salah ditolak `401`; callback Xendit asli diterima `200` setelah status, jumlah dan identitas invoice dikonfirmasi ke API Xendit. Satu invoice uji; callback duplikat teruji lokal) |
+| FR-PAY-04 | Payment Service menerbitkan event `payment.succeeded`, `payment.failed`, atau `payment.expired` | M | Accepted | Sebagian (`payment.succeeded` terbukti online: Order berubah menjadi `PAID`. `payment.failed` terbit di production saat pembuatan invoice gagal. `payment.expired` baru teruji lokal) |
 
 ### 5.5 Partner UMKM (PTR)
 
@@ -263,7 +263,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-SEC-02 | JWT ditandatangani RS256, masa berlaku pendek (draf: 15 menit), divalidasi di gateway dan di tiap service | M | Accepted | Ada |
 | NFR-SEC-03 | Setiap operasi mengecek kepemilikan sumber daya (seller hanya mengubah tokonya, pembeli hanya melihat ordernya) untuk mencegah BOLA | M | Accepted | Sebagian (Auth, Catalog, Order) |
 | NFR-SEC-04 | API key disimpan sebagai hash, dikirim lewat header, terikat satu toko, memiliki scope dan masa berlaku, dapat dirotasi dan dicabut | M | Accepted | Ada untuk Catalog (hash SHA-256, header X-API-Key, scope write:stock, terikat toko, masa berlaku maksimal 90 hari, issue/rotate/revoke admin; PARTNER_KEYS_JSON tetap fallback) |
-| NFR-SEC-05 | Callback pembayaran diproses hanya jika keasliannya terverifikasi (signature atau token callback provider) | M | Changed | Prototipe (verifikasi signature Midtrans teruji lokal di `main`; verifikasi token callback Xendit ada di branch Payment; belum dideploy) |
+| NFR-SEC-05 | Callback pembayaran diproses hanya jika keasliannya terverifikasi (signature atau token callback provider) | M | Changed | Ada (terbukti online 2026-11-16: callback tanpa token atau dengan token salah ditolak `401` sebelum diproses; callback dengan token benar diproses setelah konfirmasi ke API Xendit. Insiden: key API dan webhook berasal dari akun Xendit berbeda sehingga token callback tidak cocok; diperbaiki dengan key dari akun yang sama) |
 | NFR-SEC-06 | Koneksi ke Neon memakai TLS; setiap service memakai database atau role sendiri | S | Accepted | Sebagian (TLS ada; Order memakai database `umkm_order` dan role runtime dengan hak minimum. Catalog production `neondb` memakai `umkm_catalog_runtime`; live session `@neondatabase/serverless` teramati dengan role tersebut. Hak `CREATEDB`, `CREATEROLE`, `BYPASSRLS`, keanggotaan `neon_superuser`, dan DELETE produk tidak diberikan) |
 | NFR-SEC-07 | GraphQL dibatasi depth dan complexity; introspection tetap aktif; mutation memerlukan scope `write:catalog` | M | Accepted | Ada |
 | NFR-SEC-08 | Secret hanya disimpan di environment variable atau secret store platform | M | Accepted | Ada |
@@ -324,7 +324,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 |---|---|---|---|---|
 | NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Accepted | Sebagian (Auth, Catalog, Order, gateway, frontend) |
 | NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Accepted | Sebagian (hasil seed migrasi `003_demo_catalog_assortment.sql` terverifikasi di production `neondb`: 9 produk FOOD dan 9 CLOTHING; shop/product ID demo bersama dicatat di handoff, tetapi bukan fixture khusus Kelompok E. Dua toko tanpa produk ditemukan, tetapi pemiliknya belum terverifikasi sebagai Kelompok E. Akun Google dibuat dan autentikasinya diuji oleh Kelompok E; seller membuat toko/produk setelah memperoleh role dari Auth. ID khusus Kelompok E belum dapat ditetapkan; koleksi Postman lokal tersedia) |
-| NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Accepted | Sebagian (URL production tetap sejak 2026-11-12 dan dipantau workflow Uptime; Payment belum dideploy) |
+| NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Accepted | Sebagian (URL production tetap sejak 2026-11-12 dan dipantau workflow Uptime; Payment online sejak 2026-11-16 tetapi masih berjalan dari branch perbaikan sementara dan perlu dideploy ulang dari `main` sebelum freeze) |
 | NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Accepted | Ada untuk Catalog (test resolver, PostgreSQL, OpenAPI, Postman, dan UI mencantumkan ID kebutuhan) |
 
 ## 7. Alur Utama (Use Case)
@@ -530,3 +530,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-16 | 0.16 | Kolom implementasi NFR-DOC-01/03/04, NFR-REL-01, NFR-OBS-03, NFR-SEC-11 dan NFR-TEST-03 diperbarui sesuai README baru, workflow Uptime dan pemeriksaan publikasi. Prioritas dan status kesepakatan tidak berubah |
 | 2026-11-16 | 0.17 | Usulan penerimaan: 66 kebutuhan berstatus Draft menjadi Accepted. FR-PAY-01, FR-PAY-03, FR-UI-04 dan NFR-SEC-05 menjadi Changed karena kalimatnya dibuat netral terhadap provider setelah Xendit Test Mode menggantikan Midtrans; Q-07 terjawab. Prioritas dan kolom implementasi lain tidak berubah. Berlaku setelah PR penerimaan disetujui seluruh anggota |
 | 2026-11-16 | 0.18 | Kolom implementasi NFR-REL-01 dan NFR-REL-02 menjadi Ada berdasarkan kode timeout dan retry; NFR-SEC-09 menjadi Ada sebagai rancangan di `infra/mtls-design.md`. Prioritas dan status kesepakatan tidak berubah |
+| 2026-11-16 | 0.19 | Kolom implementasi FR-PAY-01 sampai 04, NFR-SEC-05, FR-ORD-04 dan NFR-TEST-03 diperbarui dengan bukti online alur bayar Xendit Test Mode (order, invoice, pembayaran simulasi, callback `200`, status `PAID`). Prioritas dan status kesepakatan tidak berubah |
