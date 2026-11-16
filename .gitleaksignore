@@ -1,0 +1,6 @@
+# Synthetic Midtrans signature_key examples (0123456789abcdef repeated) in the Payment OpenAPI.
+# Reviewed 2026-11-16: test fixtures, not secrets. Remove when the Xendit contract replaces them.
+a79a94abe83efc84dc9fd42568d444d8fe42a1da:services/payment/openapi.yaml:generic-api-key:202
+a79a94abe83efc84dc9fd42568d444d8fe42a1da:services/payment/openapi.yaml:generic-api-key:215
+services/payment/openapi.yaml:generic-api-key:202
+services/payment/openapi.yaml:generic-api-key:215
