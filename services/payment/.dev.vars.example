@@ -16,7 +16,9 @@ PAYMENT_DATABASE_NAME="umkm_payment"
 MIDTRANS_SERVER_KEY="SB-Mid-server-REPLACE_ME"
 MIDTRANS_IS_PRODUCTION="false"
 
-# Konfigurasi Xendit Test Mode
+# Konfigurasi Xendit Test Mode (deployment baru; secret tidak disimpan dalam vars)
+PAYMENT_PROVIDER="xendit"
+XENDIT_TEST_MODE="true"
 XENDIT_SECRET_KEY="xnd_development_REPLACE_ME"
 XENDIT_CALLBACK_TOKEN="xendit_callback_token_REPLACE_ME"
 # PAYMENT_QUEUE is configured as a binding in wrangler.jsonc, not in this file.

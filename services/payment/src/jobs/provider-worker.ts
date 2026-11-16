@@ -1,3 +1,4 @@
+import { maintainXenditInvoices } from './xendit-maintenance.js';
 import { withTransaction, type Queryable } from '../lib/db.js';
 import type { MidtransClient } from '../lib/midtrans-client.js';
 import type { XenditClient } from '../lib/xendit-client.js';
@@ -41,6 +42,8 @@ function isSkipLockedUnsupported(error: unknown): boolean {
 async function claimPendingJobs(db: any): Promise<ProviderJobRow[]> {
   const claim = (useSkipLocked: boolean) =>
     withTransaction(db, async (tx: Queryable) => {
+      // Reclaim a job abandoned by a crashed invocation; recovery queries the provider first.
+      await tx.query("UPDATE provider_jobs SET status = 'PENDING', attempts = attempts + 1, updated_at = NOW() WHERE status = 'RUNNING' AND updated_at < NOW() - INTERVAL '2 minutes'");
       const lockClause = useSkipLocked ? 'FOR UPDATE SKIP LOCKED' : '';
       const result = await tx.query(
         `SELECT id, payment_id, attempts
@@ -80,6 +83,7 @@ export async function runProviderWorker(
     retried: 0,
     failedPermanently: 0,
   };
+  if ('createInvoice' in providerClient) await maintainXenditInvoices(db, providerClient);
   const jobs = await claimPendingJobs(db);
 
   for (const job of jobs) {
@@ -91,6 +95,13 @@ export async function runProviderWorker(
     );
     const payment = paymentRes.rows[0] as PaymentRow | undefined;
 
+    if (payment && 'createInvoice' in providerClient) {
+      const cancelled = await db.query('SELECT 1 FROM cancelled_orders WHERE order_id = $1', [payment.order_id]);
+      if (cancelled.rows.length) {
+        await db.query("UPDATE payment SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1 AND status = 'PENDING'", [payment.id]);
+        payment.status = 'CANCELLED';
+      }
+    }
     if (!payment || payment.status !== 'PENDING') {
       await db.query(
         "UPDATE provider_jobs SET status = 'FAILED', last_error = 'PAYMENT_NOT_PENDING', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
@@ -106,6 +117,15 @@ export async function runProviderWorker(
         ? payment.expires_at
         : new Date(payment.expires_at);
 
+    if ('createInvoice' in providerClient && expiresAt.getTime() <= Date.now()) {
+      await withTransaction(db, async tx => {
+        const result = await tx.query("UPDATE payment SET status = 'EXPIRED', updated_at = NOW() WHERE id = $1 AND status = 'PENDING' RETURNING id", [payment.id]);
+        if (result.rows.length) await writeOutboxEvent(tx, buildPaymentEvent(payment, 'payment.expired'));
+        await tx.query("UPDATE provider_jobs SET status = 'FAILED', last_error = 'ORDER_EXPIRED', updated_at = NOW() WHERE id = $1", [job.id]);
+      });
+      stats.failedPermanently++; continue;
+    }
+
     let providerResult: {
       ok: boolean;
       permanent?: boolean;
@@ -117,6 +137,7 @@ export async function runProviderWorker(
     if ('createInvoice' in providerClient) {
       const invResult = await providerClient.createInvoice({
         orderId: payment.order_id,
+        retry: Number(job.attempts) > 0,
         amount: Number(payment.amount),
         expiresAt,
         buyerId: payment.buyer_id,
@@ -148,6 +169,11 @@ export async function runProviderWorker(
         );
 
         if (updateRes.rows.length === 0) {
+          // Preserve the invoice created during a cancellation race so Cron can close it.
+          if ('createInvoice' in providerClient) await tx.query(
+            "UPDATE payment SET provider_ref = $1, payment_url = $2, updated_at = NOW() WHERE id = $3 AND status IN ('CANCELLED', 'EXPIRED')",
+            [providerResult.providerRef, providerResult.redirectUrl, payment.id]
+          );
           await tx.query(
             "UPDATE provider_jobs SET status = 'FAILED', last_error = 'PAYMENT_NOT_PENDING_ON_COMMIT', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'",
             [job.id]
@@ -246,5 +272,6 @@ export async function runProviderWorker(
     if (outcome === 'stopped') stats.failedPermanently++;
   }
 
+  if ('createInvoice' in providerClient) await maintainXenditInvoices(db, providerClient);
   return stats;
 }

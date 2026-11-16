@@ -3,19 +3,37 @@
   "name": "umkm-payment",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-25",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": false,
   "preview_urls": false,
-  "vars": { "APP_ENV": "production", "JWT_AUDIENCE": "umkm-api", "MIDTRANS_IS_PRODUCTION": "false" },
-  "queues": {
-    "consumers": [{
-      "queue": "order-events",
-      "max_batch_size": 10,
-      "max_batch_timeout": 5,
-      "max_retries": 5,
-      "dead_letter_queue": "order-events-dlq"
-    }],
-    "producers": [{ "queue": "payment-events", "binding": "PAYMENT_QUEUE" }]
+  "vars": {
+    "APP_ENV": "production",
+    "JWT_AUDIENCE": "umkm-api",
+    "PAYMENT_PROVIDER": "xendit",
+    "XENDIT_TEST_MODE": "true"
   },
-  "triggers": { "crons": ["* * * * *"] }
+  "queues": {
+    "consumers": [
+      {
+        "queue": "order-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 5,
+        "dead_letter_queue": "order-events-dlq"
+      }
+    ],
+    "producers": [
+      {
+        "queue": "payment-events",
+        "binding": "PAYMENT_QUEUE"
+      }
+    ]
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  }
 }

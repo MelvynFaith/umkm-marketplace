@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getPool, type Env } from './lib/db.js';
+import { getPool, type Env, type DatabasePool } from './lib/db.js';
 import { validateEnvelope } from './lib/event-validator.js';
 import { handleOrderCreated, handleOrderCancelled } from './consumers/order-events.js';
 import { createMidtransClient } from './lib/midtrans-client.js';
@@ -55,7 +55,7 @@ app.post('/dev/run-provider-worker', async c => {
     );
   }
 
-  const client = c.env?.XENDIT_SECRET_KEY
+  const client = (c.env?.PAYMENT_PROVIDER === 'xendit' || c.env?.XENDIT_SECRET_KEY)
     ? createXenditClient(c.env)
     : createMidtransClient(c.env);
   const result = await runProviderWorker(db, client);
@@ -145,6 +145,7 @@ export default {
   // Cloudflare Queues consumer handler for asynchronous order events.
   async queue(batch: MessageBatch<any>, env: PaymentEnv, ctx?: ExecutionContext): Promise<void> {
     for (const msg of batch.messages) {
+      let db: DatabasePool | null = null;
       try {
         const event = msg.body;
         const v = validateEnvelope(event);
@@ -154,7 +155,7 @@ export default {
           continue;
         }
 
-        const db = getPool(env);
+        db = getPool(env);
         if (!db) {
           console.error('DB not configured, message will retry');
           msg.retry();
@@ -175,7 +176,7 @@ export default {
       } catch (err) {
         console.error('Consumer error:', err);
         msg.retry(); // Allow Cloudflare Queues retry with exponential backoff
-      }
+      } finally { await db?.close(); }
     }
   },
 
@@ -187,7 +188,8 @@ export default {
       console.error('DB not configured, skipping provider worker');
       return;
     }
-    const client = env.XENDIT_SECRET_KEY
+    try {
+    const client = (env.APP_ENV === 'production' || env.PAYMENT_PROVIDER === 'xendit' || env.XENDIT_SECRET_KEY)
       ? createXenditClient(env)
       : createMidtransClient(env);
     const result = await runProviderWorker(db, client);
@@ -201,5 +203,6 @@ export default {
     const queue = createCloudflareQueueAdapter(env.PAYMENT_QUEUE);
     const relayStats = await runOutboxRelay(db, queue);
     console.log('[relay] stats:', relayStats);
+    } finally { await db.close(); }
   },
 };

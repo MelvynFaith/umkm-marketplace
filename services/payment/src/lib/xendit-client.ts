@@ -3,6 +3,7 @@ export interface CreateInvoiceParams {
   amount: number;
   expiresAt: Date;
   buyerId: string;
+  retry?: boolean;
 }
 
 export type CreateInvoiceResult =
@@ -14,6 +15,9 @@ export interface InvoiceStatusSnapshot {
   externalId: string;
   status: 'PENDING' | 'PAID' | 'SETTLED' | 'EXPIRED' | string;
   amount: number;
+  currency: string;
+  paidAmount?: number;
+  paidAt?: string;
 }
 
 export type GetInvoiceStatusResult =
@@ -23,6 +27,7 @@ export type GetInvoiceStatusResult =
 export interface XenditClient {
   createInvoice(params: CreateInvoiceParams): Promise<CreateInvoiceResult>;
   getInvoiceStatus(invoiceId: string): Promise<GetInvoiceStatusResult>;
+  expireInvoice(invoiceId: string): Promise<{ ok: boolean }>;
 }
 
 export interface RealXenditClientOptions {
@@ -69,21 +74,41 @@ export class RealXenditClient implements XenditClient {
     this.secretKey = secretKey;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.baseUrl = options.baseUrl ?? 'https://api.xendit.co';
-    this.timeoutMs = options.timeoutMs ?? 5000;
+    this.timeoutMs = options.timeoutMs ?? 3000;
   }
 
   async createInvoice(params: CreateInvoiceParams): Promise<CreateInvoiceResult> {
     const endpoint = `${this.baseUrl}/v2/invoices`;
     const now = Date.now();
     const expiryTimestamp = params.expiresAt.getTime();
-    const invoiceDurationSeconds = Math.max(
-      60,
-      Math.floor((expiryTimestamp - now) / 1000)
-    );
+    const invoiceDurationSeconds = Math.floor((expiryTimestamp - now - this.timeoutMs) / 1000);
+    if (!Number.isFinite(invoiceDurationSeconds) || invoiceDurationSeconds < 1)
+      return { ok: false, permanent: true, error: "ORDER_EXPIRED" };
+
+    // Recover an invoice after a lost POST response before attempting creation again.
+    if (params.retry) {
+      try {
+        const response = await this.fetchImpl(this.baseUrl + '/v2/invoices?external_id=' + encodeURIComponent(params.orderId), {
+          headers: { Authorization: 'Basic ' + btoa(this.secretKey + ':'), Accept: 'application/json' }, signal: AbortSignal.timeout(this.timeoutMs),
+        });
+        if (!response.ok) return { ok: false, permanent: false, error: 'INVOICE_RECOVERY_FAILED' };
+        const invoices: unknown = await response.json();
+        if (!Array.isArray(invoices)) return { ok: false, permanent: false, error: 'INVALID_INVOICE_RECOVERY' };
+        if (invoices.length) {
+          const invoice = invoices[0];
+          if (invoices.length !== 1 || invoice.external_id !== params.orderId || invoice.amount !== params.amount || invoice.currency !== 'IDR' ||
+              typeof invoice.id !== 'string' || typeof invoice.invoice_url !== 'string')
+            return { ok: false, permanent: true, error: 'INVOICE_RECOVERY_MISMATCH' };
+          if (invoice.status === 'EXPIRED') return { ok: false, permanent: true, error: 'ORDER_EXPIRED' };
+          return { ok: true, invoiceId: invoice.id, providerRef: invoice.id, invoiceUrl: invoice.invoice_url };
+        }
+      } catch { return { ok: false, permanent: false, error: 'INVOICE_RECOVERY_FAILED' }; }
+    }
 
     const payload = {
       external_id: params.orderId,
       amount: params.amount,
+      currency: 'IDR',
       invoice_duration: invoiceDurationSeconds,
       customer: {
         id: params.buyerId,
@@ -137,11 +162,11 @@ export class RealXenditClient implements XenditClient {
         }
       }
 
-      const permanent = response.status >= 400 && response.status < 500;
+      const permanent = response.status >= 400 && response.status < 500 && ![408, 409, 429].includes(response.status);
       return {
         ok: false,
         permanent,
-        error: responseText || `XENDIT_HTTP_${response.status}`,
+        error: `XENDIT_HTTP_${response.status}`,
         statusCode: response.status,
       };
     } catch (err) {
@@ -151,7 +176,7 @@ export class RealXenditClient implements XenditClient {
         error:
           err instanceof Error && err.name === 'AbortError'
             ? 'XENDIT_TIMEOUT'
-            : `XENDIT_NETWORK_ERROR: ${err instanceof Error ? err.message : String(err)}`,
+            : 'XENDIT_NETWORK_ERROR',
       };
     } finally {
       clearTimeout(timer);
@@ -181,7 +206,10 @@ export class RealXenditClient implements XenditClient {
           if (
             typeof data.id === 'string' &&
             typeof data.external_id === 'string' &&
-            typeof data.status === 'string'
+            typeof data.status === 'string' &&
+            data.id === invoiceId &&
+            Number.isSafeInteger(data.amount) && Number(data.amount) >= 0 &&
+            data.currency === 'IDR'
           ) {
             return {
               ok: true,
@@ -191,7 +219,10 @@ export class RealXenditClient implements XenditClient {
                 id: data.id,
                 externalId: data.external_id,
                 status: data.status,
-                amount: Number(data.amount ?? 0),
+                amount: Number(data.amount),
+                currency: String(data.currency),
+                paidAmount: typeof data.paid_amount === "number" ? data.paid_amount : undefined,
+                paidAt: typeof data.paid_at === "string" ? data.paid_at : undefined,
               },
             };
           }
@@ -231,11 +262,21 @@ export class RealXenditClient implements XenditClient {
       clearTimeout(timer);
     }
   }
+  async expireInvoice(invoiceId: string): Promise<{ ok: boolean }> {
+    try {
+      const response = await this.fetchImpl(this.baseUrl + '/invoices/' + encodeURIComponent(invoiceId) + '/expire!', {
+        method: 'POST', headers: { Authorization: 'Basic ' + btoa(this.secretKey + ':'), Accept: 'application/json' },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      return { ok: response.ok };
+    } catch { return { ok: false }; }
+  }
 }
 
 export class MockXenditClient implements XenditClient {
   public calls: Array<CreateInvoiceParams> = [];
   public statusCalls: Array<string> = [];
+  public expiredInvoices: string[] = [];
 
   constructor(
     public behavior: 'success' | 'transient-error' | 'permanent-error' = 'success',
@@ -290,8 +331,13 @@ export class MockXenditClient implements XenditClient {
         externalId: 'mock-order-id',
         status: this.mockedStatus,
         amount: 25000,
+        currency: 'IDR',
+        paidAmount: 25000,
       },
     };
+  }
+  async expireInvoice(invoiceId: string): Promise<{ ok: boolean }> {
+    this.expiredInvoices.push(invoiceId); return { ok: this.behavior === 'success' };
   }
 }
 
@@ -299,8 +345,9 @@ export function createXenditClient(env: {
   XENDIT_SECRET_KEY?: string;
   APP_ENV?: string;
 }): XenditClient {
-  if (!env.XENDIT_SECRET_KEY || env.APP_ENV === 'test') {
+  if (env.APP_ENV === 'test') {
     return new MockXenditClient();
   }
+  if (!env.XENDIT_SECRET_KEY) throw new Error('XENDIT_NOT_CONFIGURED');
   return new RealXenditClient(env.XENDIT_SECRET_KEY);
 }

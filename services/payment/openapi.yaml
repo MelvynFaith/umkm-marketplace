@@ -3,18 +3,12 @@ info:
   title: Marketplace UMKM - Payment Service (ZENTA)
   version: 0.1.0
   description: |
-    Kontrak REST Payment Service (contract-first, NFR-API-03). Payment membuat transaksi
-    Midtrans Snap dari event `order.created`, menerima webhook Midtrans, dan menerbitkan
-    event `payment.succeeded` / `payment.failed` / `payment.expired` lewat transactional outbox.
-    Order dan Payment tidak saling memanggil secara sinkron (AR-02).
-
-    Requirement yang dilayani kontrak ini:
-    - FR-PAY-02: pembeli memperoleh URL pembayaran untuk ordernya lewat `GET /payments`.
-    - FR-PAY-03: webhook Midtrans diverifikasi `signature_key`-nya lalu status dikonfirmasi
-      ulang ke Midtrans Status API sebelum state diubah.
-
-    Status pembayaran yang dikembalikan API selalu berasal dari database Payment, bukan dari
-    body webhook. Webhook hanya dianggap berhasil (2xx) setelah transaksi SQL COMMIT.
+    Payment Service membuat invoice Xendit Test Mode dari event order.created,
+    mengonfirmasi callback dengan API invoice, dan menerbitkan event payment.* lewat outbox.
+    Order dan Payment berkomunikasi melalui Queue, bukan panggilan sinkron.
+    URL pembayaran hanya tersedia untuk buyer pemilik order.
+    Callback memerlukan x-callback-token dan konfirmasi status/jumlah ke API Xendit.
+    Endpoint Midtrans dipertahankan untuk kompatibilitas pengujian lama; deployment baru memakai Xendit.
   contact:
     name: Benaya Nathanael Yeroham
 servers:
@@ -65,7 +59,7 @@ paths:
                     amount: 25000
                     currency: IDR
                     expiresAt: '2026-11-05T18:30:00.000Z'
-                    paymentUrl: https://app.sandbox.midtrans.com/snap/v2/vtweb/abc123def456
+                    paymentUrl: https://checkout-staging.xendit.co/web/example-invoice
                     correlationId: 22222222-2222-4222-8222-222222222222
                 succeededWithoutPaymentUrl:
                   summary: Pembayaran selesai; URL tidak lagi dikembalikan
@@ -162,8 +156,88 @@ paths:
                   code: SERVICE_UNAVAILABLE
                   message: Database tidak terkonfigurasi
                   correlationId: 22222222-2222-4222-8222-222222222222
+  /payments/health:
+    get:
+      operationId: paymentHealth
+      tags: [Health]
+      summary: Memeriksa proses Payment melalui Gateway
+      description: Liveness saja; tidak membuktikan koneksi database atau API Xendit.
+      security: []
+      responses:
+        '200':
+          description: Worker merespons
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service, status]
+                properties:
+                  service: { type: string, enum: [payment-service] }
+                  status: { type: string, enum: [ok] }
+              example: { service: payment-service, status: ok }
+  /webhooks/xendit:
+    post:
+      operationId: receiveXenditWebhook
+      tags: [Webhooks]
+      summary: Menerima callback invoice Xendit
+      description: |
+        Verifikasi x-callback-token sebelum mengonfirmasi invoice ke GET /v2/invoices/{id}.
+        Status dari API adalah sumber kebenaran. Invoice ID, external_id, currency, amount
+        dan paid_amount harus sesuai payment. Pembayaran dengan selisih jumlah atau yang
+        datang setelah cancel/expiry ditandai requiresReconciliation tanpa event sukses.
+        Deduplikasi memakai invoice ID dan status terkonfirmasi, dengan lock payment.
+        Dedupe, transisi dan outbox disimpan atomik sebelum merespons 200.
+        Kegagalan konfirmasi atau payment yang belum tersedia merespons 503 agar dapat diulang.
+      security: [{ xenditCallbackToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, external_id, status]
+              properties:
+                id: { type: string, maxLength: 200 }
+                external_id: { type: string, format: uuid }
+                status: { type: string, enum: [PENDING, PAID, SETTLED, EXPIRED] }
+                amount: { type: integer, minimum: 0 }
+                paid_amount: { type: integer, minimum: 0 }
+                currency: { type: string, enum: [IDR] }
+            example:
+              id: example-invoice
+              external_id: 33333333-3333-4333-8333-333333333333
+              status: PAID
+              amount: 10000
+              paid_amount: 10000
+              currency: IDR
+      responses:
+        '200':
+          description: Konfirmasi tersimpan, duplikat, atau perlu rekonsiliasi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookAck' }
+              example: { status: OK, orderId: 33333333-3333-4333-8333-333333333333, paymentStatus: SUCCEEDED, duplicate: false }
+        '400':
+          description: INVALID_JSON, INVALID_PAYLOAD, STATUS_MISMATCH atau INVALID_PROVIDER_STATUS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: { code: STATUS_MISMATCH, message: Invoice tidak sesuai, correlationId: 22222222-2222-4222-8222-222222222222 } }
+        '401':
+          description: INVALID_CALLBACK_TOKEN; tidak memerlukan JWT pengguna
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: { code: INVALID_CALLBACK_TOKEN, message: Callback token tidak valid, correlationId: 22222222-2222-4222-8222-222222222222 } }
+        '503':
+          description: XENDIT_NOT_CONFIGURED, SERVICE_UNAVAILABLE, STATUS_CHECK_FAILED atau PAYMENT_NOT_FOUND; ulangi kemudian
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: { code: STATUS_CHECK_FAILED, message: Status invoice belum dapat dikonfirmasi, correlationId: 22222222-2222-4222-8222-222222222222 } }
   /webhooks/midtrans:
     post:
+      deprecated: true
       operationId: receiveMidtransWebhook
       tags: [Webhooks]
       summary: Menerima notifikasi transaksi dari Midtrans
@@ -311,6 +385,11 @@ paths:
                       correlationId: 22222222-2222-4222-8222-222222222222
 components:
   securitySchemes:
+    xenditCallbackToken:
+      type: apiKey
+      in: header
+      name: x-callback-token
+      description: Token callback privat dari dashboard Xendit Test Mode; bukan JWT atau API secret key.
     bearerAuth:
       type: http
       scheme: bearer

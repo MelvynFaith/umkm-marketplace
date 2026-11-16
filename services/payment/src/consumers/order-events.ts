@@ -102,9 +102,12 @@ export async function handleOrderCancelled(
       return;
     }
 
+    // Keep a durable cancellation marker even when invoice creation is concurrent.
+    await tx.query('INSERT INTO cancelled_orders (order_id, reason) VALUES ($1, $2) ON CONFLICT DO NOTHING', [data.orderId, data.reason]);
+
     // 2. Cek status pembayaran yang ada saat ini
     const existing = (
-      await tx.query('SELECT id, status FROM payment WHERE order_id = $1', [data.orderId])
+      await tx.query('SELECT id, status FROM payment WHERE order_id = $1 FOR UPDATE', [data.orderId])
     ).rows[0] as { id: string; status: string } | undefined;
 
     if (!existing) {

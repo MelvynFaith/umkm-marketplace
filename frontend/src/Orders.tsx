@@ -129,7 +129,7 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
       const payment = await request<{ status: string; paymentUrl?: string }>(`/payments?orderId=${encodeURIComponent(id)}`, session);
       if (payment.status === "READY" && payment.paymentUrl) {
         const url = new URL(payment.paymentUrl);
-        if (url.protocol !== "https:" || !["app.sandbox.midtrans.com", "app.midtrans.com"].includes(url.hostname) || url.username || url.password) {
+        if (url.protocol !== "https:" || !["app.sandbox.midtrans.com", "app.midtrans.com", "checkout-staging.xendit.co", "checkout.xendit.co"].includes(url.hostname) || url.username || url.password) {
           throw new Error("Tautan pembayaran belum valid. Silakan hubungi pengelola.");
         }
         setPaymentUrl(url.href);

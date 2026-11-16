@@ -132,3 +132,7 @@ Untuk menjalankan pada deployment online setelah Worker Order lengkap terpasang:
 Untuk online, bayar order lewat Payment (Xendit Test Mode), isi `paid_order_id` pada environment lokal yang sama, lalu jalankan `npx newman run postman/order-paid-flow.postman_collection.json -e .local/order.online.postman_environment.json`. Skenario dan syarat lengkapnya ada di [rencana uji online Order dan Payment](../docs/project/order-payment-online-plan.md).
 
 Satu run membuat satu order lalu membatalkannya, sehingga stok kembali seperti semula. Jangan commit environment yang sudah berisi token.
+
+## Payment Xendit Test Mode
+
+Import [koleksi Xendit](payment-xendit.postman_collection.json). Health dan penolakan token salah dapat diuji tanpa credential. Lookup memerlukan JWT buyer pemilik order. Untuk callback valid/replay, isi invoice dan order uji yang dibuat Payment serta callback token privat; pembayaran harus disimulasikan lewat Xendit Test Mode lebih dahulu. Respons 200 dapat berarti status belum berubah atau perlu rekonsiliasi, jadi periksa paymentStatus dan Order/stok sesuai [rencana online](../docs/project/order-payment-online-plan.md). Jangan mengekspor nilai token terisi ke Git.

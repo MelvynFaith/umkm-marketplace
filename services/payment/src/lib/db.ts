@@ -7,6 +7,8 @@ export interface Env {
   JWT_AUDIENCE: string;
   MIDTRANS_SERVER_KEY?: string;
   MIDTRANS_IS_PRODUCTION?: string;
+  PAYMENT_PROVIDER?: string;
+  XENDIT_TEST_MODE?: string;
   XENDIT_SECRET_KEY?: string;
   XENDIT_CALLBACK_TOKEN?: string;
   PAYMENT_QUEUE?: {

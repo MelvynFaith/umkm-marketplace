@@ -61,6 +61,7 @@ function routeFor(path: string): Route | undefined {
     return { name: action ? `/orders/:id/${action}` : '/orders/:id', service: 'ORDER', path,
       methods: action ? ['POST'] : ['GET'], roles: action ? { POST: action === 'ship' ? ['seller'] : ['buyer'] } : { GET: ['buyer', 'seller'] } };
   }
+  if (path === '/payments/health') return { name: path, service: 'PAYMENT', path: '/health', methods: ['GET'] };
   if (path === '/payments') return { name: path, service: 'PAYMENT', path, methods: ['GET'], roles: { GET: ['buyer'] } };
   if (path === '/webhooks/midtrans') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
   if (path === '/webhooks/xendit') return { name: path, service: 'PAYMENT', path, methods: ['POST'], webhook: true };
@@ -258,6 +259,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     const headers = new Headers();
     for (const name of ['accept', 'accept-language', 'content-type', 'authorization', 'origin', 'x-callback-token']) {
       if (route!.webhook && name === 'authorization') continue;
+      if (name === 'x-callback-token' && path !== '/webhooks/xendit') continue;
       const value = c.req.header(name);
       if (value !== undefined) headers.set(name, value);
     }
