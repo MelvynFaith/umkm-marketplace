@@ -40,7 +40,7 @@ const corsHeaders = ['content-type', 'authorization', 'x-api-key', 'x-correlatio
 
 function routeFor(path: string): Route | undefined {
   const auth: Record<string, string[]> = {
-    '/auth/reactivation-requests': ['POST'], '/auth/me': ['GET'], '/auth/login': ['GET'], '/auth/callback': ['GET'], '/auth/token': ['POST'],
+    '/auth/reactivation-requests': ['POST'], '/auth/me': ['GET'], '/auth/login': ['GET'], '/auth/callback': ['GET'], '/auth/token': ['POST'], '/auth/refresh': ['POST'], '/auth/logout': ['POST'],
     '/.well-known/jwks.json': ['GET'], '/auth/health': ['GET'],
   };
   if (Object.hasOwn(auth, path)) return { name: path, service: 'AUTH', path: path === '/auth/health' ? '/health' : path, methods: auth[path] };
@@ -193,6 +193,8 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     c.header('Vary', 'Origin');
     if (origin && allowed.includes(origin)) {
       c.header('Access-Control-Allow-Origin', origin);
+      // The session cookie is sent cross-site only on these two routes; Auth additionally checks the exact frontend origin.
+      if (['/auth/refresh', '/auth/logout'].includes(c.get('route'))) c.header('Access-Control-Allow-Credentials', 'true');
       c.header('Access-Control-Expose-Headers', 'X-Correlation-ID, Retry-After, Location, Idempotent-Replayed');
     }
     log({ correlationId: c.get('correlationId'), route: c.get('route'), method: c.req.method, status: c.res.status, durationMs: Math.max(0, now() - started) });

@@ -42,6 +42,20 @@ async function stateKey(env: AuthEnv): Promise<Uint8Array> {
 function cookieOptions(env: AuthEnv) {
   return { httpOnly: true, sameSite: 'Lax' as const, secure: callbackUrl(env).protocol === 'https:', path: '/auth', maxAge: 300 };
 }
+const refreshCookie = 'umkm.refresh';
+const refreshSeconds = 7 * 24 * 60 * 60;
+function refreshOptions(env: AuthEnv) {
+  const secure = callbackUrl(env).protocol === 'https:';
+  // Frontend and gateway are different sites (both under workers.dev), so the browser sends this cookie
+  // cross-site only with SameSite=None; Secure. Local HTTP development is same-site and uses Lax.
+  return { httpOnly: true, secure, sameSite: secure ? 'None' as const : 'Lax' as const, path: '/auth' };
+}
+// The refresh token is an encrypted JWT, not an access token: only /auth/refresh accepts it (own audience).
+async function sealRefresh(identity: Identity, expiresAt: number, env: AuthEnv) {
+  return new EncryptJWT({ role: identity.role }).setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'JWT' })
+    .setSubject(identity.sub).setIssuedAt().setExpirationTime(expiresAt).setIssuer(env.JWT_ISSUER).setAudience('umkm-refresh')
+    .encrypt(await stateKey(env));
+}
 function accountIdentity(subject: string, email: unknown, env: AuthEnv): Identity {
   const registry: unknown = JSON.parse(env.ACCOUNTS_JSON || '{}');
   if (!registry || typeof registry !== 'object' || Array.isArray(registry)) throw new Error('Registry akun tidak valid');
@@ -200,6 +214,9 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
         identity = accountIdentity(claims.sub, claims.email, c.env);
       }
       const result = { access_token: await issueToken(identity, c.env), token_type: 'Bearer', expires_in: 900 };
+      // Only browser logins get a session cookie; the JSON flow used by Postman does not.
+      if (uiOrigin) setCookie(c, refreshCookie, await sealRefresh(identity, Math.floor(Date.now() / 1000) + refreshSeconds, c.env),
+        { ...refreshOptions(c.env), maxAge: refreshSeconds });
       return uiOrigin ? browserReply(c, uiOrigin, result) : c.json(result);
     } catch (error) {
       if (uiOrigin) return browserReply(c, uiOrigin, { error: error instanceof AccountError && error.code === 'ACCOUNT_SUSPENDED'
@@ -212,6 +229,49 @@ export function createAuthApp(dependencies: AuthDependencies = {}) {
   });
 
   app.use('/auth/token', bodyLimit({ maxSize: 4096, onError: c => fail(c, 413, 'BODY_TOO_LARGE', 'Body melebihi batas') }));
+  // Browser session: the frontend asks for a new access token with the HttpOnly cookie (it cannot read the cookie).
+  // The cookie travels cross-site, so the request must come from the configured frontend origin (CSRF defence);
+  // a browser always sends Origin on a cross-site POST.
+  function fromFrontend(c: AuthContext) {
+    try { return c.req.header('Origin') === frontendOrigin(c.env); } catch { return false; }
+  }
+  app.post('/auth/refresh', async c => {
+    if (!fromFrontend(c)) return fail(c, 403, 'ORIGIN_NOT_ALLOWED', 'Origin tidak diizinkan');
+    c.header('Access-Control-Allow-Credentials', 'true');
+    const sealed = getCookie(c, refreshCookie);
+    if (!sealed) return c.body(null, 204);
+    const clear = () => deleteCookie(c, refreshCookie, refreshOptions(c.env));
+    let session: { sub: string; role: Exclude<Role, 'service'>; exp: number };
+    try {
+      const { payload } = await jwtDecrypt(sealed, await stateKey(c.env), {
+        issuer: c.env.JWT_ISSUER, audience: 'umkm-refresh', keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'], requiredClaims: ['sub', 'iat', 'exp'],
+      });
+      if (typeof payload.sub !== 'string' || !['buyer', 'seller', 'admin'].includes(String(payload.role)) || typeof payload.exp !== 'number') throw new Error();
+      session = { sub: payload.sub, role: payload.role as Exclude<Role, 'service'>, exp: payload.exp };
+    } catch { clear(); return fail(c, 401, 'SESSION_INVALID', 'Sesi tidak valid atau kedaluwarsa; masuk kembali'); }
+    let identity: Identity = { sub: session.sub, role: session.role, scope: roleScopes[session.role] };
+    if (c.env.AUTH_STORAGE === 'postgres') {
+      try {
+        // Role and status are read again, so a suspended user or a changed role takes effect at the next refresh.
+        const user = await withAccounts(c.env, dependencies.database, accounts => accounts.profile(session.sub));
+        identity = { sub: user.id, role: user.role, scope: roleScopes[user.role as Exclude<Role, 'service'>] };
+      } catch (error) {
+        if (error instanceof AccountError && error.status === 503) return fail(c, 503, 'SERVICE_UNAVAILABLE', 'Penyimpanan Auth belum tersedia');
+        if (error instanceof AccountError) { clear(); return fail(c, 401, 'SESSION_INVALID', 'Sesi tidak valid atau kedaluwarsa; masuk kembali'); }
+        throw error;
+      }
+    }
+    // The new cookie keeps the original expiry, so a session lasts at most seven days from login.
+    setCookie(c, refreshCookie, await sealRefresh(identity, session.exp, c.env), { ...refreshOptions(c.env), maxAge: Math.max(1, session.exp - Math.floor(Date.now() / 1000)) });
+    return c.json({ access_token: await issueToken(identity, c.env), token_type: 'Bearer', expires_in: 900 });
+  });
+  app.post('/auth/logout', c => {
+    if (!fromFrontend(c)) return fail(c, 403, 'ORIGIN_NOT_ALLOWED', 'Origin tidak diizinkan');
+    c.header('Access-Control-Allow-Credentials', 'true');
+    deleteCookie(c, refreshCookie, refreshOptions(c.env));
+    return c.body(null, 204);
+  });
+
   app.post('/auth/token', async c => {
     if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/x-www-form-urlencoded') return fail(c, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Gunakan application/x-www-form-urlencoded');
     const body = new URLSearchParams(await c.req.text());

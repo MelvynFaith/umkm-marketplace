@@ -2109,3 +2109,5 @@ select {
   .order-card { grid-template-columns: 1fr; gap: 8px; }
   .order-items th:nth-child(2), .order-items td:nth-child(2) { display: none; }
 }
+
+.restoring { padding: 4rem 1rem; text-align: center; color: var(--muted, #5b6470); }

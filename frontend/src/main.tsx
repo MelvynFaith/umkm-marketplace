@@ -1119,6 +1119,8 @@ function App() {
     location.hash = "/";
   }
   const authPage = route === "/masuk" || route === "/daftar";
+  // Wait for the cookie check so a reload does not flash the login gate for a signed-in user.
+  if (auth.restoring) return <p role="status" className="restoring">Memuat sesi…</p>;
   return (
     <CartProvider key={`${auth.session?.sub || "guest"}:${auth.session?.role || "guest"}`} owner={auth.session?.role === "buyer" ? auth.session.sub : undefined}>
     <div className={authPage ? "auth-page" : undefined}>
