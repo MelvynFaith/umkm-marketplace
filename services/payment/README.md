@@ -24,7 +24,11 @@ aktif dengan APP_ENV=development. Ingress langsung Worker production ditutup.
 
 Order mengirim order.created/order.cancelled melalui order-events. Inbox membuat
 pemrosesan event idempoten; pembuatan payment dan provider job dicatat atomik.
-Cron membuat invoice di luar transaksi SQL lalu menyimpan provider_ref dan URL.
+Invoice dibuat di luar transaksi SQL lalu provider_ref dan URL disimpan. Consumer
+memprosesnya segera setelah order.created diterima, dan webhook yang sah menerbitkan
+payment.* segera setelah commit. Cron berjalan lebih jarang sebagai jaring pengaman
+yang mengulang pekerjaan yang gagal. Pekerjaan diambil dengan FOR UPDATE SKIP LOCKED,
+jadi pemicu langsung dan Cron tidak mengerjakan job yang sama dua kali.
 Nama job CREATE_SNAP dipertahankan untuk kompatibilitas skema database; pada
 client Xendit job tersebut membuat invoice, bukan memanggil Midtrans.
 
