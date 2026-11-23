@@ -264,6 +264,25 @@ Template juga meminta kategori pengujian dan ID test case, supaya laporan dapat 
 
 Pemetaan label dan penanggung jawab: label `service:*` menunjukkan komponen, `severity:*` tingkat keparahan, dan `source:kelompok-e` menandai laporan dari penguji. Pemilik komponen pada bagian 2 menangani issue komponennya.
 
+### Perubahan setelah freeze
+
+Tag `v1.0-freeze` (`afa26f1`) tidak berubah. Perubahan berikut dibuat setelah tag dengan persetujuan dosen. Setiap commit merujuk issue, sesuai aturan di atas.
+
+| Tanggal | Issue | Perubahan | Commit di `main` |
+|---|---|---|---|
+| 2026-11-23 | [#111](https://github.com/MelvynFaith/umkm-marketplace/issues/111) | Payment membuat invoice dan menerbitkan event `payment.*` segera setelah pemicunya, tanpa menunggu Cron. Cron menjadi jaring pengaman tiap 15 menit | `a6d866f` (PR #112) |
+| 2026-11-23 | [#113](https://github.com/MelvynFaith/umkm-marketplace/issues/113) | Halaman order mengambil link pembayaran sendiri (paling banyak 7 permintaan dalam sekitar 41 detik) | `bf22cd7` (PR #114) |
+
+Commit yang sama dibawa ke branch `freeze` lewat PR [#115](https://github.com/MelvynFaith/umkm-marketplace/pull/115). Hash di `freeze` dicatat setelah PR itu di-merge.
+
+Latar belakang: kuota gratis compute Neon (100 CU-jam per project per bulan) habis pada 2026-11-23 karena Cron berjalan tiap menit dan menjaga database tetap menyala. Database dipindah ke project Neon baru dan data lama tidak ikut (database lama tidak dapat dibaca saat kuota habis). Jadwal Cron Payment, Order dan Catalog diperlambat.
+
+Hal yang perlu diperhatikan siapa pun yang men-deploy:
+
+- Jadwal Cron Order (tiap 10 menit) dan Catalog (tiap 15 menit) diubah lewat Cloudflare dan belum sama dengan `wrangler.production.jsonc`, yang masih tiap menit. Deploy dari repo mengembalikannya ke tiap menit dan dapat menghabiskan kuota lagi. Turunkan jadwalnya setelah deploy.
+- Secret `*_DATABASE_URL` keempat Worker menunjuk ke project Neon yang baru. Jangan mengganti secret itu tanpa memberi tahu kelompok.
+- Jangan memakai `wrangler rollback` pada Payment. Rollback membuat secret tidak dapat diubah sampai versi terbaru di-deploy ulang.
+
 ## 14. Pemeriksaan dosen dan keterlambatan
 
 | Pemeriksaan | Waktu | Bukti di Kelompok D |
