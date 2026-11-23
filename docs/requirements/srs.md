@@ -2,7 +2,7 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.19 (usulan penerimaan kelompok)
+**Versi dokumen:** 0.20 (usulan penerimaan kelompok)
 **Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
@@ -278,6 +278,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-PERF-01 | Gateway menerapkan rate limiting dan mengembalikan `429` saat batas terlampaui | M | Accepted | Ada; counter Durable Object diuji lokal, profil beban produksi belum diuji |
 | NFR-PERF-02 | Resolver relasi GraphQL memakai batching (DataLoader), bukan satu query per item | M | Accepted | Ada |
 | NFR-PERF-03 | Target awal: p95 waktu respons query katalog di bawah 500 ms pada beban normal (angka akan divalidasi saat pengujian) | S | Accepted | Sebagian (p95 lokal memory demo; profil 100 produk/10 VU/60 detik di staging belum diuji) |
+| NFR-PERF-04 | Invoice pembayaran dibuat dan event `payment.*` diterbitkan segera setelah pemicunya (event `order.created`, callback provider yang sah), tanpa menunggu Cron. Cron tetap ada sebagai jaring pengaman untuk pekerjaan yang gagal, dengan frekuensi rendah agar compute database dapat tidur | S | Accepted | Sebagian (teruji otomatis, dengan mutation check; bukti online menunggu deploy dan order uji) |
 
 ### 6.3 Keandalan (REL)
 
