@@ -357,3 +357,43 @@ test("the shop's seller sees the paid order and marks it shipped; other pages ne
   await page.getByRole("button", { name: "Tandai sudah dikirim" }).click();
   await expect(page.locator(".order-meta .order-status")).toHaveText("Dikirim");
 });
+
+// FR-UI-04, NFR-PERF-04: the payment link appears by itself shortly after checkout. The page asks Payment
+// a bounded number of times, so a long wait does not keep loading the service and its database.
+test("the payment link appears without a click once Payment has prepared it, then polling stops", async ({ page }) => {
+  await login(page, "buyer");
+  await page.goto("/#/produk/p-1");
+  let requests = 0;
+  await page.unroute(url => url.origin === "http://127.0.0.1:3001" && url.pathname === "/payments");
+  await page.route(url => url.origin === "http://127.0.0.1:3001" && url.pathname === "/payments", route => {
+    requests += 1;
+    return route.fulfill({ json: requests < 2 ? { status: "PENDING" } : { status: "READY", paymentUrl: "https://checkout-staging.xendit.co/web/auto-invoice" } });
+  });
+  await page.getByRole("button", { name: "Beli sekarang" }).click();
+  const link = page.getByRole("link", { name: "Buka halaman pembayaran" });
+  await expect(link).toHaveAttribute("href", "https://checkout-staging.xendit.co/web/auto-invoice", { timeout: 10000 });
+  await expect(page.getByRole("status").filter({ hasText: "Link pembayaran siap" })).toBeVisible();
+  expect(requests).toBe(2);
+  await page.waitForTimeout(6000);
+  expect(requests).toBe(2);
+  await page.getByRole("button", { name: "Bayar sekarang" }).click();
+  await expect.poll(() => requests).toBe(3); // the button still asks Payment once, so the link is always current
+  expect(await page.evaluate(() => (window as any).opened)).toEqual(["https://checkout-staging.xendit.co/web/auto-invoice"]);
+});
+
+test("the page stops asking for the payment link after a bounded number of attempts", async ({ page }) => {
+  await login(page, "buyer");
+  await page.goto("/#/produk/p-1");
+  let requests = 0;
+  await page.unroute(url => url.origin === "http://127.0.0.1:3001" && url.pathname === "/payments");
+  await page.route(url => url.origin === "http://127.0.0.1:3001" && url.pathname === "/payments", route => {
+    requests += 1;
+    return route.fulfill({ json: { status: "PENDING" } });
+  });
+  await page.clock.install();
+  await page.getByRole("button", { name: "Beli sekarang" }).click();
+  await expect(page.locator(".order-meta .order-status")).toHaveText("Menunggu pembayaran");
+  for (let step = 0; step < 12; step++) { await page.clock.runFor(10000); await page.waitForTimeout(50); }
+  expect(requests).toBe(7);
+  await expect(page.getByRole("link", { name: "Buka halaman pembayaran" })).toHaveCount(0);
+});

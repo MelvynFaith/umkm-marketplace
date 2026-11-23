@@ -7,6 +7,17 @@ import type { Session } from "./auth";
 // Checkout pages the Payment service may return. Xendit Test Mode invoices use checkout-staging, live invoices
 // use checkout.
 const paymentHosts = ["checkout-staging.xendit.co", "checkout.xendit.co"];
+// The payment link is prepared by Payment within seconds of checkout. The page asks for it a few times, with
+// growing gaps, and then leaves the "Bayar sekarang" button as the manual fallback. Seven requests in about
+// 41 seconds per order view keep the load on Payment and its database small.
+const paymentPollDelays = [2000, 3000, 5000, 5000, 8000, 8000, 10000];
+function checkoutHref(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && paymentHosts.includes(url.hostname) && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
 const paymentUnavailableCodes = ["SERVICE_NOT_CONFIGURED", "PAYMENT_NOT_CONFIGURED", "XENDIT_NOT_CONFIGURED", "UPSTREAM_UNAVAILABLE"];
 
 const statusLabel: Record<Status, string> = {
@@ -121,6 +132,29 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     window.addEventListener("focus", refresh);
     return () => { controller.abort(); clearInterval(interval); window.removeEventListener("focus", refresh); };
   }, [id, session.token, order?.status]);
+  const canPay = Boolean(order?._links?.pay);
+  useEffect(() => {
+    if (order?.status !== "PENDING_PAYMENT" || !canPay || paymentUrl) return;
+    const controller = new AbortController();
+    let timer = 0, attempt = 0;
+    const schedule = () => {
+      if (attempt >= paymentPollDelays.length) return;
+      timer = window.setTimeout(async () => {
+        attempt += 1;
+        if (document.visibilityState === "visible" && !mutating.current) {
+          try {
+            const payment = await request<{ status?: string; paymentUrl?: unknown }>(`/payments?orderId=${encodeURIComponent(id)}`, session, {}, controller.signal);
+            const href = payment?.status === "READY" ? checkoutHref(payment.paymentUrl) : null;
+            if (href) { setPaymentUrl(href); setNotice("Link pembayaran siap. Tekan Bayar sekarang."); return; }
+            if (payment?.status && ["SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED"].includes(payment.status)) return;
+          } catch { /* the button stays available */ }
+        }
+        schedule();
+      }, paymentPollDelays[attempt]);
+    };
+    schedule();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [id, session.token, order?.status, canPay, paymentUrl]);
   async function act(action: "cancel" | "ship" | "complete") {
     mutating.current = true; mutationVersion.current += 1;
     setBusy(action); setActionError(null); setNotice(""); setConfirmCancel(false);
