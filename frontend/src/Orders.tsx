@@ -140,8 +140,9 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     const schedule = () => {
       if (attempt >= paymentPollDelays.length) return;
       timer = window.setTimeout(async () => {
-        attempt += 1;
+        // A hidden tab does not use up an attempt; the check resumes when the buyer comes back.
         if (document.visibilityState === "visible" && !mutating.current) {
+          attempt += 1;
           try {
             const payment = await request<{ status?: string; paymentUrl?: unknown }>(`/payments?orderId=${encodeURIComponent(id)}`, session, {}, controller.signal);
             const href = payment?.status === "READY" ? checkoutHref(payment.paymentUrl) : null;
