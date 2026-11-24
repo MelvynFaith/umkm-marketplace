@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import { getPool, withTransaction, type Env, type Queryable } from '../lib/db.js';
 import { buildPaymentEvent, writeOutboxEvent } from '../lib/outbox.js';
+import { runNowForEnv } from '../lib/run-now.js';
 import { RealXenditClient, type XenditClient, verifyCallbackToken } from '../lib/xendit-client.js';
 
 interface PaymentDatabase {
@@ -32,6 +33,8 @@ type DatabaseFactory = (env: Env) => PaymentDatabase | null;
 
 export interface WebhooksRouteOptions {
   xenditClient?: XenditClient;
+  /** Runs after a payment outcome is committed. Defaults to publishing the outbox right away. */
+  afterCommit?: (env: Env) => Promise<void>;
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -215,6 +218,12 @@ export function registerWebhooksRoute(
           return { duplicate: false, paymentStatus: payment.status, requiresReconciliation: false };
         }
       );
+
+      if (!outcome.duplicate) {
+        // Publish payment.* now instead of waiting for Cron; Cron still retries on failure.
+        const task = (options.afterCommit ?? (env => runNowForEnv(env, { relay: true })))(c.env ?? ({} as Env)).catch(() => {});
+        try { c.executionCtx.waitUntil(task); } catch { await task; }
+      }
 
       return c.json(
         {

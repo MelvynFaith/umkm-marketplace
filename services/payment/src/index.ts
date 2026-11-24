@@ -9,6 +9,7 @@ import { registerPaymentsRoute } from './routes/payments.js';
 import { registerWebhooksRoute } from './routes/webhooks.js';
 import { createCloudflareQueueAdapter } from './lib/queue-adapter.js';
 import { runOutboxRelay } from './relay/outbox-relay.js';
+import { runNowForEnv } from './lib/run-now.js';
 
 export type PaymentEnv = Env;
 
@@ -154,6 +155,7 @@ export default {
 
   // Cloudflare Queues consumer handler for asynchronous order events.
   async queue(batch: MessageBatch<any>, env: PaymentEnv, ctx?: ExecutionContext): Promise<void> {
+    let handled = false;
     for (const msg of batch.messages) {
       let db: DatabasePool | null = null;
       try {
@@ -183,11 +185,14 @@ export default {
         }
 
         msg.ack();
+        handled = true;
       } catch (err) {
         console.error('Consumer error:', err);
         msg.retry(); // Allow Cloudflare Queues retry with exponential backoff
       } finally { await db?.close(); }
     }
+    // Create invoices and publish events now instead of waiting for Cron (NFR-PERF-04).
+    if (handled) await runNowForEnv(env, { providers: true, relay: true });
   },
 
   // Cloudflare Cron scheduled trigger for provider jobs and outbox relay.
