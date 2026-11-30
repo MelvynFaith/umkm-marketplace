@@ -376,5 +376,33 @@ export async function runProviderWorker(
     if (outcome === 'stopped') stats.failedPermanently++;
   }
 
+  // Sweep READY payments whose invoice expiry time has passed in case the provider expiry webhook was missed or delayed.
+  const overdueRes = await db.query(
+    `SELECT id, order_id, buyer_id, amount, currency, status, expires_at, provider_ref
+     FROM payment
+     WHERE status = 'READY' AND expires_at <= NOW()
+     ORDER BY expires_at, id
+     LIMIT 10`
+  );
+  for (const payment of overdueRes.rows as PaymentRow[]) {
+    if (payment.provider_ref) {
+      const confirmed = await providerClient.getInvoiceStatus(payment.provider_ref);
+      if (!confirmed.ok) continue;
+      if (confirmed.snapshot.status.toUpperCase() !== 'EXPIRED') continue;
+    }
+    const expired = await withTransaction(db, async (tx: Queryable) => {
+      const update = await tx.query(
+        "UPDATE payment SET status = 'EXPIRED', payment_url = NULL, updated_at = NOW() WHERE id = $1 AND status = 'READY' AND expires_at <= NOW() RETURNING id",
+        [payment.id]
+      );
+      if (update.rows.length === 1) {
+        await writeOutboxEvent(tx, buildPaymentEvent(payment, 'payment.expired'));
+        return true;
+      }
+      return false;
+    });
+    if (expired) stats.expired++;
+  }
+
   return stats;
 }

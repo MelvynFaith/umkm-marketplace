@@ -210,6 +210,26 @@ test('ADR-0006, ADR-0009: the Cron expires unpaid orders after commitDeadline an
   assert.equal(sent[0].type, 'order.cancelled');
 });
 
+test('TC-21-10: concurrent expiry cron and payment.succeeded leave a PAID order with requiresReconciliation=false', async () => {
+  const { catalog } = fakeCatalog();
+  const { queue } = memoryQueue();
+  const order = await checkout(catalog);
+  await pg.query(`UPDATE order_orders SET created_at = now() - interval '30 minutes', updated_at = now(),
+    expires_at = now() - interval '15 minutes', commit_deadline = now() - interval '5 minutes' WHERE id = $1`, [order.id]);
+
+  // Simulate payment.succeeded committing stock and marking PAID just before expiry cron runs its release check.
+  const run = batch(paymentEvent('payment.succeeded', order));
+  const [, cronResult] = await Promise.all([
+    consumePaymentEvents(run.batch, env, { database, catalog }),
+    runScheduled(env, { database, catalog, queue }),
+  ]);
+
+  const finalRow = await orderRow(order.id);
+  assert.equal(finalRow.status, 'PAID');
+  assert.equal(finalRow.flagged, false, 'a legitimately PAID order must not keep requiresReconciliation=true');
+  assert.equal(cronResult.expired, 0);
+});
+
 test('the Worker exports fetch, queue and scheduled handlers', () => {
   assert.equal(typeof worker.fetch, 'function');
   assert.equal(typeof worker.queue, 'function');

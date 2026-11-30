@@ -21,6 +21,7 @@ export function SellerCatalogActions({
   const [price, setPrice] = useState("");
   const [onHand, setOnHand] = useState("");
   const [attribute, setAttribute] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [creatingShop, setCreatingShop] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [updatingShop, setUpdatingShop] = useState(false);
@@ -133,6 +134,20 @@ export function SellerCatalogActions({
       setError("Periksa nama, harga, dan stok produk.");
       return;
     }
+    const trimmedImageUrl = imageUrl.trim();
+    if (trimmedImageUrl) {
+      let validUrl = false;
+      try {
+        const parsed = new URL(trimmedImageUrl);
+        validUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password && trimmedImageUrl.length <= 2048;
+      } catch {
+        validUrl = false;
+      }
+      if (!validUrl) {
+        setError("URL foto katalog harus diawali https:// yang valid.");
+        return;
+      }
+    }
     setCreatingProduct(true);
     setError("");
     try {
@@ -143,6 +158,7 @@ export function SellerCatalogActions({
         price: productPrice,
         onHand: stock,
         ...(category === "FOOD" ? { expiryDate: attribute } : { size: attribute.trim() }),
+        ...(trimmedImageUrl ? { imageUrl: trimmedImageUrl } : {}),
       };
       const data = await graphql<{ createProduct: Product }>(
         `mutation CreateProduct($input: CreateProductInput!) { createProduct(input: $input) { ${fields} } }`,
@@ -154,6 +170,7 @@ export function SellerCatalogActions({
       setPrice("");
       setOnHand("");
       setAttribute("");
+      setImageUrl("");
       setProductFormOpen(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Produk belum dapat dibuat.");
@@ -322,6 +339,17 @@ export function SellerCatalogActions({
                   />
                 </label>
               )}
+              <label>
+                URL foto katalog (opsional)
+                <input
+                  type="url"
+                  placeholder="https://contoh.com/foto-produk.jpg"
+                  value={imageUrl}
+                  onChange={(event) => setImageUrl(event.target.value)}
+                  maxLength={2048}
+                  disabled={busy}
+                />
+              </label>
               <div className="seller-action-buttons">
                 <button
                   className="button outline"

@@ -93,7 +93,8 @@ export async function runJobs(orders: Orders, catalog: Catalog, queue: EventQueu
       const outcome = await endPending(orders, catalog, order, 'EXPIRED', crypto.randomUUID());
       if (outcome === 'done') result.expired++;
       // Committed but still unpaid after commitDeadline: the payment event was lost or is stuck in the DLQ.
-      if (outcome === 'committed') { await orders.flag(order.id); result.flagged++; }
+      // Guard on PENDING_PAYMENT so a concurrent payment.succeeded that already transitioned the order to PAID is not falsely flagged.
+      if (outcome === 'committed' && await orders.flag(order.id, undefined, 'PENDING_PAYMENT')) result.flagged++;
     } catch (failure) {
       if (failure instanceof CatalogUnavailable) break;
       throw failure;

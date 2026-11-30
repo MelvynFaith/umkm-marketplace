@@ -35,7 +35,7 @@ test('FR-CAT-02, NFR-REL-04: Postgres product creation enforces shop ownership a
   const pg = new PGlite();
   const database = pgliteDatabase(pg);
   try {
-    for (const migration of ['001_catalog.sql', '004_stock_reservations.sql', '005_product_soft_delete.sql', '005_product_soft_delete.sql']) {
+    for (const migration of ['001_catalog.sql', '004_stock_reservations.sql', '005_product_soft_delete.sql', '007_product_image_url.sql', '007_product_image_url.sql']) {
       await pg.exec(await readFile(`services/catalog/migrations/${migration}`, 'utf8'));
     }
     const store = createPostgresStoreWithDatabase(database);
@@ -49,8 +49,11 @@ test('FR-CAT-02, NFR-REL-04: Postgres product creation enforces shop ownership a
     assert.equal(await store.createShop('shop-new-2', 'Toko Kedua', 'seller-new'), null);
     const created = await store.createProduct('created-food', 'demo:seller-d', {
       shopId: 'shop-d', category: 'FOOD', name: 'Produk Baru', price: 24000, onHand: 5, expiryDate: '2027-01-01',
+      imageUrl: 'https://cdn.example.com/produk-baru.jpg',
     });
     assert.equal(created?.id, 'created-food');
+    assert.equal(created?.imageUrl, 'https://cdn.example.com/produk-baru.jpg');
+    assert.equal((await store.get('created-food'))?.imageUrl, 'https://cdn.example.com/produk-baru.jpg');
     assert.equal(await store.createProduct('cross-shop', 'demo:seller-other', {
       shopId: 'shop-d', category: 'FOOD', name: 'Bukan Miliknya', price: 1, onHand: 1, expiryDate: '2027-01-01',
     }), null);

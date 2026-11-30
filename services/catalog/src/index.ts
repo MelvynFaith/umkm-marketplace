@@ -38,6 +38,15 @@ function validDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !value.startsWith('0000-') &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
+function validImageUrl(value: string): boolean {
+  if (!value || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
 const partnerKeyLifetime = 90 * 24 * 60 * 60 * 1000;
 function validPartnerKeyExpiry(value: string): boolean {
   const expiresAt = Date.parse(value);
@@ -100,7 +109,7 @@ const schema = createSchema<Context>({
       },
       async createProduct(_parent, { input }: { input: {
         shopId: string; category: Product['category']; name: string; price: number; onHand: number;
-        expiryDate?: string | null; size?: string | null;
+        expiryDate?: string | null; size?: string | null; imageUrl?: string | null;
       } }, ctx) {
         if (!ctx.identity) return fail('UNAUTHENTICATED', 'Login diperlukan');
         if (ctx.identity.role !== 'seller' || !hasScope(ctx.identity, 'write:catalog')) return fail('FORBIDDEN', 'Akses ditolak');
@@ -110,6 +119,14 @@ const schema = createSchema<Context>({
         }
         let expiryDate: string | undefined;
         let size: string | undefined;
+        let imageUrl: string | undefined;
+        if (input.imageUrl !== undefined && input.imageUrl !== null) {
+          const trimmed = input.imageUrl.trim();
+          if (trimmed) {
+            if (!validImageUrl(trimmed)) return fail('BAD_USER_INPUT', 'URL foto produk harus berupa tautan https:// yang valid');
+            imageUrl = trimmed;
+          }
+        }
         if (input.category === 'FOOD') {
           if (typeof input.expiryDate !== 'string' || !validDate(input.expiryDate) || input.size !== undefined) {
             return fail('BAD_USER_INPUT', 'Produk FOOD memerlukan expiryDate dan tidak boleh memiliki size');
@@ -122,7 +139,7 @@ const schema = createSchema<Context>({
           size = input.size.trim();
         }
         const product = await ctx.store.createProduct(crypto.randomUUID(), ctx.identity.sub, {
-          shopId: input.shopId, category: input.category, name, price: input.price, onHand: input.onHand, expiryDate, size,
+          shopId: input.shopId, category: input.category, name, price: input.price, onHand: input.onHand, expiryDate, size, imageUrl,
         });
         if (!product) return fail('FORBIDDEN', 'Toko tidak dapat diakses');
         return product;
@@ -183,6 +200,10 @@ const schema = createSchema<Context>({
           if (product.category !== 'CLOTHING') return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
           changes.size = changes.size.trim();
           if (!changes.size || changes.size.length > 20) return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
+        }
+        if (changes.imageUrl !== undefined) {
+          changes.imageUrl = changes.imageUrl.trim();
+          if (!validImageUrl(changes.imageUrl)) return fail('BAD_USER_INPUT', 'URL foto produk harus berupa tautan https:// yang valid');
         }
         const updated = await ctx.store.update(id, ctx.identity.sub, changes);
         if (!updated) return fail('STOCK_CONFLICT', 'Produk berubah; ulangi permintaan');

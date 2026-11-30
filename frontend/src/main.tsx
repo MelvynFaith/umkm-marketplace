@@ -102,7 +102,13 @@ function ProductImage({
   product: Product;
   className?: string;
 }) {
-  const src = product.id === "p-1" && product.shop.id === "shop-d"
+  const customImage =
+    typeof product.imageUrl === "string" && /^https:\/\//i.test(product.imageUrl)
+      ? product.imageUrl
+      : null;
+  const src = customImage
+    ? customImage
+    : product.id === "p-1" && product.shop.id === "shop-d"
     ? "/products/kopi-rumpun-arabika.png"
     : product.id === "p-2" && product.shop.id === "shop-other"
       ? "/products/kaos-laras-katun.png"

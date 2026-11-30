@@ -112,7 +112,7 @@ test('FR-PTR-03, NFR-SEC-04: PostgreSQL stores only key hashes and rotation roll
   const pg = new PGlite();
   const database = pgliteDatabase(pg);
   try {
-    for (const migration of ['001_catalog.sql', '004_stock_reservations.sql', '005_product_soft_delete.sql', '006_partner_key_registry.sql']) {
+    for (const migration of ['001_catalog.sql', '004_stock_reservations.sql', '005_product_soft_delete.sql', '006_partner_key_registry.sql', '007_product_image_url.sql']) {
       await pg.exec(await readFile(`services/catalog/migrations/${migration}`, 'utf8'));
     }
     const store = createPostgresStoreWithDatabase(database);

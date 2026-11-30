@@ -200,13 +200,16 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     <a className="button outline" href="#/pesanan">Kembali ke pesanan</a>
   </section>;
   const links = order._links;
+  const paymentWindowEnded = order.status === "PENDING_PAYMENT" && Date.parse(order.expiresAt) <= Date.now();
   return <section className="orders-page order-detail">
     <a className="text-link" href="#/pesanan">Kembali ke daftar pesanan</a>
     <h1>Detail Pesanan</h1>
     <p className="order-meta">
       <span className={`order-status status-${order.status.toLowerCase()}`}>{statusLabel[order.status]}</span>
       <span>Dibuat {dateTime(order.createdAt)}</span>
-      {order.status === "PENDING_PAYMENT" && <span>Bayar sebelum {dateTime(order.expiresAt)}</span>}
+      {order.status === "PENDING_PAYMENT" && (paymentWindowEnded
+        ? <span>Batas pembayaran berakhir {dateTime(order.expiresAt)}</span>
+        : <span>Bayar sebelum {dateTime(order.expiresAt)}</span>)}
       {order.status === "CANCELLED" && order.cancellationReason === "PAYMENT_FAILED" && <span>Pembayaran gagal</span>}
     </p>
     {order.requiresReconciliation && <p className="order-notice" role="status">Pembayaran untuk pesanan ini sedang diperiksa oleh tim kami.</p>}
@@ -216,7 +219,7 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
       <tfoot><tr><th scope="row" colSpan={3}>Total</th><td>{rupiah(order.totalAmount)}</td></tr></tfoot>
     </table>
     <div className="order-actions">
-      {links.pay && <button className="button" onClick={pay} disabled={!!busy}>{busy === "pay" ? "Membuka pembayaran..." : "Bayar sekarang"}</button>}
+      {links.pay && !paymentWindowEnded && <button className="button" onClick={pay} disabled={!!busy}>{busy === "pay" ? "Membuka pembayaran..." : "Bayar sekarang"}</button>}
       {links.ship && <button className="button" onClick={() => act("ship")} disabled={!!busy}>{busy === "ship" ? "Menyimpan..." : "Tandai sudah dikirim"}</button>}
       {links.complete && <button className="button" onClick={() => act("complete")} disabled={!!busy}>{busy === "complete" ? "Menyimpan..." : "Pesanan sudah diterima"}</button>}
       {links.cancel && (confirmCancel

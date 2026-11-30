@@ -7,6 +7,7 @@ export interface Product {
   onHand: number;
   reserved: number;
   available: number;
+  imageUrl?: string | null;
   shop: { id: string; name: string };
   expiryDate?: string;
   size?: string;
@@ -28,7 +29,7 @@ const endpoint = import.meta.env.VITE_CATALOG_URL || "/api/catalog/graphql";
 export const authOrigin = new URL(
   import.meta.env.VITE_AUTH_URL || "http://127.0.0.1:3001",
 ).origin;
-export const fields = `id name category price currency onHand reserved available shop { id name }
+export const fields = `id name category price currency onHand reserved available imageUrl shop { id name }
   ... on FoodProduct { expiryDate } ... on ClothingProduct { size }`;
 export async function graphql<T>(
   query: string,
