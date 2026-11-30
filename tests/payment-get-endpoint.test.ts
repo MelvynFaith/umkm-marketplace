@@ -251,6 +251,17 @@ test('returns SUCCEEDED payment status without paymentUrl', async () => {
   assert.equal(Object.hasOwn(body, 'expiresAt'), false);
 });
 
+test('TC-14-01: an overdue READY payment no longer exposes its checkout URL', async () => {
+  await insertPayment('READY');
+  await pglite.query("UPDATE payment SET expires_at = now() - interval '1 second'");
+  const token = await signTestToken({ sub: buyerId, role: 'buyer', scope: 'read:catalog' }, privateKey);
+  const response = await requestPayments({ token, orderId });
+  const body = await response.json() as { status: string; paymentUrl?: string };
+  assert.equal(response.status, 200);
+  assert.equal(body.status, 'READY');
+  assert.equal(Object.hasOwn(body, 'paymentUrl'), false);
+});
+
 test('includes correlationId in response when X-Correlation-ID is provided', async () => {
   await insertPayment('PENDING');
   const correlationId = '33333333-3333-4333-8333-333333333333';

@@ -38,14 +38,12 @@ function validDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !value.startsWith('0000-') &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
-function validImageUrl(value: string): boolean {
-  if (!value || value.length > 2048) return false;
+function normalizeImageUrl(value: string): string {
   try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password;
-  } catch {
-    return false;
-  }
+    const url = new URL(value.trim());
+    if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) return url.href;
+  } catch { /* Invalid URL. */ }
+  return fail('BAD_USER_INPUT', 'URL foto produk harus berupa tautan https:// yang valid');
 }
 const partnerKeyLifetime = 90 * 24 * 60 * 60 * 1000;
 function validPartnerKeyExpiry(value: string): boolean {
@@ -119,14 +117,7 @@ const schema = createSchema<Context>({
         }
         let expiryDate: string | undefined;
         let size: string | undefined;
-        let imageUrl: string | undefined;
-        if (input.imageUrl !== undefined && input.imageUrl !== null) {
-          const trimmed = input.imageUrl.trim();
-          if (trimmed) {
-            if (!validImageUrl(trimmed)) return fail('BAD_USER_INPUT', 'URL foto produk harus berupa tautan https:// yang valid');
-            imageUrl = trimmed;
-          }
-        }
+        const imageUrl = input.imageUrl?.trim() ? normalizeImageUrl(input.imageUrl) : undefined;
         if (input.category === 'FOOD') {
           if (typeof input.expiryDate !== 'string' || !validDate(input.expiryDate) || input.size !== undefined) {
             return fail('BAD_USER_INPUT', 'Produk FOOD memerlukan expiryDate dan tidak boleh memiliki size');
@@ -201,10 +192,7 @@ const schema = createSchema<Context>({
           changes.size = changes.size.trim();
           if (!changes.size || changes.size.length > 20) return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
         }
-        if (changes.imageUrl !== undefined) {
-          changes.imageUrl = changes.imageUrl.trim();
-          if (!validImageUrl(changes.imageUrl)) return fail('BAD_USER_INPUT', 'URL foto produk harus berupa tautan https:// yang valid');
-        }
+        if (changes.imageUrl !== undefined) changes.imageUrl = normalizeImageUrl(changes.imageUrl);
         const updated = await ctx.store.update(id, ctx.identity.sub, changes);
         if (!updated) return fail('STOCK_CONFLICT', 'Produk berubah; ulangi permintaan');
         return updated;

@@ -290,6 +290,22 @@ test("a delayed background read cannot restore payment actions after cancellatio
   await expect(page.getByRole("button", { name: "Bayar sekarang" })).toHaveCount(0);
 });
 
+test("TC-14-01: all payment links disappear at the deadline even if Order refresh fails", async ({ page }) => {
+  await login(page, "buyer");
+  await page.clock.install();
+  await page.goto("/#/produk/p-1");
+  await page.getByRole("button", { name: "Beli sekarang" }).click();
+  const fallback = page.getByRole("link", { name: "Buka halaman pembayaran" });
+  await expect(fallback).toBeVisible();
+  await page.route(url => url.origin === "http://127.0.0.1:3001" && url.pathname.startsWith("/orders/"),
+    route => route.fulfill({ status: 503 }));
+  await page.clock.fastForward(16 * 60 * 1000);
+  await expect(page.getByText("Batas pembayaran berakhir", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bayar sekarang" })).toHaveCount(0);
+  await expect(fallback).toHaveCount(0);
+  await expect(page.getByText("Link pembayaran siap", { exact: false })).toHaveCount(0);
+});
+
 test("seller actions align on the product detail page", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page, "seller");
@@ -377,8 +393,8 @@ test("the payment link appears without a click once Payment has prepared it, the
   await page.waitForTimeout(6000);
   expect(requests).toBe(2);
   await page.getByRole("button", { name: "Bayar sekarang" }).click();
-  await expect.poll(() => requests).toBe(3); // the button still asks Payment once, so the link is always current
-  expect(await page.evaluate(() => (window as any).opened)).toEqual(["https://checkout-staging.xendit.co/web/auto-invoice"]);
+  await expect.poll(() => page.evaluate(() => (window as any).opened)).toEqual(["https://checkout-staging.xendit.co/web/auto-invoice"]);
+  expect(requests).toBe(3);
 });
 
 test("the page stops asking for the payment link after a bounded number of attempts", async ({ page }) => {

@@ -9,6 +9,10 @@ import { issueToken, type Identity, type SecurityEnv } from '../packages/securit
 import worker, { consumePaymentEvents, createOrderApp, runScheduled, type OrderEnv } from '../services/order/src/index.js';
 import { parsePaymentEvent, type EventQueue } from '../services/order/src/events.js';
 import type { Database } from '../services/order/src/database.js';
+import { handleOrderCreated } from '../services/payment/src/consumers/order-events.js';
+import { checkPaymentExpiry, runProviderWorker } from '../services/payment/src/jobs/provider-worker.js';
+import { MockXenditClient } from '../services/payment/src/lib/xendit-client.js';
+import { runOutboxRelay } from '../services/payment/src/relay/outbox-relay.js';
 import { fakeCatalog } from './helpers/fake-catalog.js';
 
 const pg = new PGlite();
@@ -157,6 +161,29 @@ test('ADR-0006: a late or mismatched payment is flagged for reconciliation inste
   assert.equal(reservations.get(mismatch.id)!.status, 'ACTIVE', 'a wrong amount does not commit stock');
 });
 
+test('TC-21-10: simultaneous deliveries of the same payment success do not flag a paid order', { timeout: 5000 }, async () => {
+  const { catalog, calls, reservations } = fakeCatalog();
+  const order = await checkout(catalog);
+  const commit = catalog.commit;
+  let releaseCommits!: () => void;
+  const bothStarted = new Promise<void>(resolve => { releaseCommits = resolve; });
+  let arrivals = 0;
+  catalog.commit = async (...args) => {
+    if (++arrivals === 2) releaseCommits();
+    await bothStarted;
+    return commit(...args);
+  };
+  const event = paymentEvent('payment.succeeded', order);
+  const first = batch(event);
+  const second = batch(event);
+  await Promise.all([first, second].map(run => consumePaymentEvents(run.batch, env, { database, catalog })));
+  assert.deepEqual([first.log, second.log], [['ack:0'], ['ack:0']]);
+  assert.equal(calls.commit.length, 2);
+  assert.equal(reservations.get(order.id)!.status, 'COMMITTED');
+  const row = await orderRow(order.id);
+  assert.deepEqual([row.status, row.flagged], ['PAID', false]);
+});
+
 test('FR-ORD-06, FR-PAY-04: payment.failed and payment.expired release the stock and publish order.cancelled', async () => {
   const { catalog, stock } = fakeCatalog();
   const failed = await checkout(catalog);
@@ -184,6 +211,44 @@ test('NFR-REL-01: Catalog or database trouble and unknown orders are retried; ma
   const noDatabase = batch(paymentEvent('payment.succeeded', order));
   await consumePaymentEvents(noDatabase.batch, { APP_ENV: 'test' }, { catalog });
   assert.deepEqual(noDatabase.log, ['retry:0']);
+});
+
+test('TC-14-01: expiry check releases stock before the Order fallback deadline without a webhook', async () => {
+  const paymentDb = new PGlite();
+  try {
+    for (const file of ['001_payment_tables.sql', '002_xendit_invoice_expiry.sql']) {
+      await paymentDb.exec(await readFile(new URL(`../services/payment/migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const { catalog, stock, reservations } = fakeCatalog();
+    const order = await checkout(catalog);
+    const { payload } = (await outbox('order.created'))[0];
+    await handleOrderCreated(paymentDb, payload);
+    const provider = new MockXenditClient('success', 'PENDING');
+    assert.equal((await runProviderWorker(paymentDb, provider)).succeeded, 1);
+    assert.equal(await checkPaymentExpiry(paymentDb, provider, order.id, payload.correlationId), 'retry');
+    assert.equal(provider.statusCalls.length, 0);
+    await paymentDb.query("UPDATE payment SET expires_at = now() - interval '1 second'");
+    await pg.query(`UPDATE order_orders SET created_at = now() - interval '15 minutes 1 second',
+      expires_at = now() - interval '1 second', commit_deadline = now() + interval '9 minutes' WHERE id = $1`, [order.id]);
+    assert.equal((await runScheduled(env, { database, catalog })).expired, 0);
+    assert.equal(await checkPaymentExpiry(paymentDb, provider, order.id, payload.correlationId), 'retry');
+    provider.mockedStatus = 'PAID';
+    assert.equal(await checkPaymentExpiry(paymentDb, provider, order.id, payload.correlationId), 'unchanged');
+    assert.equal(stock['p-1'], 2);
+
+    provider.mockedStatus = 'EXPIRED';
+    assert.equal(await checkPaymentExpiry(paymentDb, provider, order.id, payload.correlationId), 'expired');
+    assert.equal(await checkPaymentExpiry(paymentDb, provider, order.id, payload.correlationId), 'unchanged');
+    const relay = await runOutboxRelay(paymentDb, { async send(event) {
+      const run = batch(event);
+      await consumePaymentEvents(run.batch, env, { database, catalog });
+      assert.deepEqual(run.log, ['ack:0']);
+    } });
+    assert.equal(relay.published, 1);
+    assert.equal((await orderRow(order.id)).status, 'EXPIRED');
+    assert.equal(reservations.get(order.id)!.status, 'RELEASED');
+    assert.equal(stock['p-1'], 3);
+  } finally { await paymentDb.close(); }
 });
 
 test('ADR-0006, ADR-0009: the Cron expires unpaid orders after commitDeadline and completes old shipped orders', async () => {

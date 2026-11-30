@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { exportJWK, generateKeyPair } from 'jose';
+import { issueToken } from '../packages/security/src/index.js';
+import { createCatalogApp } from '../services/catalog/src/index.js';
 import { createPostgresStoreWithDatabase } from '../services/catalog/src/store.js';
 import type { CatalogDatabase, CatalogQuerySession } from '../services/catalog/src/store.js';
 
@@ -77,5 +80,38 @@ test('FR-CAT-02, NFR-REL-04: Postgres product creation enforces shop ownership a
       FROM catalog_products p WHERE p.id='created-food'`);
     assert.ok(preserved.rows[0].deleted_at);
     assert.equal(preserved.rows[0].total, 1);
+  } finally { await database.close(); }
+});
+
+test('TC-06-01: Catalog normalizes HTTPS image URLs before writing to Postgres', async () => {
+  const pg = new PGlite();
+  const database = pgliteDatabase(pg);
+  try {
+    for (const file of ['001_catalog.sql', '004_stock_reservations.sql', '005_product_soft_delete.sql', '007_product_image_url.sql']) {
+      await pg.exec(await readFile(new URL(`../services/catalog/migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const store = createPostgresStoreWithDatabase(database);
+    const app = createCatalogApp({ store });
+    const keys = await generateKeyPair('RS256', { extractable: true });
+    const env = {
+      APP_ENV: 'test', JWT_ISSUER: 'http://auth.test', JWT_AUDIENCE: 'umkm-api',
+      JWT_PUBLIC_JWK: JSON.stringify({ ...await exportJWK(keys.publicKey), kid: 'catalog-products-test' }),
+      JWT_PRIVATE_JWK: JSON.stringify({ ...await exportJWK(keys.privateKey), kid: 'catalog-products-test' }),
+    };
+    const token = await issueToken({ sub: 'demo:seller-d', role: 'seller', scope: 'read:catalog write:catalog' }, env);
+    const response = await app.request('/graphql', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'mutation Create($input: CreateProductInput!) { createProduct(input: $input) { id imageUrl } }',
+        variables: { input: { shopId: 'shop-d', category: 'FOOD', name: 'Foto QA', price: 10000, onHand: 5,
+          expiryDate: '2027-12-31', imageUrl: 'HTTPS://images.example.test/foto.jpg' } },
+      }),
+    }, env);
+    const result = await response.json() as { data?: { createProduct: { id: string; imageUrl: string } }; errors?: unknown[] };
+    assert.equal(result.errors, undefined, JSON.stringify(result.errors));
+    const product = result.data!.createProduct;
+    assert.equal(product.imageUrl, 'https://images.example.test/foto.jpg');
+    assert.equal((await store.get(product.id))?.imageUrl, product.imageUrl);
   } finally { await database.close(); }
 });

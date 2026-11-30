@@ -108,6 +108,7 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
   const [busy, setBusy] = useState(""), [actionError, setActionError] = useState<unknown>(null), [notice, setNotice] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false), [revision, setRevision] = useState(0);
   const [paymentUrl, setPaymentUrl] = useState("");
+  const [reachedDeadline, setReachedDeadline] = useState<number>();
   const mutationVersion = useRef(0), mutating = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -132,19 +133,27 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     window.addEventListener("focus", refresh);
     return () => { controller.abort(); clearInterval(interval); window.removeEventListener("focus", refresh); };
   }, [id, session.token, order?.status]);
-  const canPay = Boolean(order?._links?.pay);
+  const deadline = order?.status === "PENDING_PAYMENT" ? Date.parse(order.expiresAt) : undefined;
+  const paymentWindowEnded = deadline !== undefined && (deadline === reachedDeadline || deadline <= Date.now());
+  const canPay = Boolean(order?._links?.pay) && !paymentWindowEnded;
+  useEffect(() => {
+    if (deadline === undefined || !Number.isFinite(deadline) || deadline <= Date.now()) return;
+    const timer = window.setTimeout(() => setReachedDeadline(deadline), deadline - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [deadline]);
   useEffect(() => {
     if (order?.status !== "PENDING_PAYMENT" || !canPay || paymentUrl) return;
     const controller = new AbortController();
     let timer = 0, attempt = 0;
     const schedule = () => {
-      if (attempt >= paymentPollDelays.length) return;
+      if (controller.signal.aborted || attempt >= paymentPollDelays.length) return;
       timer = window.setTimeout(async () => {
         // A hidden tab does not use up an attempt; the check resumes when the buyer comes back.
         if (document.visibilityState === "visible" && !mutating.current) {
           attempt += 1;
           try {
             const payment = await request<{ status?: string; paymentUrl?: unknown }>(`/payments?orderId=${encodeURIComponent(id)}`, session, {}, controller.signal);
+            if (controller.signal.aborted || (deadline !== undefined && deadline <= Date.now())) return;
             const href = payment?.status === "READY" ? checkoutHref(payment.paymentUrl) : null;
             if (href) { setPaymentUrl(href); setNotice("Link pembayaran siap. Tekan Bayar sekarang."); return; }
             if (payment?.status && ["SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED"].includes(payment.status)) return;
@@ -155,7 +164,7 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     };
     schedule();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [id, session.token, order?.status, canPay, paymentUrl]);
+  }, [id, session.token, order?.status, canPay, paymentUrl, deadline]);
   async function act(action: "cancel" | "ship" | "complete") {
     mutating.current = true; mutationVersion.current += 1;
     setBusy(action); setActionError(null); setNotice(""); setConfirmCancel(false);
@@ -164,9 +173,11 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     finally { mutating.current = false; setBusy(""); }
   }
   async function pay() {
+    if (!canPay || (deadline !== undefined && deadline <= Date.now())) return;
     setBusy("pay"); setActionError(null); setNotice(""); setPaymentUrl("");
     try {
       const payment = await request<{ status: string; paymentUrl?: string }>(`/payments?orderId=${encodeURIComponent(id)}`, session);
+      if (deadline !== undefined && deadline <= Date.now()) return;
       if (!payment || !["PENDING", "READY", "SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED"].includes(payment.status) ||
           (payment.status === "READY" && (typeof payment.paymentUrl !== "string" || !payment.paymentUrl.trim()))) {
         throw new ApiError("Layanan pembayaran belum tersedia. Silakan coba lagi nanti.", "PAYMENT_NOT_CONFIGURED");
@@ -200,7 +211,6 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
     <a className="button outline" href="#/pesanan">Kembali ke pesanan</a>
   </section>;
   const links = order._links;
-  const paymentWindowEnded = order.status === "PENDING_PAYMENT" && Date.parse(order.expiresAt) <= Date.now();
   return <section className="orders-page order-detail">
     <a className="text-link" href="#/pesanan">Kembali ke daftar pesanan</a>
     <h1>Detail Pesanan</h1>
@@ -219,7 +229,7 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
       <tfoot><tr><th scope="row" colSpan={3}>Total</th><td>{rupiah(order.totalAmount)}</td></tr></tfoot>
     </table>
     <div className="order-actions">
-      {links.pay && !paymentWindowEnded && <button className="button" onClick={pay} disabled={!!busy}>{busy === "pay" ? "Membuka pembayaran..." : "Bayar sekarang"}</button>}
+      {canPay && <button className="button" onClick={pay} disabled={!!busy}>{busy === "pay" ? "Membuka pembayaran..." : "Bayar sekarang"}</button>}
       {links.ship && <button className="button" onClick={() => act("ship")} disabled={!!busy}>{busy === "ship" ? "Menyimpan..." : "Tandai sudah dikirim"}</button>}
       {links.complete && <button className="button" onClick={() => act("complete")} disabled={!!busy}>{busy === "complete" ? "Menyimpan..." : "Pesanan sudah diterima"}</button>}
       {links.cancel && (confirmCancel
@@ -228,8 +238,8 @@ export function OrderDetail({ id, session }: { id: string; session: Session }) {
         : <button className="button outline" onClick={() => setConfirmCancel(true)} disabled={!!busy}>Batalkan pesanan</button>)}
       <button className="button outline" onClick={() => setRevision(value => value + 1)} disabled={!!busy}>Muat ulang status</button>
     </div>
-    {notice && <p className="order-notice" role="status">{notice}</p>}
-    {paymentUrl && links.pay && <a className="button outline" href={paymentUrl} target="_blank" rel="noopener noreferrer">Buka halaman pembayaran</a>}
+    {notice && !paymentWindowEnded && <p className="order-notice" role="status">{notice}</p>}
+    {paymentUrl && canPay && <a className="button outline" href={paymentUrl} target="_blank" rel="noopener noreferrer">Buka halaman pembayaran</a>}
     <Failure error={actionError} />
   </section>;
 }

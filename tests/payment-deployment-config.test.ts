@@ -36,6 +36,8 @@ test('Payment production keeps the Queue/Cron topology with Sandbox and internal
   assert.equal(config.preview_urls, false);
   assert.deepEqual(config.queues, local.queues);
   assert.deepEqual(config.triggers, local.triggers);
+  assert.ok(config.queues.producers.some((q: { binding: string; queue: string }) =>
+    q.binding === 'PAYMENT_EXPIRY_QUEUE' && q.queue === 'order-events'));
   assert.throws(() => paymentWorkerConfig(template, {}, 'x'), /GATEWAY_PRODUCTION_STATE_REQUIRED/);
   assert.throws(() => paymentWorkerConfig({ ...template, vars: { APP_ENV: 'test' } }, { accountId: 'x', issuer: 'x', gatewayUrl: 'x' }, 'x'), /PAYMENT_TEMPLATE_INVALID/);
   assert.throws(() => paymentWorkerConfig({ ...template, queues: {} }, { accountId: 'x', issuer: 'x', gatewayUrl: 'x' }, 'x'), /PAYMENT_QUEUE_BINDINGS_REQUIRED/);

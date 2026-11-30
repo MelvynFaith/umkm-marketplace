@@ -132,8 +132,14 @@ export function createOrders(db: Database) {
         return true;
       });
     },
-    async pay(id: string, paidAt: string, inbox: InboxEntry): Promise<boolean> {
-      return db.transaction(async tx => await claimInbox(tx, inbox) && !!await move(tx, id, 'PENDING_PAYMENT', 'PAID', ', paid_at = $4, requires_reconciliation = false', [paidAt]));
+    async pay(id: string, paidAt: string, inbox: InboxEntry): Promise<void> {
+      await db.transaction(async tx => {
+        if (!await claimInbox(tx, inbox)) return;
+        if (await move(tx, id, 'PENDING_PAYMENT', 'PAID', ', paid_at = $4, requires_reconciliation = false', [paidAt])) return;
+        // A concurrent success can already have advanced the order. Only an ended order needs follow-up.
+        await tx.query(`UPDATE order_orders SET requires_reconciliation = true, updated_at = now()
+          WHERE id = $1 AND status IN ('CANCELLED', 'EXPIRED')`, [id]);
+      });
     },
     // ADR-0006: a payment or stock state that Order cannot settle by itself; an operator follows up.
     async flag(id: string, inbox?: InboxEntry, onlyIfStatus?: OrderStatus): Promise<boolean> {

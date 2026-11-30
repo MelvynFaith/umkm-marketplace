@@ -34,6 +34,10 @@ client Xendit job tersebut membuat invoice, bukan memanggil Midtrans.
 
 - Order yang sudah kedaluwarsa tidak mendapat invoice baru. Invoice duration
   tidak diperpanjang menjadi minimum 60 detik; ada cadangan waktu untuk timeout API.
+- Consumer menjadwalkan pemeriksaan expiry per order pada antrean internal
+  `order-events`. Setelah tenggat, Payment mengonfirmasi status invoice ke Xendit
+  dan menerbitkan `payment.expired` agar Order melepas stok. Jika status belum
+  bisa dipastikan, antrean mencoba lagi. Cron 15 menit tetap menjadi cadangan.
 - Saat respons pembuatan invoice hilang, retry mencari invoice lewat external_id
   sebelum mencoba POST lagi. Job RUNNING yang ditinggalkan lebih dari dua menit
   dapat diproses ulang dengan jalur pemulihan tersebut.

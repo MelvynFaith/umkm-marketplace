@@ -134,12 +134,13 @@ export function SellerCatalogActions({
       setError("Periksa nama, harga, dan stok produk.");
       return;
     }
-    const trimmedImageUrl = imageUrl.trim();
-    if (trimmedImageUrl) {
+    let normalizedImageUrl = imageUrl.trim();
+    if (normalizedImageUrl) {
       let validUrl = false;
       try {
-        const parsed = new URL(trimmedImageUrl);
-        validUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password && trimmedImageUrl.length <= 2048;
+        const parsed = new URL(normalizedImageUrl);
+        validUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password && parsed.href.length <= 2048;
+        normalizedImageUrl = parsed.href;
       } catch {
         validUrl = false;
       }
@@ -158,7 +159,7 @@ export function SellerCatalogActions({
         price: productPrice,
         onHand: stock,
         ...(category === "FOOD" ? { expiryDate: attribute } : { size: attribute.trim() }),
-        ...(trimmedImageUrl ? { imageUrl: trimmedImageUrl } : {}),
+        ...(normalizedImageUrl ? { imageUrl: normalizedImageUrl } : {}),
       };
       const data = await graphql<{ createProduct: Product }>(
         `mutation CreateProduct($input: CreateProductInput!) { createProduct(input: $input) { ${fields} } }`,

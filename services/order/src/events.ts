@@ -67,15 +67,18 @@ export async function handlePaymentEvent(orders: Orders, catalog: Catalog, event
       const committed = await catalog.commit(order.reservationId, order.id, event.correlationId);
       // Late payment: the stock was already released or expired. Payment handles the refund side (ADR-0006).
       if (!committed.ok) { await orders.flag(order.id, inbox); return 'ack'; }
-      if (!await orders.pay(order.id, event.data.paidAt, inbox)) await orders.flag(order.id);
+      await orders.pay(order.id, event.data.paidAt, inbox);
       return 'ack';
     }
     // payment.failed or payment.expired never downgrade a paid order.
     if (order.status !== 'PENDING_PAYMENT') { await orders.remember(inbox); return 'ack'; }
     const reason = event.type === 'payment.failed' ? 'PAYMENT_FAILED' : 'EXPIRED';
     const outcome = await endPending(orders, catalog, order, reason, event.correlationId, inbox);
-    // A failure after the stock was committed contradicts an earlier success; an operator decides.
-    if (outcome === 'committed') await orders.flag(order.id, inbox);
+    // A stale expiry is superseded by the stock commit. A payment failure merits operator review.
+    if (outcome === 'committed') {
+      if (event.type === 'payment.expired') await orders.remember(inbox);
+      else await orders.flag(order.id, inbox);
+    }
     return 'ack';
   } catch (failure) {
     if (failure instanceof CatalogUnavailable) return 'retry';

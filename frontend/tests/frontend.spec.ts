@@ -219,10 +219,23 @@ test("FR-UI-03: seller can create a shop, add a product, and delete it through C
   await page.getByLabel("Harga (Rp)", { exact: true }).fill("18000");
   await page.getByLabel("Stok fisik", { exact: true }).fill("4");
   await page.getByLabel("Tanggal kedaluwarsa").fill("2027-12-31");
+  const imageUrl = "https://images.example.test/catalog-qa.png";
+  await page.route(imageUrl, route => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64"),
+  }));
+  await page.getByLabel("URL foto katalog").fill(imageUrl.replace("https", "HTTPS"));
   await page.getByRole("button", { name: "Simpan produk", exact: true }).click();
   await expect(page.locator(".seller-table")).toContainText("Produk Siklus UI");
   await expect(page.getByRole("status")).toContainText("berhasil ditambahkan");
 
+  await page.goto("/#/");
+  const card = page.locator(".product-card").filter({ hasText: "Produk Siklus UI" });
+  await expect(card.locator("img")).toHaveAttribute("src", imageUrl);
+  await expect.poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await card.click();
+  await expect(page.locator(`img[src="${imageUrl}"]`).first()).toBeVisible();
+  await page.goto("/#/seller");
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Hapus Produk Siklus UI", exact: true }).click();
   await expect(page.locator(".seller-table")).toHaveCount(0);
