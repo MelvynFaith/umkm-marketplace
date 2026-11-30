@@ -16,3 +16,7 @@ Create one square photorealistic ecommerce apparel product photograph for a fict
 ## Ilustrasi produk tambahan
 
 Sebanyak 18 gambar tambahan dibuat dengan built-in imagegen pada 2 November 2026, masing-masing satu gambar untuk satu produk. Berkas `demo-food-01.png` sampai `demo-food-09.png` untuk Kedai Rumpun; `demo-clothing-01.png` sampai `demo-clothing-09.png` untuk Rumah Laras. Prompt lengkap dapat direkonstruksi dari `promptTemplate` dengan mengganti SUBJECT menggunakan `subject` tiap produk dalam [generated-assortment.json](generated-assortment.json). Gambar adalah ilustrasi produk fiktif, bukan foto barang fisik. Pemetaan di frontend memeriksa ID produk, toko, dan kategori.
+
+## Format dan ukuran gambar
+
+Gambar yang dilayani ke browser adalah WebP dengan dua ukuran, `<nama>-480.webp` dan `<nama>-960.webp`, dipilih lewat `srcset`. Total 20 gambar menjadi sekitar 1,2 MB, dari 44 MB pada PNG 1254 px. Berkas PNG asli dihapus dari `public/` dan tetap ada di riwayat git (commit sebelum perubahan ini). Untuk membuat ulang dari PNG: `node scripts/optimize-product-images.mjs <folder-png> frontend/public/products`. Ganti nama berkas bila isinya berubah, karena header cache `/products/*` berlaku 30 hari (lihat `frontend/public/_headers`).

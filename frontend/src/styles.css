@@ -510,6 +510,13 @@ select {
 .stock.sold-out {
   color: #b3261e;
 }
+.image-empty-label {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  color: #757575;
+  font-size: 11px;
+}
 .stock-overlay {
   position: absolute;
   bottom: 13px;
