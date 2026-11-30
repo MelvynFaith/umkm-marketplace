@@ -1,0 +1,10 @@
+# Cloudflare Workers static assets: long-lived caching for files that never change under the same name.
+# Rename a file when its content changes. The HTML shell keeps the default revalidation.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/products/*.webp
+  Cache-Control: public, max-age=2592000
+/hero/*
+  Cache-Control: public, max-age=2592000
+/brand/*
+  Cache-Control: public, max-age=2592000
