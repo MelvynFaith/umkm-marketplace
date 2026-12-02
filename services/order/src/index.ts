@@ -37,7 +37,9 @@ function links(order: OrderRecord, identity: Identity) {
   const result: Record<string, { href: string; method: 'GET' | 'POST' }> = { self: { href: self, method: 'GET' } };
   const buyer = identity.role === 'buyer';
   if (buyer && order.status === 'PENDING_PAYMENT') {
-    result.pay = { href: `/payments?orderId=${order.id}`, method: 'GET' };
+    if (Date.parse(order.expiresAt) > Date.now()) {
+      result.pay = { href: `/payments?orderId=${order.id}`, method: 'GET' };
+    }
     result.cancel = { href: `${self}/cancel`, method: 'POST' };
   }
   if (identity.role === 'seller' && order.status === 'PAID') result.ship = { href: `${self}/ship`, method: 'POST' };

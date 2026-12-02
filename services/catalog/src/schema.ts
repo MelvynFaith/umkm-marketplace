@@ -9,6 +9,7 @@ interface Product {
   onHand: Int!
   reserved: Int!
   available: Int!
+  imageUrl: String
   shop: Shop!
 }
 
@@ -21,6 +22,7 @@ type FoodProduct implements Product {
   onHand: Int!
   reserved: Int!
   available: Int!
+  imageUrl: String
   shop: Shop!
   expiryDate: String!
 }
@@ -34,6 +36,7 @@ type ClothingProduct implements Product {
   onHand: Int!
   reserved: Int!
   available: Int!
+  imageUrl: String
   shop: Shop!
   size: String!
 }
@@ -56,6 +59,7 @@ input UpdateProductInput {
   onHand: Int
   expiryDate: String
   size: String
+  imageUrl: String
 }
 
 input CreateShopInput { name: String! }
@@ -69,6 +73,7 @@ input CreateProductInput {
   onHand: Int!
   expiryDate: String
   size: String
+  imageUrl: String
 }
 
 input IssuePartnerKeyInput { shopId: ID! scope: String! expiresAt: String! }

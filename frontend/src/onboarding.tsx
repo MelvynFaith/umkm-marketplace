@@ -36,7 +36,7 @@ export function SellerApplication({ session, login }: { session: Session; login:
         {application.reason && <p>Alasan: {application.reason}</p>}
         {application.status === 'APPROVED' && (session.role !== 'seller'
           ? <><p>Masuk kembali agar akses seller yang baru berlaku.</p><button className="button" onClick={login}>Masuk ulang dengan Google</button></>
-          : <><p>Nama dan deskripsi calon toko sudah tersimpan. Pembukaan toko baru belum tersedia.</p><a className="button outline" href="#/seller">Buka Toko Saya</a></>)}
+          : <><p>Akun seller Anda sudah aktif. Kelola toko dan produk Anda melalui halaman Toko Saya.</p><a className="button outline" href="#/seller">Buka Toko Saya</a></>)}
       </div>}
       {!error && session.role === 'buyer' && (!application || application.status === 'REJECTED') && <form onSubmit={submit}>
         <h2>{application ? 'Ajukan kembali' : 'Data calon toko'}</h2>

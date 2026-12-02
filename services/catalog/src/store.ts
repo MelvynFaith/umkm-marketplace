@@ -84,12 +84,12 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
     },
     async createProduct(id: string, ownerUserId: string, input: ProductInput) {
       return (await database.query<Product>(`INSERT INTO catalog_products
-        (id, shop_id, category, name, price, on_hand, expiry_date, size)
-        SELECT $1, s.id, $4, $5, $6, $7, $8, $9 FROM catalog_shops s
+        (id, shop_id, category, name, price, on_hand, expiry_date, size, image_url)
+        SELECT $1, s.id, $4, $5, $6, $7, $8, $9, $10 FROM catalog_shops s
         WHERE s.id=$2 AND s.owner_user_id=$3
         RETURNING id, shop_id AS "shopId", category, name, price, on_hand AS "onHand", reserved,
-          to_char(expiry_date, 'YYYY-MM-DD') AS "expiryDate", size`,
-      [id, input.shopId, ownerUserId, input.category, input.name, input.price, input.onHand, input.expiryDate ?? null, input.size ?? null]))[0] || null;
+          to_char(expiry_date, 'YYYY-MM-DD') AS "expiryDate", size, image_url AS "imageUrl"`,
+      [id, input.shopId, ownerUserId, input.category, input.name, input.price, input.onHand, input.expiryDate ?? null, input.size ?? null, input.imageUrl ?? null]))[0] || null;
     },
     async deleteProduct(id, ownerUserId): Promise<DeleteProductResult> {
       return database.transaction(async session => {
@@ -167,7 +167,7 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
     async update(id, ownerUserId, changes) {
       const values: unknown[] = [id, ownerUserId];
       const assignments: string[] = [];
-      const fields = { name: 'name', price: 'price', onHand: 'on_hand', expiryDate: 'expiry_date', size: 'size' } as const;
+      const fields = { name: 'name', price: 'price', onHand: 'on_hand', expiryDate: 'expiry_date', size: 'size', imageUrl: 'image_url' } as const;
       for (const key of Object.keys(fields) as (keyof ProductChanges)[]) if (changes[key] !== undefined) {
         values.push(changes[key]); assignments.push(`${fields[key]}=$${values.length}`);
       }
@@ -339,6 +339,7 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
       const product: Product = {
         id, shopId: input.shopId, category: input.category, name: input.name, price: input.price,
         onHand: input.onHand, reserved: 0, expiryDate: input.expiryDate || null, size: input.size || null,
+        imageUrl: input.imageUrl || null,
       };
       products.set(id, product);
       return { ...product };
@@ -469,7 +470,7 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
 }
 
 const columns = `p.id, p.shop_id AS "shopId", p.category, p.name, p.price, p.on_hand AS "onHand", p.reserved,
-  to_char(p.expiry_date, 'YYYY-MM-DD') AS "expiryDate", p.size`;
+  to_char(p.expiry_date, 'YYYY-MM-DD') AS "expiryDate", p.size, p.image_url AS "imageUrl"`;
 
 // Construct and close this pool within one Worker invocation, not at module scope.
 export function createPostgresStore(connectionString: string): CatalogStore {

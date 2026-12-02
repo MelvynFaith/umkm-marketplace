@@ -10,6 +10,7 @@ export function paymentWorkerConfig(template: any, state: State, main: string) {
   need(state.accountId && state.issuer && state.gatewayUrl, 'GATEWAY_PRODUCTION_STATE_REQUIRED');
   need(template?.name === 'umkm-payment' && template.vars?.APP_ENV === 'production', 'PAYMENT_TEMPLATE_INVALID');
   need(template.queues?.producers?.some((q: any) => q.binding === 'PAYMENT_QUEUE' && q.queue === 'payment-events') &&
+    template.queues?.producers?.some((q: any) => q.binding === 'PAYMENT_EXPIRY_QUEUE' && q.queue === 'order-events') &&
     template.queues?.consumers?.some((q: any) => q.queue === 'order-events'), 'PAYMENT_QUEUE_BINDINGS_REQUIRED');
   need(!Object.keys(template.vars ?? {}).some(name => /SECRET|TOKEN|KEY/.test(name)), 'PAYMENT_SECRET_IN_VARS');
   return { ...template, main, account_id: state.accountId, workers_dev: false, preview_urls: false,

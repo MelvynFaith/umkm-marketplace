@@ -219,10 +219,23 @@ test("FR-UI-03: seller can create a shop, add a product, and delete it through C
   await page.getByLabel("Harga (Rp)", { exact: true }).fill("18000");
   await page.getByLabel("Stok fisik", { exact: true }).fill("4");
   await page.getByLabel("Tanggal kedaluwarsa").fill("2027-12-31");
+  const imageUrl = "https://images.example.test/catalog-qa.png";
+  await page.route(imageUrl, route => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64"),
+  }));
+  await page.getByLabel("URL foto katalog").fill(imageUrl.replace("https", "HTTPS"));
   await page.getByRole("button", { name: "Simpan produk", exact: true }).click();
   await expect(page.locator(".seller-table")).toContainText("Produk Siklus UI");
   await expect(page.getByRole("status")).toContainText("berhasil ditambahkan");
 
+  await page.goto("/#/");
+  const card = page.locator(".product-card").filter({ hasText: "Produk Siklus UI" });
+  await expect(card.locator("img")).toHaveAttribute("src", imageUrl);
+  await expect.poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await card.click();
+  await expect(page.locator(`img[src="${imageUrl}"]`).first()).toBeVisible();
+  await page.goto("/#/seller");
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Hapus Produk Siklus UI", exact: true }).click();
   await expect(page.locator(".seller-table")).toHaveCount(0);
@@ -583,4 +596,61 @@ test("a reload restores the session from the refresh cookie and logout removes i
   await expect.poll(() => logouts).toBe(1);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Masuk untuk mengelola toko" })).toBeVisible();
+});
+
+test("category buttons keep the choice in the URL, survive a reload and work with Back", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".product-card")).toHaveCount(2);
+  await page.getByRole("button", { name: "Pakaian", exact: true }).click();
+  await expect(page).toHaveURL(/#\/kategori\/pakaian$/);
+  await expect(page.locator(".product-card")).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Pakaian", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".product-card")).toHaveCount(1);
+  await page.getByRole("button", { name: "Semua Produk" }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.locator(".product-card")).toHaveCount(2);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Pakaian", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".product-card")).toHaveCount(1);
+});
+test("a category change keeps the chosen sort order and the scroll position", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Urutkan" }).selectOption("price-desc");
+  await page.locator("#produk").scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.getByRole("button", { name: "Makanan", exact: true }).click();
+  await expect(page).toHaveURL(/#\/kategori\/makanan$/);
+  await expect(page.getByRole("combobox", { name: "Urutkan" })).toHaveValue("price-desc");
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 5);
+});
+test("demo photos are served as sized WebP and products without a photo say so honestly", async ({ page }) => {
+  await page.goto("/");
+  const kopi = page.locator(".product-card").filter({ hasText: "Kopi Rumpun Arabika" }).locator("img");
+  await expect(kopi).toHaveAttribute("src", /\/products\/kopi-rumpun-arabika-960\.webp$/);
+  await expect(kopi).toHaveAttribute("srcset", /kopi-rumpun-arabika-480\.webp 480w, .*kopi-rumpun-arabika-960\.webp 960w/);
+  await expect.poll(() => kopi.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await login(page, "seller", false, "test:seller-without-photo");
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("link", { name: "Toko Saya", exact: true }).first().click();
+  await page.getByLabel("Nama toko", { exact: true }).fill("Toko Tanpa Foto");
+  await page.getByRole("button", { name: "Buat toko", exact: true }).click();
+  await page.getByRole("button", { name: "Tambah produk", exact: true }).click();
+  await page.getByLabel("Nama produk baru").fill("Produk Tanpa Foto");
+  await page.getByLabel("Harga (Rp)", { exact: true }).fill("5000");
+  await page.getByLabel("Stok fisik", { exact: true }).fill("0");
+  await page.getByLabel("Tanggal kedaluwarsa").fill("2027-12-31");
+  await page.getByRole("button", { name: "Simpan produk", exact: true }).click();
+  await expect(page.locator(".seller-table")).toContainText("Produk Tanpa Foto");
+  await page.goto("/#/");
+  const cards = page.locator(".product-card");
+  await expect(cards.last()).toContainText("Produk Tanpa Foto");
+  await expect(cards.last().locator(".image-empty-label")).toHaveText("Belum ada foto");
+  await expect(cards.first()).not.toContainText("Stok habis");
+  await cards.last().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Produk Tanpa Foto");
+  await expect(page.getByRole("button", { name: "Perbesar gambar produk" })).toHaveCount(0);
+  await expect(page.locator(".image-caption")).toHaveCount(0);
+  await expect(page.locator(".detail-photo img")).toHaveAttribute("alt", "Belum ada foto Produk Tanpa Foto");
 });

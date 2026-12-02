@@ -2,7 +2,7 @@
 
 **Sistem:** Marketplace UMKM Lokal
 **Kelompok:** D
-**Versi dokumen:** 0.19 (usulan penerimaan kelompok)
+**Versi dokumen:** 0.20 (usulan penerimaan kelompok)
 **Terakhir diperbarui:** 2026-11-14
 
 > Dokumen ini hidup. Kebutuhan akan berubah selama sesi 08 sampai 14. Setiap kebutuhan memiliki ID tetap dan status, sehingga perubahan tidak merusak referensi dari dokumen lain, test case, atau laporan.
@@ -278,6 +278,7 @@ Dasar: [rancangan keamanan](../security/rancangan-keamanan-awal.md) dan sesi 08.
 | NFR-PERF-01 | Gateway menerapkan rate limiting dan mengembalikan `429` saat batas terlampaui | M | Accepted | Ada; counter Durable Object diuji lokal, profil beban produksi belum diuji |
 | NFR-PERF-02 | Resolver relasi GraphQL memakai batching (DataLoader), bukan satu query per item | M | Accepted | Ada |
 | NFR-PERF-03 | Target awal: p95 waktu respons query katalog di bawah 500 ms pada beban normal (angka akan divalidasi saat pengujian) | S | Accepted | Sebagian (p95 lokal memory demo; profil 100 produk/10 VU/60 detik di staging belum diuji) |
+| NFR-PERF-04 | Invoice pembayaran dibuat dan event `payment.*` diterbitkan segera setelah pemicunya (event `order.created`, callback provider yang sah), tanpa menunggu Cron. Cron tetap ada sebagai jaring pengaman untuk pekerjaan yang gagal, dengan frekuensi rendah agar compute database dapat tidur | S | Accepted | Sebagian (teruji otomatis, dengan mutation check; bukti online menunggu deploy dan order uji) |
 
 ### 6.3 Keandalan (REL)
 
@@ -324,7 +325,7 @@ Dasar: sesi 02 (konsistensi, latency, fault tolerance) dan sesi 10 (service disc
 |---|---|---|---|---|
 | NFR-TEST-01 | Setiap service memiliki test otomatis yang dijalankan di CI | S | Accepted | Sebagian (Auth, Catalog, Order, gateway, frontend) |
 | NFR-TEST-02 | Tersedia akun uji dan data seed untuk setiap role agar Kelompok E dapat menguji tanpa bantuan langsung | M | Accepted | Sebagian (hasil seed migrasi `003_demo_catalog_assortment.sql` terverifikasi di production `neondb`: 9 produk FOOD dan 9 CLOTHING; shop/product ID demo bersama dicatat di handoff, tetapi bukan fixture khusus Kelompok E. Dua toko tanpa produk ditemukan, tetapi pemiliknya belum terverifikasi sebagai Kelompok E. Akun Google dibuat dan autentikasinya diuji oleh Kelompok E; seller membuat toko/produk setelah memperoleh role dari Auth. ID khusus Kelompok E belum dapat ditetapkan; koleksi Postman lokal tersedia) |
-| NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Accepted | Sebagian (URL production tetap sejak 2026-11-12 dan dipantau workflow Uptime; Payment online sejak 2026-11-16. Seluruh Worker production dideploy dari commit tag `v1.0-freeze` (`afa26f1`) pada 2026-11-16) |
+| NFR-TEST-03 | Deployment stabil sejak code freeze sesi 12 sampai UAS | M | Accepted | Sebagian (URL production tetap sejak 2026-11-12 dan dipantau workflow Uptime; Payment online sejak 2026-11-16. Worker production dideploy dari commit tag `v1.0-freeze` (`afa26f1`) pada 2026-11-16. Setelah itu, Payment dan frontend diperbarui pada 2026-11-23 dengan perbaikan #111 dan #113 (lihat [handover](../project/handover-code-freeze.md), bagian Perubahan setelah freeze). Database Neon dipindah ke project baru pada 2026-11-23) |
 | NFR-TEST-04 | Nama atau deskripsi test otomatis mencantumkan ID kebutuhan yang diuji, agar traceability dapat ditelusuri dari kebutuhan ke test | S | Accepted | Ada untuk Catalog (test resolver, PostgreSQL, OpenAPI, Postman, dan UI mencantumkan ID kebutuhan) |
 
 ## 7. Alur Utama (Use Case)
@@ -531,3 +532,4 @@ Traceability ke test otomatis mengikuti NFR-TEST-04.
 | 2026-11-16 | 0.17 | Usulan penerimaan: 66 kebutuhan berstatus Draft menjadi Accepted. FR-PAY-01, FR-PAY-03, FR-UI-04 dan NFR-SEC-05 menjadi Changed karena kalimatnya dibuat netral terhadap provider setelah Xendit Test Mode menggantikan Midtrans; Q-07 terjawab. Prioritas dan kolom implementasi lain tidak berubah. Berlaku setelah PR penerimaan disetujui seluruh anggota |
 | 2026-11-16 | 0.18 | Kolom implementasi NFR-REL-01 dan NFR-REL-02 menjadi Ada berdasarkan kode timeout dan retry; NFR-SEC-09 menjadi Ada sebagai rancangan di `infra/mtls-design.md`. Prioritas dan status kesepakatan tidak berubah |
 | 2026-11-16 | 0.19 | Kolom implementasi FR-PAY-01 sampai 04, NFR-SEC-05, FR-ORD-04 dan NFR-TEST-03 diperbarui dengan bukti online alur bayar Xendit Test Mode (order, invoice, pembayaran simulasi, callback `200`, status `PAID`). Prioritas dan status kesepakatan tidak berubah |
+| 2026-11-23 | 0.20 | Kebutuhan baru NFR-PERF-04 (invoice dan event `payment.*` diproses segera tanpa menunggu Cron). Catatan NFR-TEST-03 diperbarui: Payment dan frontend diperbarui setelah tag, dan database Neon dipindah karena kuota gratis habis |

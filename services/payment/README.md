@@ -24,12 +24,20 @@ aktif dengan APP_ENV=development. Ingress langsung Worker production ditutup.
 
 Order mengirim order.created/order.cancelled melalui order-events. Inbox membuat
 pemrosesan event idempoten; pembuatan payment dan provider job dicatat atomik.
-Cron membuat invoice di luar transaksi SQL lalu menyimpan provider_ref dan URL.
+Invoice dibuat di luar transaksi SQL lalu provider_ref dan URL disimpan. Consumer
+memprosesnya segera setelah order.created diterima, dan webhook yang sah menerbitkan
+payment.* segera setelah commit. Cron berjalan lebih jarang sebagai jaring pengaman
+yang mengulang pekerjaan yang gagal. Pekerjaan diambil dengan FOR UPDATE SKIP LOCKED,
+jadi pemicu langsung dan Cron tidak mengerjakan job yang sama dua kali.
 Nama job CREATE_SNAP dipertahankan untuk kompatibilitas skema database; pada
 client Xendit job tersebut membuat invoice, bukan memanggil Midtrans.
 
 - Order yang sudah kedaluwarsa tidak mendapat invoice baru. Invoice duration
   tidak diperpanjang menjadi minimum 60 detik; ada cadangan waktu untuk timeout API.
+- Consumer menjadwalkan pemeriksaan expiry per order pada antrean internal
+  `order-events`. Setelah tenggat, Payment mengonfirmasi status invoice ke Xendit
+  dan menerbitkan `payment.expired` agar Order melepas stok. Jika status belum
+  bisa dipastikan, antrean mencoba lagi. Cron 15 menit tetap menjadi cadangan.
 - Saat respons pembuatan invoice hilang, retry mencari invoice lewat external_id
   sebelum mencoba POST lagi. Job RUNNING yang ditinggalkan lebih dari dua menit
   dapat diproses ulang dengan jalur pemulihan tersebut.

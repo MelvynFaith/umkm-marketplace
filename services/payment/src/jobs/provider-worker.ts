@@ -31,6 +31,40 @@ interface PaymentRow {
   provider_ref: string | null;
 }
 
+async function expirePayment(
+  db: any, provider: ProviderClient, payment: PaymentRow, correlationId?: string,
+): Promise<'expired' | 'retry' | 'unchanged'> {
+  if (payment.provider_ref) {
+    const confirmed = await provider.getInvoiceStatus(payment.provider_ref);
+    if (!confirmed.ok) return 'retry';
+    const status = confirmed.snapshot.status.toUpperCase();
+    if (status === 'PAID' || status === 'SETTLED') return 'unchanged';
+    if (status !== 'EXPIRED') return 'retry';
+  }
+  return withTransaction(db, async (tx: Queryable) => {
+    const update = await tx.query(
+      `UPDATE payment SET status = 'EXPIRED', payment_url = NULL, updated_at = NOW()
+       WHERE id = $1 AND status = $2 AND expires_at <= NOW() RETURNING id`,
+      [payment.id, payment.status],
+    );
+    if (update.rows.length !== 1) return 'retry';
+    await writeOutboxEvent(tx, buildPaymentEvent({ ...payment, correlation_id: correlationId }, 'payment.expired'));
+    return 'expired';
+  });
+}
+
+export async function checkPaymentExpiry(db: Queryable, provider: ProviderClient, orderId: string, correlationId: string) {
+  const result = await db.query(
+    `SELECT id, order_id, buyer_id, amount, currency, status, expires_at, provider_ref, expires_at <= NOW() AS due
+     FROM payment WHERE order_id = $1 AND status IN ('PENDING', 'READY')`,
+    [orderId],
+  );
+  const payment = result.rows[0] as (PaymentRow & { due: boolean }) | undefined;
+  if (!payment) return 'unchanged';
+  if (!payment.due) return 'retry';
+  return expirePayment(db, provider, payment, correlationId);
+}
+
 function isSkipLockedUnsupported(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const candidate = error as { code?: string; message?: string };
@@ -374,6 +408,18 @@ export async function runProviderWorker(
     if (outcome === 'retried') stats.retried++;
     if (outcome === 'failed') stats.failedPermanently++;
     if (outcome === 'stopped') stats.failedPermanently++;
+  }
+
+  // Sweep READY payments whose invoice expiry time has passed in case the provider expiry webhook was missed or delayed.
+  const overdueRes = await db.query(
+    `SELECT id, order_id, buyer_id, amount, currency, status, expires_at, provider_ref
+     FROM payment
+     WHERE status = 'READY' AND expires_at <= NOW()
+     ORDER BY expires_at, id
+     LIMIT 10`
+  );
+  for (const payment of overdueRes.rows as PaymentRow[]) {
+    if (await expirePayment(db, providerClient, payment) === 'expired') stats.expired++;
   }
 
   return stats;

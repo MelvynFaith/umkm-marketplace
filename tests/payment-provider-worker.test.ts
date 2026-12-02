@@ -128,6 +128,26 @@ test('runProviderWorker expires a stale payment without calling the provider', a
   assert.equal(((await pglite.query('SELECT event_type FROM outbox')).rows[0] as { event_type: string }).event_type, 'payment.expired');
 });
 
+test('TC-14-01: runProviderWorker sweeps overdue READY payment when Xendit confirms EXPIRED', async () => {
+  const event = await readFixture('order.created.json');
+  await handleOrderCreated(pglite, event);
+  const mock = new MockXenditClient('success', 'EXPIRED');
+  await runProviderWorker(pglite, mock);
+  await pglite.query(
+    "UPDATE payment SET expires_at = NOW() - INTERVAL '1 minute' WHERE order_id = $1",
+    [event.data.orderId]
+  );
+
+  const stats = await runProviderWorker(pglite, mock);
+  assert.equal(stats.expired, 1);
+  assert.equal(mock.statusCalls.length, 1);
+  const row = (await pglite.query('SELECT status, payment_url FROM payment WHERE order_id = $1', [event.data.orderId])).rows[0] as { status: string; payment_url: string | null };
+  assert.equal(row.status, 'EXPIRED');
+  assert.equal(row.payment_url, null);
+  const outboxRows = (await pglite.query("SELECT event_type FROM outbox WHERE event_type = 'payment.expired'")).rows;
+  assert.equal(outboxRows.length, 1);
+});
+
 test('runProviderWorker marks payment FAILED + writes payment.failed outbox on permanent error', async () => {
   const createEvent = await readFixture('order.created.json');
   await handleOrderCreated(pglite, createEvent);

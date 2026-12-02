@@ -31,12 +31,16 @@
       {
         "queue": "payment-events",
         "binding": "PAYMENT_QUEUE"
+      },
+      {
+        "queue": "order-events",
+        "binding": "PAYMENT_EXPIRY_QUEUE"
       }
     ]
   },
   "triggers": {
     "crons": [
-      "* * * * *"
+      "*/15 * * * *"
     ]
   }
 }

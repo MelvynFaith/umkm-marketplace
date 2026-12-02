@@ -1,14 +1,15 @@
 import { probeInvoiceRecovery } from './lib/xendit-diagnostics.js';
 import { Hono } from 'hono';
 import { getPool, type Env, type DatabasePool } from './lib/db.js';
-import { validateEnvelope } from './lib/event-validator.js';
+import { isValidUuid, validateEnvelope } from './lib/event-validator.js';
 import { handleOrderCreated, handleOrderCancelled } from './consumers/order-events.js';
 import { createXenditClient } from './lib/xendit-client.js';
-import { runProviderWorker } from './jobs/provider-worker.js';
+import { checkPaymentExpiry, runProviderWorker } from './jobs/provider-worker.js';
 import { registerPaymentsRoute } from './routes/payments.js';
 import { registerWebhooksRoute } from './routes/webhooks.js';
 import { createCloudflareQueueAdapter } from './lib/queue-adapter.js';
 import { runOutboxRelay } from './relay/outbox-relay.js';
+import { runNowForEnv } from './lib/run-now.js';
 
 export type PaymentEnv = Env;
 
@@ -154,10 +155,28 @@ export default {
 
   // Cloudflare Queues consumer handler for asynchronous order events.
   async queue(batch: MessageBatch<any>, env: PaymentEnv, ctx?: ExecutionContext): Promise<void> {
+    let handled = false;
+    let checkedExpiry = false;
     for (const msg of batch.messages) {
       let db: DatabasePool | null = null;
+      const event = msg.body;
+      const expiryCheck = event?.type === 'payment.check-expiry';
       try {
-        const event = msg.body;
+        if (expiryCheck) {
+          if (!isValidUuid(event.orderId) || !isValidUuid(event.correlationId)) {
+            msg.ack();
+            continue;
+          }
+          db = getPool(env);
+          const provider = createXenditClient(env);
+          if (!db || await checkPaymentExpiry(db, provider, event.orderId, event.correlationId) === 'retry') {
+            msg.retry({ delaySeconds: 30 });
+            continue;
+          }
+          checkedExpiry = true;
+          msg.ack();
+          continue;
+        }
         const v = validateEnvelope(event);
         if (!v.ok) {
           console.error('Invalid envelope:', v.error, 'msgId:', msg.id);
@@ -173,7 +192,15 @@ export default {
         }
 
         if (event.type === 'order.created') {
-          await handleOrderCreated(db, event);
+          const { orderId, expiresAt } = await handleOrderCreated(db, v.value);
+          handled = true;
+          if (env.PAYMENT_EXPIRY_QUEUE) {
+            const delaySeconds = Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 1000));
+            await env.PAYMENT_EXPIRY_QUEUE.send(
+              { type: 'payment.check-expiry', orderId, correlationId: v.value.correlationId },
+              { delaySeconds: Math.min(delaySeconds, 24 * 60 * 60) },
+            );
+          }
         } else if (event.type === 'order.cancelled') {
           await handleOrderCancelled(db, event);
         } else {
@@ -183,11 +210,15 @@ export default {
         }
 
         msg.ack();
+        handled = true;
       } catch (err) {
         console.error('Consumer error:', err);
-        msg.retry(); // Allow Cloudflare Queues retry with exponential backoff
+        if (expiryCheck) msg.retry({ delaySeconds: 30 });
+        else msg.retry();
       } finally { await db?.close(); }
     }
+    // Create invoices and publish events now instead of waiting for Cron (NFR-PERF-04).
+    if (handled || checkedExpiry) await runNowForEnv(env, { providers: handled, relay: true });
   },
 
   // Cloudflare Cron scheduled trigger for provider jobs and outbox relay.

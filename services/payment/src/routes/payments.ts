@@ -108,7 +108,7 @@ export function registerPaymentsRoute(
       if (payment.status === 'PENDING' || payment.status === 'READY') {
         body.expiresAt = toIsoString(payment.expires_at);
       }
-      if (payment.status === 'READY') {
+      if (payment.status === 'READY' && Date.parse(toIsoString(payment.expires_at)) > Date.now()) {
         body.paymentUrl = payment.payment_url;
       }
       if (payment.requires_reconciliation) {

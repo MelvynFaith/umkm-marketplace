@@ -84,7 +84,7 @@ test('FR-AUTH-07/08 FR-UI-05: buyer submits, admin approves in SQL, and next log
     await expect(page.getByText('Akun seller', { exact: true })).toBeVisible();
     await expect(page.getByText('Kopi lokal dari petani.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Kirim pengajuan' })).toHaveCount(0);
-    await expect(page.getByText('Pembukaan toko baru belum tersedia.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Akun seller Anda sudah aktif. Kelola toko dan produk Anda melalui halaman Toko Saya.', { exact: false })).toBeVisible();
   } finally { await admin.close(); }
 });
 

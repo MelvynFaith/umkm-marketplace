@@ -238,7 +238,7 @@ test('FR-CAT-06, NFR-REL-04: Postgres transactions preserve replay, rollback, co
   const pg = new PGlite();
   const database = pgliteDatabase(pg);
   try {
-    for (const migration of ['001_catalog.sql', '004_stock_reservations.sql', '005_product_soft_delete.sql', '005_product_soft_delete.sql']) {
+    for (const migration of ['001_catalog.sql', '004_stock_reservations.sql', '005_product_soft_delete.sql', '007_product_image_url.sql']) {
       await pg.exec(await readFile(`services/catalog/migrations/${migration}`, 'utf8'));
     }
     await pg.exec(`INSERT INTO catalog_products(id,shop_id,category,name,price,on_hand,expiry_date,size)

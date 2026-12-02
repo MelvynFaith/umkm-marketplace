@@ -12,10 +12,11 @@ export interface Shop { id: string; name: string; ownerUserId: string }
 export interface Product {
   id: string; shopId: string; category: Category; name: string; price: number;
   onHand: number; reserved: number; expiryDate: string | null; size: string | null;
+  imageUrl?: string | null;
 }
 export interface ProductInput {
   shopId: string; category: Category; name: string; price: number; onHand: number;
-  expiryDate?: string; size?: string;
+  expiryDate?: string; size?: string; imageUrl?: string;
 }
 export type DeleteProductResult = 'deleted' | 'forbidden' | 'active-reservation';
 export interface StoredPartnerKey {
@@ -23,7 +24,7 @@ export interface StoredPartnerKey {
 }
 export interface PartnerKeyMetadata { id: string; shopId: string; scope: string; expiresAt: string }
 export interface ProductFilter { category?: Category; shopId?: string; minPrice?: number; maxPrice?: number }
-export interface ProductChanges { name?: string; price?: number; onHand?: number; expiryDate?: string; size?: string }
+export interface ProductChanges { name?: string; price?: number; onHand?: number; expiryDate?: string; size?: string; imageUrl?: string }
 export interface RequestedReservationItem { productId: string; quantity: number }
 export interface ReservationItem {
   productId: string; name: string; unitPrice: number; quantity: number; subtotal: number;

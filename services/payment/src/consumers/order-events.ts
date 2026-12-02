@@ -14,8 +14,8 @@ const CONSUMER_NAME = 'payment-service';
 
 export async function handleOrderCreated(
   db: any,
-  event: EventEnvelope<OrderCreatedData> | Record<string, unknown>
-): Promise<void> {
+  event: unknown
+): Promise<OrderCreatedData> {
   const envelope = validateEnvelope(event);
   if (!envelope.ok) {
     throw new Error(`Invalid event envelope: ${envelope.error}`);
@@ -89,6 +89,7 @@ export async function handleOrderCreated(
     // 5. Tandai event selesai diproses di inbox
     await markProcessed(tx, CONSUMER_NAME, envelope.value.eventId, envelope.value.type);
   });
+  return data;
 }
 
 export async function handleOrderCancelled(

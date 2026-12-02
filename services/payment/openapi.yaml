@@ -28,7 +28,7 @@ paths:
         FR-PAY-02. Buyer memakai endpoint ini untuk memantau status pembayaran dan mengambil
         `paymentUrl` yang dibuat dari event `order.created`.
 
-        - `paymentUrl` hanya ada saat status `READY`; setelah `201` dari Order, URL bisa belum
+        - `paymentUrl` hanya ada saat status `READY` dan batas pembayaran belum lewat; setelah `201` dari Order, URL bisa belum
           tersedia sehingga klien perlu polling endpoint ini.
         - `expiresAt` hanya dikembalikan untuk status `PENDING` dan `READY`.
         - `requiresReconciliation` hanya muncul jika nilainya `true`.
@@ -307,7 +307,7 @@ components:
         paymentUrl:
           type: string
           format: uri
-          description: Hanya untuk status READY; URL checkout invoice Xendit
+          description: URL checkout invoice Xendit, hanya untuk status READY sebelum batas pembayaran
         requiresReconciliation:
           type: boolean
           description: |

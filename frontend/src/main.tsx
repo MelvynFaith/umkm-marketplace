@@ -95,41 +95,72 @@ function GoogleMark() {
     </svg>
   );
 }
+type ProductImageInfo = { kind: "custom" | "demo" | "none"; src: string; srcSet?: string };
+function resolveProductImage(product: Product): ProductImageInfo {
+  if (typeof product.imageUrl === "string" && /^https:\/\//i.test(product.imageUrl)) {
+    return { kind: "custom", src: product.imageUrl };
+  }
+  const demoName =
+    product.id === "p-1" && product.shop.id === "shop-d"
+      ? "kopi-rumpun-arabika"
+      : product.id === "p-2" && product.shop.id === "shop-other"
+        ? "kaos-laras-katun"
+        : (product.shop.id === "shop-d" && /^demo-food-0[1-9]$/.test(product.id) && product.category === "FOOD") ||
+            (product.shop.id === "shop-other" && /^demo-clothing-0[1-9]$/.test(product.id) && product.category === "CLOTHING")
+          ? product.id
+          : null;
+  if (!demoName) return { kind: "none", src: "/product-placeholder.svg" };
+  return {
+    kind: "demo",
+    src: `/products/${demoName}-960.webp`,
+    srcSet: `/products/${demoName}-480.webp 480w, /products/${demoName}-960.webp 960w`,
+  };
+}
 function ProductImage({
   product,
   className = "",
+  sizes = "(max-width: 640px) 50vw, 240px",
+  decorative = false,
 }: {
   product: Product;
   className?: string;
+  sizes?: string;
+  decorative?: boolean;
 }) {
-  const src = product.id === "p-1" && product.shop.id === "shop-d"
-    ? "/products/kopi-rumpun-arabika.png"
-    : product.id === "p-2" && product.shop.id === "shop-other"
-      ? "/products/kaos-laras-katun.png"
-      : ((product.shop.id === "shop-d" && /^demo-food-0[1-9]$/.test(product.id) && product.category === "FOOD") ||
-          (product.shop.id === "shop-other" && /^demo-clothing-0[1-9]$/.test(product.id) && product.category === "CLOTHING"))
-        ? `/products/${product.id}.png`
-        : "/product-placeholder.svg";
+  const info = resolveProductImage(product);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [info.src]);
+  const empty = info.kind === "none" || failed;
+  const alt = decorative
+    ? ""
+    : empty
+      ? `Belum ada foto ${product.name}`
+      : info.kind === "demo"
+        ? `Ilustrasi ${product.name}`
+        : product.name;
   return (
     <div className={`product-image ${className}`}>
       <img
-        src={src}
-        alt={`Ilustrasi ${product.category === "CLOTHING" ? "pakaian" : /kopi/i.test(product.name) ? "kopi" : "produk"}`}
+        src={failed ? "/product-placeholder.svg" : info.src}
+        srcSet={failed ? undefined : info.srcSet}
+        sizes={info.srcSet && !failed ? sizes : undefined}
+        alt={alt}
         loading="lazy"
-        onError={(e) => {
-          e.currentTarget.onerror = null;
-          e.currentTarget.src = "/product-placeholder.svg";
-        }}
+        decoding="async"
+        onError={() => setFailed(true)}
       />
+      {empty && <span className="image-empty-label">Belum ada foto</span>}
       {product.available === 0 && (
         <span className="stock-overlay">Stok habis</span>
       )}
     </div>
   );
 }
+const DETAIL_SIZES = "(max-width: 900px) 100vw, 560px";
+const ZOOM_SIZES = "(max-width: 1000px) 95vw, 960px";
 function ProductCard({ product: p }: { product: Product }) {
   return <a className="product-card" href={`#/produk/${encodeURIComponent(p.id)}`}>
-    <ProductImage product={p} />
+    <ProductImage product={p} decorative />
     <div className="product-card-body">
       <span className="product-category">{categoryLabel(p.category)}</span>
       <h3 title={p.name}>{p.name}</h3>
@@ -248,10 +279,14 @@ function Skeleton() {
 }
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || "/");
+  const previous = useRef(route);
   useEffect(() => {
     const change = () => {
-      setRoute(location.hash.slice(1) || "/");
-      window.scrollTo({ top: 0 });
+      const next = location.hash.slice(1) || "/";
+      const sameCatalog = isCatalogRoute(previous.current) && isCatalogRoute(next);
+      previous.current = next;
+      setRoute(next);
+      if (!sameCatalog) window.scrollTo({ top: 0 });
     };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
@@ -289,6 +324,8 @@ function useProducts(token?: string) {
   };
 }
 
+const CATEGORY_HASH: Record<string, string> = { ALL: "/", FOOD: "/kategori/makanan", CLOTHING: "/kategori/pakaian" };
+const isCatalogRoute = (route: string) => route === "/" || route.startsWith("/kategori/");
 function Catalog({
   search,
   clearSearch,
@@ -302,7 +339,12 @@ function Catalog({
   const [category, setCategory] = useState(initialCategory),
     [sort, setSort] = useState("default"),
     [page, setPage] = useState(1);
+  useEffect(() => setCategory(initialCategory), [initialCategory]);
   useEffect(() => setPage(1), [category, sort, search]);
+  const showCategory = (value: string) => {
+    setCategory(value);
+    location.hash = CATEGORY_HASH[value] ?? "/";
+  };
   const filtered = products.filter(
     (p) =>
       (category === "ALL" || p.category === category) &&
@@ -310,10 +352,11 @@ function Catalog({
         .toLocaleLowerCase("id")
         .includes(search.trim().toLocaleLowerCase("id")),
   );
-  if (sort !== "default")
-    filtered.sort((a, b) =>
-      sort === "price-asc" ? a.price - b.price : b.price - a.price,
-    );
+  filtered.sort(
+    (a, b) =>
+      Number(b.available > 0) - Number(a.available > 0) ||
+      (sort === "price-asc" ? a.price - b.price : sort === "price-desc" ? b.price - a.price : 0),
+  );
   const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
   const currentPage = Math.min(page, pageCount);
   const start = (currentPage - 1) * 10;
@@ -325,7 +368,7 @@ function Catalog({
   }
   return (
     <>
-      <HeroCarousel selectCategory={value => { setCategory(value); clearSearch(); }} />
+      <HeroCarousel selectCategory={value => { showCategory(value); clearSearch(); }} />
       <section
         id="produk"
         className="catalog-section"
@@ -352,7 +395,7 @@ function Catalog({
                 key={value}
                 aria-pressed={category === value}
                 className={category === value ? "active" : ""}
-                onClick={() => setCategory(value)}
+                onClick={() => showCategory(value)}
               >
                 {label}
               </button>
@@ -361,7 +404,7 @@ function Catalog({
           <label className="sort-control">
             Urutkan
             <select value={sort} onChange={(e) => setSort(e.target.value)}>
-              <option value="default">Urutan katalog</option>
+              <option value="default">Stok tersedia dulu</option>
               <option value="price-asc">Harga terendah</option>
               <option value="price-desc">Harga tertinggi</option>
             </select>
@@ -394,7 +437,7 @@ function Catalog({
               <button
                 className="button outline"
                 onClick={() => {
-                  setCategory("ALL");
+                  showCategory("ALL");
                   clearSearch();
                 }}
               >
@@ -490,6 +533,7 @@ function Detail({ id, editLink, session }: { id: string; editLink: boolean; sess
         Produk ini mungkin sudah tidak tersedia.
       </EmptyState>
     );
+  const image = resolveProductImage(product);
   return (
     <>
       <nav className="breadcrumb" aria-label="Breadcrumb">
@@ -502,11 +546,16 @@ function Detail({ id, editLink, session }: { id: string; editLink: boolean; sess
       <article className="product-detail">
         <div className="detail-layout">
           <figure className="detail-gallery">
-            <button className="detail-image-button" aria-label="Perbesar gambar produk" onClick={() => imageDialog.current?.showModal()}>
-              <ProductImage product={product} className="detail-photo" />
-              <span className="image-zoom-label"><Icon name="search" size={14} /> Perbesar gambar</span>
-            </button>
-            <figcaption className="image-caption">Gambar ilustrasi · merek demo fiktif</figcaption>
+            {image.kind === "none" ? (
+              <ProductImage product={product} className="detail-photo" sizes={DETAIL_SIZES} />
+            ) : (
+              <button className="detail-image-button" aria-label="Perbesar gambar produk" onClick={() => imageDialog.current?.showModal()}>
+                <ProductImage product={product} className="detail-photo" sizes={DETAIL_SIZES} />
+                <span className="image-zoom-label"><Icon name="search" size={14} /> Perbesar gambar</span>
+              </button>
+            )}
+            {image.kind === "demo" && <figcaption className="image-caption">Gambar ilustrasi · merek demo fiktif</figcaption>}
+            {image.kind === "custom" && <figcaption className="image-caption">Foto dari penjual</figcaption>}
           </figure>
           <div className="detail-info">
             <h1>{product.name}</h1>
@@ -543,11 +592,11 @@ function Detail({ id, editLink, session }: { id: string; editLink: boolean; sess
         </div>
         <MoreProducts key={product.id} product={product} />
       </article>
-      <dialog ref={imageDialog} className="product-image-dialog" aria-label="Gambar produk diperbesar" onClick={e => { if (e.target === e.currentTarget) imageDialog.current?.close(); }}>
+      {image.kind !== "none" && <dialog ref={imageDialog} className="product-image-dialog" aria-label="Gambar produk diperbesar" onClick={e => { if (e.target === e.currentTarget) imageDialog.current?.close(); }}>
         <button className="icon-button" aria-label="Tutup gambar" onClick={() => imageDialog.current?.close()}><Icon name="close" /></button>
-        <ProductImage product={product} />
+        <ProductImage product={product} sizes={ZOOM_SIZES} />
         <p>{product.name}</p>
-      </dialog>
+      </dialog>}
     </>
   );
 }
@@ -562,7 +611,7 @@ function Login({ auth, register = false }: { auth: ReturnType<typeof useAuth>; r
   return (
     <section className="login-layout">
       <div className="login-intro">
-        <div className="auth-brand-mark" aria-hidden="true"><img src="/brand/zenta-logo.png" alt="" width="250" height="86" /></div>
+        <div className="auth-brand-mark" aria-hidden="true"><img src="/brand/zenta-logo-500.webp" alt="" width="250" height="86" /></div>
         <h1>
           Dekat dengan{" "}
           <br />
@@ -1024,7 +1073,7 @@ function Seller({ token }: { token: string }) {
                           <tr key={p.id}>
                             <td data-label="Produk">
                               <div className="seller-product">
-                                <ProductImage product={p} />
+                                <ProductImage product={p} decorative />
                                 <div>
                                   <a
                                     href={`#/produk/${encodeURIComponent(p.id)}`}
@@ -1108,7 +1157,11 @@ function App() {
   const [search, setSearch] = useState(""),
     [draftSearch, setDraftSearch] = useState("");
   const categoryRoute = route === "/kategori/makanan" ? "FOOD" : route === "/kategori/pakaian" ? "CLOTHING" : undefined;
-  useEffect(() => { if (categoryRoute) { setSearch(""); setDraftSearch(""); } }, [categoryRoute]);
+  const lastRoute = useRef(route);
+  useEffect(() => {
+    if (categoryRoute && !isCatalogRoute(lastRoute.current)) { setSearch(""); setDraftSearch(""); }
+    lastRoute.current = route;
+  }, [route, categoryRoute]);
   const seller = auth.session?.role === "seller";
   useEffect(() => {
     document.title = `${route === "/keranjang" ? "Keranjang" : route === "/profil" ? "Profil Saya" : route.startsWith("/seller") ? "Produk Saya" : route === "/masuk" ? "Masuk" : route === "/daftar" ? "Daftar" : route.startsWith("/produk/") ? "Detail Produk" : route.startsWith("/pesanan") ? "Pesanan" : "Katalog Produk"} · ZENTA`;
@@ -1143,7 +1196,7 @@ function App() {
       <header className="site-header">
         <div className="container header-content">
           <a className="brand" href="#/" aria-label="ZENTA beranda">
-            <img className="brand-wordmark" src="/brand/zenta-logo.png" alt="ZENTA" width="190" height="64" />
+            <img className="brand-wordmark" src="/brand/zenta-logo-500.webp" alt="ZENTA" width="190" height="64" />
           </a>
           {authPage && <span className="auth-page-label">{route === "/daftar" ? "Daftar" : "Masuk"}</span>}
           <form role="search" className="header-search" onSubmit={submitSearch}>
@@ -1220,9 +1273,9 @@ function App() {
         )}
         {route === "/" || categoryRoute ? (
           <Catalog
-            key={route}
-            initialCategory={categoryRoute}
-            search={categoryRoute ? "" : search}
+            key="catalog"
+            initialCategory={categoryRoute ?? "ALL"}
+            search={search}
             clearSearch={() => {
               setSearch("");
               setDraftSearch("");

@@ -13,6 +13,9 @@ export interface Env {
   PAYMENT_QUEUE?: {
     send(message: unknown, options?: { contentType?: string }): Promise<void>;
   };
+  PAYMENT_EXPIRY_QUEUE?: {
+    send(message: unknown, options: { delaySeconds: number }): Promise<void>;
+  };
   APP_ENV: string;
 }
 
