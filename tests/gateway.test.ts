@@ -244,7 +244,11 @@ test('[GW9-06 FR-PTR-01/02 NFR-SEC-04] Catalog rejects expired and revoked partn
 
 test('[GW9-02/11 NFR-API-02 NFR-OBS-01] gateway routes Auth/Catalog and exposes liveness without inventing future services', async () => {
   const h = harness();
-  assert.equal((await (await h.request('/health')).json() as any).stage, 'sesi-09');
+  const before = Date.now();
+  const health = await (await h.request('/health')).json() as any;
+  assert.equal(health.stage, 'uas');
+  assert.match(health.time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.ok(Math.abs(Date.parse(health.time) - before) < 5000, 'health time is the current server time');
   assert.equal(h.calls.length, 0);
   assert.equal((await (await h.request('/auth/health')).json() as any).service, 'auth');
   assert.equal((await (await h.request('/catalog/health')).json() as any).service, 'catalog');

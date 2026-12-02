@@ -224,7 +224,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
       c.header('Allow', [...methods, 'OPTIONS'].join(', '));
       throw new GatewayError(405, 'METHOD_NOT_ALLOWED', 'Metode tidak diizinkan untuk route ini');
     }
-    if (path === '/health') return c.json({ service: 'gateway', status: 'ok', stage: 'sesi-09' });
+    if (path === '/health') return c.json({ service: 'gateway', status: 'ok', stage: 'uas', time: new Date().toISOString() });
     // CF-Connecting-IP is set by Cloudflare at its public ingress. Local clients
     // cannot choose their bucket by spoofing forwarding headers.
     const platformIp = c.env.APP_ENV === 'production' ? c.req.header('CF-Connecting-IP') : undefined;
@@ -247,7 +247,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
       const decision = await quota(bucket, c.env);
       if (!decision.allowed) { c.header('Retry-After', String(decision.retryAfter)); throw new GatewayError(429, 'RATE_LIMITED', 'Terlalu banyak permintaan; coba lagi nanti'); }
     }
-    if (path === '/') return c.json({ service: 'gateway', stage: 'sesi-09', endpoints: {
+    if (path === '/') return c.json({ service: 'gateway', stage: 'uas', endpoints: {
       health: '/health', auth: '/auth/health', catalog: '/catalog/health', order: '/orders/health', payment: '/payments/health',
       login: '/auth/login', jwks: '/.well-known/jwks.json', graphql: '/graphql',
     }, services: { orderConfigured: Boolean(c.env.ORDER), paymentConfigured: Boolean(c.env.PAYMENT) },
