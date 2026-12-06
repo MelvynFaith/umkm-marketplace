@@ -72,6 +72,12 @@ test('NFR-SEC-06: the Catalog runtime grants cover every store operation', async
     assert.equal((await store.actOnReservation('reservation-runtime-2', '55555555-5555-4555-8555-555555555555', 'release', NOW)).kind, 'success');
     assert.equal(typeof await store.expireReservations(new Date('2026-11-17T00:00:00.000Z')), 'number');
     assert.equal(await store.deleteProduct('p-runtime-2', 'user:runtime-seller'), 'deleted');
+    const imageId = '66666666-6666-4666-8666-666666666666';
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    await store.saveImage(imageId, 'user:runtime-seller', 'image/png', png);
+    const savedImage = await store.getImage(imageId);
+    assert.equal(savedImage?.contentType, 'image/png');
+    assert.deepEqual(savedImage?.data, png);
   } finally { await pg.close(); }
 });
 
@@ -80,6 +86,7 @@ test('NFR-SEC-06: the Catalog runtime role cannot delete rows, edit reservation 
   try {
     for (const sql of [
       'DELETE FROM catalog_products',
+      'DELETE FROM catalog_product_images',
       'DELETE FROM catalog_reservation_items',
       'UPDATE catalog_reservation_items SET quantity = 1',
       'TRUNCATE catalog_reservations',

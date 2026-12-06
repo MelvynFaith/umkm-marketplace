@@ -8,7 +8,7 @@ import { hasScope, hashSecret, matchesSecret, verifyToken, type Identity } from 
 import { createStore } from './store.js';
 import { typeDefs } from './schema.js';
 import type {
-  CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, RequestedReservationItem, Shop,
+  CatalogEnv, CatalogStore, Product, ProductChanges, ProductFilter, ProductImageContentType, RequestedReservationItem, Shop,
 } from './types.js';
 
 interface Context {
@@ -38,12 +38,32 @@ function validDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !value.startsWith('0000-') &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
+const catalogImagePath = /^\/catalog\/images\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const maxImageBytes = 2 * 1024 * 1024;
+const maxMultipartBytes = maxImageBytes + 16384;
+function isAllowedImageType(value: string): value is ProductImageContentType {
+  return value === 'image/jpeg' || value === 'image/png' || value === 'image/webp';
+}
+function matchesImageSignature(contentType: ProductImageContentType, bytes: Uint8Array): boolean {
+  if (contentType === 'image/png') {
+    return bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+      && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+  }
+  if (contentType === 'image/jpeg') {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  return bytes.length >= 12
+    && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+}
 function normalizeImageUrl(value: string): string {
+  const trimmed = value.trim();
+  if (catalogImagePath.test(trimmed)) return trimmed;
   try {
-    const url = new URL(value.trim());
+    const url = new URL(trimmed);
     if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) return url.href;
   } catch { /* Invalid URL. */ }
-  return fail('BAD_USER_INPUT', 'URL foto produk harus berupa tautan https:// yang valid');
+  return fail('BAD_USER_INPUT', 'URL foto produk harus berupa tautan https:// atau path foto katalog yang valid');
 }
 const partnerKeyLifetime = 90 * 24 * 60 * 60 * 1000;
 function validPartnerKeyExpiry(value: string): boolean {
@@ -192,7 +212,9 @@ const schema = createSchema<Context>({
           changes.size = changes.size.trim();
           if (!changes.size || changes.size.length > 20) return fail('BAD_USER_INPUT', 'size hanya untuk pakaian dan maksimal 20 karakter');
         }
-        if (changes.imageUrl !== undefined) changes.imageUrl = normalizeImageUrl(changes.imageUrl);
+        if (changes.imageUrl !== undefined) {
+          changes.imageUrl = changes.imageUrl && changes.imageUrl.trim() ? normalizeImageUrl(changes.imageUrl) : null;
+        }
         const updated = await ctx.store.update(id, ctx.identity.sub, changes);
         if (!updated) return fail('STOCK_CONFLICT', 'Produk berubah; ulangi permintaan');
         return updated;
@@ -234,8 +256,8 @@ function checkBudget(document: DocumentNode, variables: Record<string, unknown>)
   return document.definitions.filter(d => d.kind === Kind.OPERATION_DEFINITION).every(d => walk(d.selectionSet, 1, 1, d.operation === 'query' && isIntrospection(d.selectionSet)));
 }
 
-async function readBody(request: Request): Promise<string | null> {
-  if (!request.body) return '';
+async function readBytes(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader();
   let bytes = 0;
   const chunks: Uint8Array[] = [];
@@ -243,13 +265,17 @@ async function readBody(request: Request): Promise<string | null> {
     const part = await reader.read();
     if (part.done) break;
     bytes += part.value.byteLength;
-    if (bytes > 65536) { await reader.cancel(); return null; }
+    if (bytes > limit) { await reader.cancel(); return null; }
     chunks.push(part.value);
   }
   const buffer = new Uint8Array(bytes);
   let offset = 0;
   for (const chunk of chunks) { buffer.set(chunk, offset); offset += chunk.byteLength; }
-  return new TextDecoder().decode(buffer);
+  return buffer;
+}
+async function readBody(request: Request): Promise<string | null> {
+  const bytes = await readBytes(request, 65536);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -311,7 +337,7 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
     } finally {
       c.header('X-Correlation-ID', c.get('correlationId'));
       c.header('X-Content-Type-Options', 'nosniff');
-      c.header('Cache-Control', 'no-store');
+      if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
       console.log(JSON.stringify({
         event: 'http.request',
         service: 'catalog',
@@ -338,6 +364,75 @@ export function createCatalogApp(options: { store?: CatalogStore } = {}) {
     return c.html(servicePage('catalog', c.env));
   });
   app.get('/health', c => c.json({ service: 'catalog', status: 'ok', storage: c.env.CATALOG_STORAGE }));
+  app.post('/images', async c => {
+    const correlationId = c.get('correlationId');
+    const supplied = c.req.header('Authorization');
+    const token = supplied ? /^Bearer ([^\s]+)$/i.exec(supplied)?.[1] : undefined;
+    let identity: Identity;
+    try {
+      if (!token) throw new Error();
+      identity = await verifyToken(token, c.env);
+    } catch { return c.json(error('UNAUTHENTICATED', 'Token tidak valid atau kedaluwarsa', correlationId), 401); }
+    if (identity.role !== 'seller' || !hasScope(identity, 'write:catalog')) {
+      return c.json(error('FORBIDDEN', 'Akses ditolak', correlationId), 403);
+    }
+    const rawContentType = c.req.header('Content-Type') || '';
+    const baseMime = rawContentType.split(';')[0]!.trim().toLowerCase();
+    let contentType: ProductImageContentType;
+    let bytes: Uint8Array;
+    if (isAllowedImageType(baseMime)) {
+      const rawBytes = await readBytes(c.req.raw, maxImageBytes);
+      if (rawBytes === null) return c.json(error('BODY_TOO_LARGE', 'Ukuran foto maksimal 2 MiB', correlationId), 413);
+      contentType = baseMime;
+      bytes = rawBytes;
+    } else if (baseMime === 'multipart/form-data') {
+      const rawBytes = await readBytes(c.req.raw, maxMultipartBytes);
+      if (rawBytes === null) return c.json(error('BODY_TOO_LARGE', 'Ukuran foto maksimal 2 MiB', correlationId), 413);
+      let file: FormDataEntryValue | null;
+      try {
+        const form = await new Request(c.req.url, {
+          method: 'POST', headers: { 'Content-Type': rawContentType }, body: rawBytes,
+        }).formData();
+        file = form.get('file');
+      } catch {
+        return c.json(error('BAD_REQUEST', 'Data unggahan foto tidak valid', correlationId), 400);
+      }
+      if (!(file instanceof File)) return c.json(error('BAD_REQUEST', 'Field file gambar wajib diisi', correlationId), 400);
+      if (!isAllowedImageType(file.type)) return c.json(error('UNSUPPORTED_MEDIA_TYPE', 'Gunakan file JPG, PNG, atau WebP', correlationId), 415);
+      if (file.size > maxImageBytes) return c.json(error('BODY_TOO_LARGE', 'Ukuran foto maksimal 2 MiB', correlationId), 413);
+      contentType = file.type;
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } else {
+      return c.json(error('UNSUPPORTED_MEDIA_TYPE', 'Gunakan file JPG, PNG, atau WebP', correlationId), 415);
+    }
+    if (bytes.byteLength === 0 || !matchesImageSignature(contentType, bytes)) {
+      return c.json(error('BAD_REQUEST', 'File gambar tidak valid atau rusak', correlationId), 400);
+    }
+    const id = crypto.randomUUID();
+    const store = storeFor(c.env);
+    try {
+      await store.saveImage(id, identity.sub, contentType, bytes);
+      return c.json({ id, path: `/catalog/images/${id}`, contentType, size: bytes.byteLength }, 201);
+    } finally { if (!options.store && c.env.CATALOG_STORAGE === 'postgres') await store.close(); }
+  });
+  app.get('/images/:id', async c => {
+    const correlationId = c.get('correlationId');
+    const id = c.req.param('id');
+    if (!uuid.test(id)) return c.json(error('NOT_FOUND', 'Foto tidak ditemukan', correlationId), 404);
+    const store = storeFor(c.env);
+    try {
+      const image = await store.getImage(id);
+      if (!image) return c.json(error('NOT_FOUND', 'Foto tidak ditemukan', correlationId), 404);
+      return new Response(new Uint8Array(image.data), {
+        status: 200,
+        headers: {
+          'Content-Type': image.contentType,
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+        },
+      });
+    } finally { if (!options.store && c.env.CATALOG_STORAGE === 'postgres') await store.close(); }
+  });
   app.post('/internal/reservations', async c => {
     const correlationId = c.get('correlationId');
     const authorization = await authorizeService(c.req.raw, c.env, 'reserve:stock');

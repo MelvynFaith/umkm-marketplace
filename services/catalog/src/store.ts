@@ -1,7 +1,7 @@
 import { Pool } from '@neondatabase/serverless';
 import type {
-  CatalogEnv, CatalogStore, DeleteProductResult, Product, ProductChanges, ProductFilter, ProductInput, RequestedReservationItem,
-  PartnerKeyMetadata, ReservationActionResult, ReservationItem, ReserveResult, Shop, StockReservation, StoredPartnerKey,
+  CatalogEnv, CatalogStore, DeleteProductResult, Product, ProductChanges, ProductFilter, ProductImageContentType, ProductInput, RequestedReservationItem,
+  PartnerKeyMetadata, ReservationActionResult, ReservationItem, ReserveResult, Shop, StockReservation, StoredPartnerKey, StoredProductImage,
 } from './types.js';
 
 type Row = Record<string, unknown>;
@@ -19,6 +19,16 @@ class ReservationFailure extends Error {
 }
 
 const iso = (date: Date) => date.toISOString();
+function toBytes(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) return new Uint8Array(value);
+  if (typeof value === 'string' && value.startsWith('\\x')) {
+    const hex = value.slice(2);
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return bytes;
+  }
+  throw new Error('Format binary gambar tidak dikenali');
+}
 const reservationItemKey = (items: RequestedReservationItem[]) => JSON.stringify(
   [...items].sort((a, b) => a.productId.localeCompare(b.productId)).map(({ productId, quantity }) => [productId, quantity]),
 );
@@ -289,6 +299,16 @@ export function createPostgresStoreWithDatabase(database: CatalogDatabase): Cata
         return due.length;
       });
     },
+    async saveImage(id, ownerUserId, contentType, data) {
+      await database.query(`INSERT INTO catalog_product_images (id, owner_user_id, content_type, data)
+        VALUES ($1, $2, $3, $4)`, [id, ownerUserId, contentType, data]);
+    },
+    async getImage(id) {
+      const row = (await database.query<{ id: string; contentType: ProductImageContentType; data: unknown }>(
+        `SELECT id, content_type AS "contentType", data FROM catalog_product_images WHERE id=$1`, [id],
+      ))[0];
+      return row ? { id: row.id, contentType: row.contentType, data: toBytes(row.data) } : null;
+    },
     close: () => database.close(),
   };
 }
@@ -307,6 +327,7 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
   const reservationsById = new Map<string, StockReservation>();
   const reservationsByOrder = new Map<string, StockReservation>();
   const partnerKeys = new Map<string, StoredPartnerKey>();
+  const images = new Map<string, StoredProductImage>();
   function applyReservationStock(reservation: StockReservation, commit: boolean) {
     for (const item of reservation.items) {
       const product = products.get(item.productId);
@@ -464,6 +485,13 @@ export function createMemoryStore(options: { extraProducts?: Product[] } = {}): 
         if (expired === 100) break;
       }
       return expired;
+    },
+    async saveImage(id, ownerUserId, contentType, data) {
+      images.set(id, { id, ownerUserId, contentType, data: new Uint8Array(data) });
+    },
+    async getImage(id) {
+      const image = images.get(id);
+      return image ? { id: image.id, contentType: image.contentType, data: new Uint8Array(image.data) } : null;
     },
     close: async () => {},
   };

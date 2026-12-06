@@ -8,6 +8,13 @@ export interface CatalogEnv extends SecurityEnv {
   ALLOWED_ORIGINS?: string;
 }
 export type Category = 'FOOD' | 'CLOTHING';
+export type ProductImageContentType = 'image/jpeg' | 'image/png' | 'image/webp';
+export interface StoredProductImage {
+  id: string;
+  ownerUserId: string;
+  contentType: ProductImageContentType;
+  data: Uint8Array;
+}
 export interface Shop { id: string; name: string; ownerUserId: string }
 export interface Product {
   id: string; shopId: string; category: Category; name: string; price: number;
@@ -24,7 +31,7 @@ export interface StoredPartnerKey {
 }
 export interface PartnerKeyMetadata { id: string; shopId: string; scope: string; expiresAt: string }
 export interface ProductFilter { category?: Category; shopId?: string; minPrice?: number; maxPrice?: number }
-export interface ProductChanges { name?: string; price?: number; onHand?: number; expiryDate?: string; size?: string; imageUrl?: string }
+export interface ProductChanges { name?: string; price?: number; onHand?: number; expiryDate?: string; size?: string; imageUrl?: string | null }
 export interface RequestedReservationItem { productId: string; quantity: number }
 export interface ReservationItem {
   productId: string; name: string; unitPrice: number; quantity: number; subtotal: number;
@@ -67,5 +74,7 @@ export interface CatalogStore {
   reserve(orderId: string, reservationId: string, items: RequestedReservationItem[], now: Date): Promise<ReserveResult>;
   actOnReservation(reservationId: string, orderId: string, action: 'commit' | 'release', now: Date): Promise<ReservationActionResult>;
   expireReservations(now: Date): Promise<number>;
+  saveImage(id: string, ownerUserId: string, contentType: ProductImageContentType, data: Uint8Array): Promise<void>;
+  getImage(id: string): Promise<Pick<StoredProductImage, 'id' | 'contentType' | 'data'> | null>;
   close(): Promise<void>;
 }

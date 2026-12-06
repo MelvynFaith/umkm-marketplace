@@ -8,4 +8,4 @@
 -- SELECT ... FOR UPDATE needs UPDATE on the locked table. Products are soft-deleted, so no table gets DELETE.
 GRANT USAGE ON SCHEMA public TO umkm_catalog_runtime;
 GRANT SELECT, INSERT, UPDATE ON catalog_shops, catalog_products, catalog_reservations, catalog_partner_keys TO umkm_catalog_runtime;
-GRANT SELECT, INSERT ON catalog_reservation_items TO umkm_catalog_runtime;
+GRANT SELECT, INSERT ON catalog_reservation_items, catalog_product_images TO umkm_catalog_runtime;

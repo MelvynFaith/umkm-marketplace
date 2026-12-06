@@ -115,3 +115,90 @@ test('TC-06-01: Catalog normalizes HTTPS image URLs before writing to Postgres',
     assert.equal((await store.get(product.id))?.imageUrl, product.imageUrl);
   } finally { await database.close(); }
 });
+
+test('TC-06-01: Seller can upload PNG/JPEG/WebP product photo to Postgres and attach it to a product', async () => {
+  const pg = new PGlite();
+  const database = pgliteDatabase(pg);
+  try {
+    for (const file of ['001_catalog.sql', '004_stock_reservations.sql', '005_product_soft_delete.sql', '007_product_image_url.sql', '008_product_images.sql', '008_product_images.sql']) {
+      await pg.exec(await readFile(new URL(`../services/catalog/migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const store = createPostgresStoreWithDatabase(database);
+    const app = createCatalogApp({ store });
+    const keys = await generateKeyPair('RS256', { extractable: true });
+    const env = {
+      APP_ENV: 'test', JWT_ISSUER: 'http://auth.test', JWT_AUDIENCE: 'umkm-api',
+      JWT_PUBLIC_JWK: JSON.stringify({ ...await exportJWK(keys.publicKey), kid: 'catalog-images-test' }),
+      JWT_PRIVATE_JWK: JSON.stringify({ ...await exportJWK(keys.privateKey), kid: 'catalog-images-test' }),
+    };
+    const sellerToken = await issueToken({ sub: 'demo:seller-d', role: 'seller', scope: 'read:catalog write:catalog' }, env);
+    const buyerToken = await issueToken({ sub: 'demo:buyer-d', role: 'buyer', scope: 'read:catalog' }, env);
+    const pngBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
+
+    // Auth & validation guards
+    assert.equal((await app.request('/images', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: pngBytes }, env)).status, 401);
+    assert.equal((await app.request('/images', { method: 'POST', headers: { Authorization: `Bearer ${buyerToken}`, 'Content-Type': 'image/png' }, body: pngBytes }, env)).status, 403);
+    assert.equal((await app.request('/images', { method: 'POST', headers: { Authorization: `Bearer ${sellerToken}`, 'Content-Type': 'image/gif' }, body: pngBytes }, env)).status, 415);
+    assert.equal((await app.request('/images', { method: 'POST', headers: { Authorization: `Bearer ${sellerToken}`, 'Content-Type': 'image/png' }, body: new Uint8Array([1, 2, 3, 4]) }, env)).status, 400);
+
+    // Raw PNG upload
+    const upload = await app.request('/images', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sellerToken}`, 'Content-Type': 'image/png' },
+      body: pngBytes,
+    }, env);
+    assert.equal(upload.status, 201);
+    const uploaded = await upload.json() as { id: string; path: string; contentType: string; size: number };
+    assert.equal(uploaded.contentType, 'image/png');
+    assert.equal(uploaded.size, pngBytes.byteLength);
+    assert.equal(uploaded.path, `/catalog/images/${uploaded.id}`);
+
+    // Serve uploaded image
+    const fetched = await app.request(`/images/${uploaded.id}`, {}, env);
+    assert.equal(fetched.status, 200);
+    assert.equal(fetched.headers.get('content-type'), 'image/png');
+    assert.equal(fetched.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.match(fetched.headers.get('content-security-policy') || '', /sandbox/);
+    assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), pngBytes);
+    assert.equal((await app.request('/images/not-a-uuid', {}, env)).status, 404);
+    assert.equal((await app.request('/images/11111111-1111-4111-8111-111111111111', {}, env)).status, 404);
+
+    // Multipart upload (JPEG)
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])], 'foto.jpg', { type: 'image/jpeg' }));
+    const multipartUpload = await app.request('/images', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sellerToken}` },
+      body: form,
+    }, env);
+    assert.equal(multipartUpload.status, 201);
+
+    // Create product referencing uploaded /catalog/images/:id path
+    const created = await app.request('/graphql', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sellerToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'mutation Create($input: CreateProductInput!) { createProduct(input: $input) { id imageUrl } }',
+        variables: { input: { shopId: 'shop-d', category: 'FOOD', name: 'Produk Unggah Foto', price: 15000, onHand: 3,
+          expiryDate: '2027-12-31', imageUrl: uploaded.path } },
+      }),
+    }, env);
+    const createdBody = await created.json() as { data?: { createProduct: { id: string; imageUrl: string } }; errors?: unknown[] };
+    assert.equal(createdBody.errors, undefined, JSON.stringify(createdBody.errors));
+    assert.equal(createdBody.data?.createProduct.imageUrl, uploaded.path);
+
+    // Clear product photo via updateProduct with empty imageUrl
+    const cleared = await app.request('/graphql', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sellerToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'mutation Update($input: UpdateProductInput!) { updateProduct(input: $input) { id imageUrl } }',
+        variables: { input: { id: createdBody.data!.createProduct.id, imageUrl: '' } },
+      }),
+    }, env);
+    const clearedBody = await cleared.json() as { data?: { updateProduct: { id: string; imageUrl: string | null } }; errors?: unknown[] };
+    assert.equal(clearedBody.errors, undefined, JSON.stringify(clearedBody.errors));
+    assert.equal(clearedBody.data?.updateProduct.imageUrl, null);
+    assert.equal((await store.get(createdBody.data!.createProduct.id))?.imageUrl, null);
+  } finally { await database.close(); }
+});

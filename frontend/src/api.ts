@@ -26,6 +26,53 @@ export class ApiError extends Error {
   }
 }
 const endpoint = import.meta.env.VITE_CATALOG_URL || "/api/catalog/graphql";
+const catalogImagePath = /^\/catalog\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+export const catalogImagesEndpoint = endpoint.endsWith("/graphql")
+  ? `${endpoint.slice(0, -"/graphql".length)}${endpoint.startsWith("/api/catalog") ? "/images" : "/catalog/images"}`
+  : "/api/catalog/images";
+export const allowedProductImageTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+export const maxProductImageBytes = 2 * 1024 * 1024;
+export function resolveCatalogImageUrl(imageUrl: string | null | undefined): string | null {
+  if (typeof imageUrl !== "string") return null;
+  const trimmed = imageUrl.trim();
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  const match = catalogImagePath.exec(trimmed);
+  return match ? `${catalogImagesEndpoint}/${match[1]}` : null;
+}
+export async function uploadProductImage(file: File, token: string): Promise<string> {
+  if (!allowedProductImageTypes.includes(file.type as (typeof allowedProductImageTypes)[number])) {
+    throw new ApiError("Format foto harus JPG, PNG, atau WebP.", "UNSUPPORTED_MEDIA_TYPE");
+  }
+  if (file.size <= 0 || file.size > maxProductImageBytes) {
+    throw new ApiError("Ukuran foto maksimal 2 MB.", "BODY_TOO_LARGE");
+  }
+  let response: Response;
+  try {
+    response = await fetch(catalogImagesEndpoint, {
+      method: "POST",
+      signal: AbortSignal.timeout(20000),
+      headers: {
+        "Content-Type": file.type,
+        Authorization: `Bearer ${token}`,
+      },
+      body: file,
+    });
+  } catch {
+    throw new ApiError("Koneksi unggah foto terputus. Periksa koneksi lalu coba lagi.");
+  }
+  const body = await response.json().catch(() => null);
+  const error = body?.error;
+  if (!response.ok || error || typeof body?.id !== "string" || typeof body?.path !== "string") {
+    throw new ApiError(
+      error?.message || "Foto produk belum dapat diunggah. Silakan coba lagi.",
+      error?.code || "SERVER_ERROR",
+      error?.correlationId,
+    );
+  }
+  return catalogImagesEndpoint.startsWith("https://")
+    ? `${catalogImagesEndpoint}/${body.id}`
+    : body.path;
+}
 export const authOrigin = new URL(
   import.meta.env.VITE_AUTH_URL || "http://127.0.0.1:3001",
 ).origin;

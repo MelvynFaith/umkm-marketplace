@@ -15,9 +15,12 @@ import {
   categoryLabel,
   fields,
   graphql,
+  resolveCatalogImageUrl,
   rupiah,
+  uploadProductImage,
   type Product,
 } from "./api";
+import { ProductPhotoField } from "./ProductPhotoField";
 import { useAuth } from "./auth";
 import { AccountMenu, AccountProfile, roleLabel, useAccountProfile } from "./Account";
 import { SellerApplication, AdminApplications } from './onboarding';
@@ -97,8 +100,9 @@ function GoogleMark() {
 }
 type ProductImageInfo = { kind: "custom" | "demo" | "none"; src: string; srcSet?: string };
 function resolveProductImage(product: Product): ProductImageInfo {
-  if (typeof product.imageUrl === "string" && /^https:\/\//i.test(product.imageUrl)) {
-    return { kind: "custom", src: product.imageUrl };
+  const customSrc = resolveCatalogImageUrl(product.imageUrl);
+  if (customSrc) {
+    return { kind: "custom", src: customSrc };
   }
   const demoName =
     product.id === "p-1" && product.shop.id === "shop-d"
@@ -697,19 +701,40 @@ function EditProduct({
   onSaved: (p: Product) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const initialImageUrl =
+    typeof product.imageUrl === "string" && /^https:\/\//i.test(product.imageUrl)
+      ? product.imageUrl
+      : "";
+  const existingPhotoUrl = resolveCatalogImageUrl(product.imageUrl);
   const [name, setName] = useState(product.name),
     [price, setPrice] = useState(String(product.price)),
     [stock, setStock] = useState(String(product.onHand)),
     [attribute, setAttribute] = useState(
       product.expiryDate || product.size || "",
     ),
+    [imageUrl, setImageUrl] = useState(initialImageUrl),
+    [photoFile, setPhotoFile] = useState<File | null>(null),
+    [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null),
+    [removePhoto, setRemovePhoto] = useState(false),
     [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   const dirty =
     name !== product.name ||
     price !== String(product.price) ||
     stock !== String(product.onHand) ||
-    attribute !== (product.expiryDate || product.size || "");
+    attribute !== (product.expiryDate || product.size || "") ||
+    Boolean(photoFile) ||
+    removePhoto ||
+    imageUrl.trim() !== initialImageUrl;
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(photoFile);
+    setPhotoPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [photoFile]);
   const busy = useRef(false);
   busy.current = saving;
   useEffect(() => {
@@ -772,9 +797,30 @@ function EditProduct({
       );
       return;
     }
+    let normalizedImageUrl: string | undefined;
+    const clearingPhoto = !photoFile && (removePhoto || (Boolean(initialImageUrl) && !imageUrl.trim()));
+    if (!photoFile && !clearingPhoto && imageUrl.trim() !== initialImageUrl && imageUrl.trim()) {
+      let validUrl = false;
+      try {
+        const parsed = new URL(imageUrl.trim());
+        validUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password && parsed.href.length <= 2048;
+        normalizedImageUrl = parsed.href;
+      } catch {
+        validUrl = false;
+      }
+      if (!validUrl) {
+        setError("URL foto katalog harus diawali https:// yang valid.");
+        return;
+      }
+    }
     setSaving(true);
     setError("");
     try {
+      if (photoFile) {
+        normalizedImageUrl = await uploadProductImage(photoFile, token);
+      } else if (clearingPhoto) {
+        normalizedImageUrl = "";
+      }
       const input = {
         id: product.id,
         name: name.trim(),
@@ -783,6 +829,7 @@ function EditProduct({
         ...(product.category === "FOOD"
           ? { expiryDate: attribute }
           : { size: attribute.trim() }),
+        ...(normalizedImageUrl !== undefined ? { imageUrl: normalizedImageUrl } : {}),
       };
       const data = await graphql<{ updateProduct: Product }>(
         `mutation Update($input: UpdateProductInput!) { updateProduct(input: $input) { ${fields} } }`,
@@ -806,6 +853,7 @@ function EditProduct({
       className="edit-dialog"
       aria-labelledby="edit-title"
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         close();
       }}
@@ -903,6 +951,43 @@ function EditProduct({
                 />
               </label>
             )}
+            <ProductPhotoField
+              file={photoFile}
+              previewUrl={photoPreviewUrl}
+              existingPhotoUrl={existingPhotoUrl}
+              removeExisting={removePhoto}
+              imageUrl={imageUrl}
+              disabled={saving}
+              inputLabel="Ganti foto katalog (opsional)"
+              onSelectFile={(selected) => {
+                setError("");
+                setPhotoFile(selected);
+                setRemovePhoto(false);
+              }}
+              onRemovePhoto={() => {
+                setError("");
+                if (photoFile) {
+                  setPhotoFile(null);
+                } else if (existingPhotoUrl) {
+                  setRemovePhoto(true);
+                  setImageUrl("");
+                } else {
+                  setImageUrl("");
+                }
+              }}
+              onCancelRemove={() => {
+                setRemovePhoto(false);
+                setImageUrl(initialImageUrl);
+              }}
+              onImageUrlChange={(value) => {
+                setImageUrl(value);
+                if (value.trim()) setRemovePhoto(false);
+              }}
+              onValidationError={(message) => {
+                setError(message);
+                setPhotoFile(null);
+              }}
+            />
           </fieldset>
         </div>
         <div className="dialog-footer">

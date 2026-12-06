@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, fields, graphql, type Product } from "./api";
+import {
+  ApiError,
+  fields,
+  graphql,
+  uploadProductImage,
+  type Product,
+} from "./api";
+import { ProductPhotoField } from "./ProductPhotoField";
 
 interface Shop { id: string; name: string }
 type Category = Product["category"];
@@ -22,6 +29,8 @@ export function SellerCatalogActions({
   const [onHand, setOnHand] = useState("");
   const [attribute, setAttribute] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [creatingShop, setCreatingShop] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [updatingShop, setUpdatingShop] = useState(false);
@@ -35,6 +44,20 @@ export function SellerCatalogActions({
   const [shopConflict, setShopConflict] = useState(false);
   const shop = knownShop ?? products[0]?.shop ?? null;
   const busy = creatingShop || creatingProduct || updatingShop;
+
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(photoFile);
+    setPhotoPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [photoFile]);
+
+  function clearPhotoFile() {
+    setPhotoFile(null);
+  }
 
   useEffect(() => {
     let active = true;
@@ -134,7 +157,7 @@ export function SellerCatalogActions({
       setError("Periksa nama, harga, dan stok produk.");
       return;
     }
-    let normalizedImageUrl = imageUrl.trim();
+    let normalizedImageUrl = photoFile ? "" : imageUrl.trim();
     if (normalizedImageUrl) {
       let validUrl = false;
       try {
@@ -152,6 +175,9 @@ export function SellerCatalogActions({
     setCreatingProduct(true);
     setError("");
     try {
+      if (photoFile) {
+        normalizedImageUrl = await uploadProductImage(photoFile, token);
+      }
       const input = {
         shopId: shop.id,
         category,
@@ -172,6 +198,7 @@ export function SellerCatalogActions({
       setOnHand("");
       setAttribute("");
       setImageUrl("");
+      clearPhotoFile();
       setProductFormOpen(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Produk belum dapat dibuat.");
@@ -340,22 +367,33 @@ export function SellerCatalogActions({
                   />
                 </label>
               )}
-              <label>
-                URL foto katalog (opsional)
-                <input
-                  type="url"
-                  placeholder="https://contoh.com/foto-produk.jpg"
-                  value={imageUrl}
-                  onChange={(event) => setImageUrl(event.target.value)}
-                  maxLength={2048}
-                  disabled={busy}
-                />
-              </label>
+              <ProductPhotoField
+                file={photoFile}
+                previewUrl={photoPreviewUrl}
+                imageUrl={imageUrl}
+                disabled={busy}
+                inputLabel="Unggah foto katalog (opsional)"
+                onSelectFile={(selected) => {
+                  setError("");
+                  setPhotoFile(selected);
+                  if (selected) setImageUrl("");
+                }}
+                onRemovePhoto={() => {
+                  setError("");
+                  clearPhotoFile();
+                  setImageUrl("");
+                }}
+                onImageUrlChange={(value) => setImageUrl(value)}
+                onValidationError={(message) => {
+                  setError(message);
+                  clearPhotoFile();
+                }}
+              />
               <div className="seller-action-buttons">
                 <button
                   className="button outline"
                   type="button"
-                  onClick={() => { setError(""); setProductFormOpen(false); }}
+                  onClick={() => { setError(""); clearPhotoFile(); setProductFormOpen(false); }}
                   disabled={busy}
                 >
                   Batal

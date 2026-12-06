@@ -22,6 +22,7 @@ export interface GatewayEnv {
 interface Route {
   name: string; service: 'AUTH' | 'CATALOG' | 'ORDER' | 'PAYMENT'; path: string; methods: string[];
   partner?: boolean; webhook?: boolean; roles?: Partial<Record<string, Identity['role'][]>>;
+  maxRequestBody?: number; maxResponseBody?: number;
 }
 interface AccessLog { correlationId: string; route: string; method: string; status: number; durationMs: number }
 interface Dependencies {
@@ -52,6 +53,18 @@ function routeFor(path: string): Route | undefined {
   if (/^\/admin\/seller-applications\/[a-f\d-]{36}\/(approve|reject)$/i.test(path)) return { name: '/admin/seller-applications/:id/:action', service: 'AUTH', path, methods: ['POST'] };
   if (/^\/admin\/users\/[^/]{1,600}\/(suspend|reactivate)$/.test(path)) return { name: path.endsWith('/reactivate') ? '/admin/users/:id/reactivate' : '/admin/users/:id/suspend', service: 'AUTH', path, methods: ['POST'] };
   if (path === '/graphql') return { name: '/graphql', service: 'CATALOG', path, methods: ['GET', 'POST'] };
+  if (path === '/catalog/images') {
+    return {
+      name: '/catalog/images', service: 'CATALOG', path: '/images', methods: ['POST'],
+      roles: { POST: ['seller'] }, maxRequestBody: 2 * 1024 * 1024 + 16384,
+    };
+  }
+  if (/^\/catalog\/images\/[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(path)) {
+    return {
+      name: '/catalog/images/:id', service: 'CATALOG', path: path.replace(/^\/catalog/, ''),
+      methods: ['GET'], maxResponseBody: 2 * 1024 * 1024,
+    };
+  }
   if (path === '/catalog/health') return { name: path, service: 'CATALOG', path: '/health', methods: ['GET'] };
   if (path === '/orders/health') return { name: path, service: 'ORDER', path: '/health', methods: ['GET'] };
   if (path === '/payments/health') return { name: path, service: 'PAYMENT', path: '/health', methods: ['GET'] };
@@ -185,7 +198,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     const started = now();
     await next();
     c.header('X-Correlation-ID', c.get('correlationId'));
-    c.header('Cache-Control', 'no-store');
+    if (c.get('route') !== '/catalog/images/:id' || c.res.status !== 200) c.header('Cache-Control', 'no-store');
     c.header('X-Content-Type-Options', 'nosniff');
     const origin = c.req.header('Origin');
     const allowed = (c.env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim());
@@ -254,10 +267,12 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
     message: 'Auth dan Catalog tersedia. Route Order/Payment disiapkan; binding tidak membuktikan kesiapan service atau queue.' });
     const binding = path === '/orders/health' ? (c.env.ORDER_HEALTH ?? c.env.ORDER) : c.env[route!.service];
     if (!binding || typeof binding.fetch !== 'function') throw new GatewayError(503, 'SERVICE_NOT_CONFIGURED', 'Service tujuan belum dikonfigurasi');
+    const maxReq = route?.maxRequestBody ?? requestLimit;
+    const maxRes = route?.maxResponseBody ?? responseLimit;
     const length = c.req.header('Content-Length');
-    if (length !== undefined && (!/^\d+$/.test(length) || Number(length) > requestLimit)) throw new GatewayError(413, 'BODY_TOO_LARGE', 'Body maksimal 64 KiB');
+    if (length !== undefined && (!/^\d+$/.test(length) || Number(length) > maxReq)) throw new GatewayError(413, 'BODY_TOO_LARGE', maxReq === requestLimit ? 'Body maksimal 64 KiB' : 'Ukuran foto maksimal 2 MiB');
     if (c.req.header('Content-Encoding') && c.req.header('Content-Encoding') !== 'identity') throw new GatewayError(415, 'ENCODING_NOT_SUPPORTED', 'Body terkompresi tidak didukung');
-    const body = await boundedBody(c.req.raw.body, requestLimit);
+    const body = await boundedBody(c.req.raw.body, maxReq);
     const headers = new Headers();
     for (const name of ['accept', 'accept-language', 'content-type', 'authorization', 'origin', 'x-callback-token']) {
       if (route!.webhook && name === 'authorization') continue;
@@ -277,7 +292,7 @@ export function createGatewayApp(dependencies: Dependencies = {}) {
       const upstream = await binding.fetch(new Request(target, {
         method: c.req.method, headers, body: body?.byteLength ? body : undefined, redirect: 'manual', signal,
       }));
-      const data = await boundedBody(upstream.body, responseLimit, true, signal);
+      const data = await boundedBody(upstream.body, maxRes, true, signal);
       const responseHeaders = new Headers(upstream.headers);
       for (const name of [...responseHeaders.keys()]) {
         if (name.toLowerCase().startsWith('access-control-') || ['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'proxy-authenticate', 'proxy-authorization', 'trailer', 'upgrade'].includes(name.toLowerCase())) responseHeaders.delete(name);

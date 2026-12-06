@@ -543,3 +543,40 @@ test('session routes forward the cookie and Origin to Auth, return Set-Cookie an
   const other = await h.request('/auth/health', { headers: { Origin: frontend } });
   assert.equal(other.headers.get('access-control-allow-credentials'), null);
 });
+
+test('catalog image upload and fetch routes enforce seller role and preserve image cache headers', async () => {
+  const pngBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
+  const h = harness({
+    CATALOG: {
+      fetch: async request => {
+        const path = new URL(request.url).pathname;
+        if (request.method === 'POST' && path === '/images') {
+          return Response.json({ id: '77777777-7777-4777-8777-777777777777', path: '/catalog/images/77777777-7777-4777-8777-777777777777', contentType: 'image/png', size: pngBytes.byteLength }, { status: 201 });
+        }
+        if (request.method === 'GET' && path === '/images/77777777-7777-4777-8777-777777777777') {
+          return new Response(pngBytes, { status: 200, headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } });
+        }
+        return new Response(null, { status: 404 });
+      },
+    },
+  });
+  const sellerToken = await seller();
+  const buyerToken = await buyer();
+
+  assert.equal((await h.request('/catalog/images', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: pngBytes })).status, 401);
+  assert.equal((await h.request('/catalog/images', { method: 'POST', headers: { Authorization: `Bearer ${buyerToken}`, 'Content-Type': 'image/png' }, body: pngBytes })).status, 403);
+
+  const uploaded = await h.request('/catalog/images', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${sellerToken}`, 'Content-Type': 'image/png' },
+    body: pngBytes,
+  });
+  assert.equal(uploaded.status, 201);
+  assert.equal((await uploaded.json() as { path: string }).path, '/catalog/images/77777777-7777-4777-8777-777777777777');
+
+  const fetched = await h.request('/catalog/images/77777777-7777-4777-8777-777777777777');
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.headers.get('content-type'), 'image/png');
+  assert.equal(fetched.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), pngBytes);
+});

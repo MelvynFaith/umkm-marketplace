@@ -45,6 +45,24 @@ test.beforeEach(async ({ page }) => {
       body: await response.text(),
     });
   });
+  await page.route("**/api/catalog/images**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname.replace(/^\/api\/catalog/, "");
+    const rawBody = route.request().postDataBuffer();
+    const response = await app.request(
+      pathname,
+      {
+        method: route.request().method(),
+        headers: route.request().headers(),
+        body: rawBody ? new Uint8Array(rawBody) : undefined,
+      },
+      env,
+    );
+    await route.fulfill({
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      body: Buffer.from(await response.arrayBuffer()),
+    });
+  });
 });
 async function login(page: Page, role: "buyer" | "seller", register = false, subject?: string) {
   const userId = subject ?? (role === "seller" ? "demo:seller-d" : "demo:buyer");
@@ -653,4 +671,36 @@ test("demo photos are served as sized WebP and products without a photo say so h
   await expect(page.getByRole("button", { name: "Perbesar gambar produk" })).toHaveCount(0);
   await expect(page.locator(".image-caption")).toHaveCount(0);
   await expect(page.locator(".detail-photo img")).toHaveAttribute("alt", "Belum ada foto Produk Tanpa Foto");
+});
+test("seller can upload a local photo file for a new product and view it in the catalog", async ({ page }) => {
+  await login(page, "seller", false, "test:seller-upload-photo");
+  await page.getByLabel("Menu akun", { exact: true }).click();
+  await page.getByRole("link", { name: "Toko Saya", exact: true }).first().click();
+  await page.getByLabel("Nama toko", { exact: true }).fill("Toko Unggah Foto");
+  await page.getByRole("button", { name: "Buat toko", exact: true }).click();
+  await page.getByRole("button", { name: "Tambah produk", exact: true }).click();
+  await page.getByLabel("Nama produk baru").fill("Produk Foto Unggahan");
+  await page.getByLabel("Harga (Rp)", { exact: true }).fill("21000");
+  await page.getByLabel("Stok fisik", { exact: true }).fill("6");
+  await page.getByLabel("Tanggal kedaluwarsa").fill("2027-12-31");
+  const pngBytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.getByLabel("Unggah foto katalog (opsional)").setInputFiles({
+    name: "produk-unggah.png",
+    mimeType: "image/png",
+    buffer: pngBytes,
+  });
+  await expect(page.locator(".seller-photo-preview")).toContainText("produk-unggah.png");
+  await expect(page.getByLabel("URL foto katalog (opsional)")).toBeDisabled();
+  await page.getByRole("button", { name: "Simpan produk", exact: true }).click();
+  await expect(page.locator(".seller-table")).toContainText("Produk Foto Unggahan");
+  await page.goto("/#/");
+  const card = page.locator(".product-card").filter({ hasText: "Produk Foto Unggahan" });
+  await expect(card.locator("img")).toHaveAttribute("src", /\/api\/catalog\/images\/[0-9a-f-]{36}$/i);
+  await expect.poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await card.click();
+  await expect(page.locator(".detail-photo img")).toHaveAttribute("src", /\/api\/catalog\/images\/[0-9a-f-]{36}$/i);
+  await expect.poll(() => page.locator(".detail-photo img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
 });
