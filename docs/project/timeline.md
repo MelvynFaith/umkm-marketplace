@@ -38,7 +38,7 @@ Fondasi [sesi 08](sesi-08-implementation.md) tersedia. Sesi 09 memiliki [kebutuh
 - [x] Skema GraphQL dengan contoh query dan mutation (NFR-DOC-02)
 - [x] README: cara akses sistem, daftar endpoint, cara autentikasi (NFR-DOC-03); endpoint Payment diperbarui setelah kontrak Xendit
 - [ ] Daftar environment variable untuk penguji dengan placeholder (NFR-DOC-04): tersedia kecuali variabel Payment Xendit
-- [x] URL deployment stabil (C-08, NFR-TEST-03): URL production tetap sejak 12 November dan dipantau workflow Uptime
+- [x] URL deployment stabil (C-08, NFR-TEST-03): URL production tetap sejak 12 November dan diperiksa dengan `scripts/check-production.mjs`
 - [ ] Akun uji dan data seed untuk setiap role (NFR-TEST-02): toko uji Order tersedia; slot akun Kelompok E belum disepakati
 
 ### Sesi 13 sampai 14
