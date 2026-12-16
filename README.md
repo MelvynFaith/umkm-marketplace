@@ -1,4 +1,31 @@
-# Marketplace UMKM Lokal
+# UMKM Marketplace
+
+A marketplace for local small businesses (UMKM), built as a four-person university course project on web services and software testing. Buyers browse a product catalog and check out per shop, sellers manage their shops and products after an admin approves their application, and payments go through a payment provider; the system is split into independent services behind a single API gateway.
+
+**Architecture:** microservices on Cloudflare Workers behind an API gateway (Auth, Catalog over GraphQL, Order and Payment over REST), asynchronous Order and Payment events over Cloudflare Queues, PostgreSQL on Neon with one database per service, and a React + Vite frontend. See [docs/architecture/overview.md](docs/architecture/overview.md).
+
+> The live demo runs on a teammate's Cloudflare account and may be offline. Payments use Xendit test mode only.
+
+## Team
+
+| Name | Component |
+|---|---|
+| Benaya Nathanael Yeroham | Payment Service |
+| Efraim Melvyn Rafelino Lahai | Order Service |
+| Benedictus Erlangga | Catalog Service |
+| Bambang Herlambang | Auth Service + API Gateway |
+
+## My component (Efraim Melvyn Rafelino Lahai)
+
+- **Order Service** ([services/order](services/order)): idempotent checkout, cancel / ship / complete transitions, events published through Cloudflare Queues, and scheduled order expiry. Design notes: [docs/design/order-service.md](docs/design/order-service.md).
+- **Event contracts** ([packages/events](packages/events)): JSON Schemas and examples for the events exchanged between Order and Payment.
+- **Black-box tests** ([tests-py](tests-py)): pytest suite that exercises the Order API through the gateway.
+
+The rest of this file is the original project README, written in Indonesian.
+
+---
+
+## Marketplace UMKM Lokal
 
 Proyek kelompok **Kelompok D** untuk mata kuliah **Web Service** (pembangun sistem) dan **Software Testing** (penguji sistem Kelompok C: reservasi klinik/layanan kesehatan). Sistem marketplace Kelompok D diuji oleh **Kelompok E**, sesuai rotasi pada materi.
 
@@ -68,7 +95,7 @@ Semua path relatif terhadap URL gateway. Kontrak lengkap: [OpenAPI Auth](service
 
 ### Pemantauan
 
-Workflow [Uptime](.github/workflows/uptime.yml) menjalankan `node scripts/check-production.mjs` setiap dua jam: health gateway dan service, JWKS, query GraphQL, penolakan Order tanpa token, penolakan webhook Xendit tanpa callback token, dan halaman frontend. Run yang gagal menjadi tanda gangguan. Skrip yang sama dapat dijalankan lokal tanpa secret.
+Skrip `node scripts/check-production.mjs` memeriksa production tanpa secret dan dijalankan manual: health gateway dan service, JWKS, query GraphQL, penolakan Order tanpa token, penolakan webhook Xendit tanpa callback token, dan halaman frontend. Exit code 1 berarti ada pemeriksaan yang gagal.
 
 ## Struktur Repository
 

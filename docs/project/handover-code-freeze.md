@@ -104,7 +104,7 @@ Status `/payments/health` pada saat dokumen ini ditulis: gateway sudah merutekan
 | Skema GraphQL dan contoh query/mutation | [schema.graphql](../../services/catalog/schema.graphql) dan [README Catalog](../../services/catalog/README.md) | Lengkap; SDL diuji sama dengan runtime |
 | README akses, daftar endpoint, autentikasi | [README](../../README.md) | Lengkap. Endpoint Payment lengkap setelah deploy |
 | Daftar environment variable (placeholder) | [`.env.example`](../../.env.example), `services/*/.dev.vars.example` | Placeholder saja. Penguji tidak memerlukan secret asli |
-| URL deployment stabil | bagian 5 | Stabil sejak 2026-11-12, dipantau [workflow Uptime](../../.github/workflows/uptime.yml) setiap dua jam |
+| URL deployment stabil | bagian 5 | Stabil sejak 2026-11-12, diperiksa dengan `scripts/check-production.mjs` (dijalankan manual) |
 | Nama tag dan commit hash | bagian 1 | Tercatat pada tag dan Release |
 | Kredensial uji khusus penguji | bagian 7 | Slot akun disiapkan. Daftar akun diserahkan secara privat |
 | Data uji, skrip seed dan cara reset | bagian 9 | Fixture Order tersedia. `scripts/tester-data.mjs seed` dan `reset` menyiapkan dan mengembalikan produk uji Kelompok E |

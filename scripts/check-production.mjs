@@ -1,6 +1,6 @@
 // Read-only availability check of the production deployment (NFR-OBS-03, NFR-TEST-03).
 // Sends a few anonymous requests through the public gateway and the frontend; it never logs in,
-// writes data or needs a secret. Used by .github/workflows/uptime.yml and runnable locally:
+// writes data or needs a secret. Run manually:
 //   node scripts/check-production.mjs
 // Exit code 0 means every check passed; 1 means at least one failed after one retry.
 import { appendFile } from 'node:fs/promises';

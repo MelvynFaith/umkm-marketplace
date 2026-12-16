@@ -45,7 +45,7 @@ Durasi di bawah adalah perkiraan untuk sekitar 15 menit.
 | 6 | Benaya (Payment) dan Efraim | Halaman pesanan menampilkan tombol bayar. Bayar di Xendit Test Mode, order menjadi `PAID`, dan stok `onHand` berkurang | C-03, AR-02, FR-PAY-01 sampai 04 |
 | 7 | Efraim | Seller menandai `SHIPPED`, buyer mengonfirmasi `COMPLETED`; tautan `_links` berubah sesuai status | FR-ORD-09, FR-ORD-10 |
 | 8 | Efraim | Order lain dibatalkan dan stok kembali ke nilai awal | FR-ORD-06 |
-| 9 | Kelompok | Swagger gabungan dengan Try it out, run CI terakhir, dan workflow Uptime | C-09, NFR-TEST-01, NFR-OBS-03 |
+| 9 | Kelompok | Swagger gabungan dengan Try it out, run CI terakhir, dan skrip `scripts/check-production.mjs` | C-09, NFR-TEST-01, NFR-OBS-03 |
 
 ## Jika Payment belum online
 
